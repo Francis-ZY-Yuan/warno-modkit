@@ -1,0 +1,39 @@
+// The HTTP API, one function per route.
+async function call(method, path, body) {
+  let res;
+  try {
+    res = await fetch(`api${path}`, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('The studio server does not answer. Is it still running?');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const why = data?.error ?? data?.detail;
+    throw new Error(typeof why === 'string' ? why : why ? JSON.stringify(why) : `${method} ${path}: ${res.status}`);
+  }
+  return data;
+}
+
+const op = id => `/ops/${encodeURIComponent(id)}`;
+
+export const status = () => call('GET', '/status');
+export const maps = () => call('GET', '/maps');
+export const pictureUrl = id => `api/maps/${encodeURIComponent(id)}/picture?kind=Preview`;
+export const units = (q, limit = 30) => call('GET', `/units?q=${encodeURIComponent(q)}&limit=${limit}`);
+export const ops = () => call('GET', '/ops');
+export const createOp = (name, map) => call('POST', '/ops', { name, map });
+export const getOp = id => call('GET', op(id));
+export const patch = (id, steps, message) => call('POST', `${op(id)}/patch`, { patch: steps, message, author: 'hand' });
+export const checks = id => call('GET', `${op(id)}/checks`);
+export const build = id => call('POST', `${op(id)}/build`);
+export const history = id => call('GET', `${op(id)}/history`);
+export const restore = (id, sha) => call('POST', `${op(id)}/restore`, { sha });
+export const providers = () => call('GET', '/ai/providers');
+export const saveProviders = list => call('PUT', '/ai/providers', list);
+export const chat = (id, provider, messages) => call('POST', `${op(id)}/ai/chat`, { provider, messages });
+export const applyProposal = (id, pid) => call('POST', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}/apply`);
+export const discardProposal = (id, pid) => call('DELETE', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}`);

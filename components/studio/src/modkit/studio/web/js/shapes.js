@@ -1,0 +1,95 @@
+// What is drawn over the map picture. Document positions are minimap px; shapes are drawn in screen px, so lines and
+// handles keep their size at every zoom. Elements the mouse can take hold of carry data-hit, data-id and data-corner.
+import { s } from './dom.js';
+import { state } from './store.js';
+import { refersTo, same, SIDES } from './doc.js';
+
+export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
+
+// `draft` is a point or corner being dragged: it stands in for the document's own position.
+export function overlay({ toScreen, draft, playable }) {
+  const { doc, layers, sel, preview } = state;
+  const beat = sel?.type === 'beat' ? doc.flow.beats.find(b => b.id === sel.id) : sel?.type === 'flow' ? doc.flow : null;
+  const path = ring => ring.map(p => toScreen(p).join()).join(' ');
+  const drafted = (type, id) => draft?.type === type && draft.id === id;
+  const chosen = (type, id) => sel?.type === type && sel.id === id;
+  const pointAt = p => (drafted('point', p.id) ? draft.at : p.at);
+  const ringOf = z => (drafted('zone', z.id) ? z.ring.toSpliced(draft.corner, draft.insert ? 0 : 1, draft.at) : z.ring);
+
+  function zone(z) {
+    const ring = ringOf(z);
+    const [x, y] = toScreen(middle(ring));
+    const marks = `${chosen('zone', z.id) ? ' sel' : ''}${refersTo(beat, z.id) ? ' ref' : ''}`;
+    return s('g', {},
+      s('polygon', { points: path(ring), class: `zone ${z.side} ${z.kind}${marks}`, 'data-hit': 'zone', 'data-id': z.id }),
+      s('text', { x, y, 'text-anchor': 'middle' }, z.id));
+  }
+
+  function handles() {
+    const z = doc.zones.find(it => chosen('zone', it.id));
+    if (!z) return [];
+    const ring = ringOf(z);
+    const mids = draft ? [] : ring.map((p, i) => {
+      const [cx, cy] = toScreen(middle([p, ring[(i + 1) % ring.length]]));
+      return s('circle', { cx, cy, r: 5, class: 'mid', 'data-hit': 'mid', 'data-id': z.id, 'data-corner': i + 1 }, s('title', {}, 'Add a corner'));
+    });
+    return [...mids, ...ring.map((p, i) => {
+      const [x, y] = toScreen(p);
+      return s('rect', { x: x - 5, y: y - 5, width: 10, height: 10, class: sel.corner === i ? 'corner sel' : 'corner', 'data-hit': 'corner', 'data-id': z.id, 'data-corner': i });
+    })];
+  }
+
+  function point(p) {
+    const [x, y] = toScreen(pointAt(p));
+    const marks = `${chosen('point', p.id) ? ' sel' : ''}${refersTo(beat, p.id) ? ' ref' : ''}`;
+    return s('g', {}, s('circle', { cx: x, cy: y, r: 7, class: `point${marks}`, 'data-hit': 'point', 'data-id': p.id }),
+      s('text', { x: x + 12, y: y + 4 }, p.label || p.id));
+  }
+
+  // How many units of each side spawn at a point: player to the left, enemy to the right.
+  const units = p => SIDES.map((side, lane) => {
+    const count = doc.forces[side].reduce((n, r) => n + (r.spawn === p.id ? r.count : 0), 0);
+    if (!count) return null;
+    const [x, y] = toScreen(pointAt(p));
+    const left = x - 38 + lane * 40;
+    return s('g', {}, s('rect', { x: left, y: y - 28, width: 36, height: 17, class: `unit ${side}` }),
+      s('text', { x: left + 18, y: y - 15, 'text-anchor': 'middle' }, `×${count}`));
+  });
+
+  // What a proposal adds, moves or removes, over what is there now.
+  function ghosts(next) {
+    const out = [];
+    for (const p of next.points) {
+      const now = doc.points.find(it => it.id === p.id);
+      if (now && same(now.at, p.at)) continue;
+      const [x, y] = toScreen(p.at);
+      if (now) {
+        const [x1, y1] = toScreen(now.at);
+        out.push(s('line', { x1, y1, x2: x, y2: y, class: 'ghostline' }));
+      }
+      out.push(s('circle', { cx: x, cy: y, r: 10, class: 'ghost' }), s('text', { x: x + 15, y: y + 4 }, `${p.label || p.id} (proposed)`));
+    }
+    for (const z of next.zones) {
+      const now = doc.zones.find(it => it.id === z.id);
+      if (now && same([now.ring, now.side, now.kind], [z.ring, z.side, z.kind])) continue;
+      const [x, y] = toScreen(middle(z.ring));
+      out.push(s('polygon', { points: path(z.ring), class: 'ghost' }), s('text', { x, y: y + 16, 'text-anchor': 'middle' }, `${z.id} (proposed)`));
+    }
+    for (const p of doc.points.filter(it => !next.points.some(n => n.id === it.id))) {
+      const [x, y] = toScreen(p.at);
+      out.push(s('path', { d: `M${x - 9} ${y - 9}l18 18m0 -18l-18 18`, class: 'ghost gone' }));
+    }
+    for (const z of doc.zones.filter(it => !next.zones.some(n => n.id === it.id))) {
+      out.push(s('polygon', { points: path(z.ring), class: 'ghost gone' }));
+    }
+    return out;
+  }
+
+  return s('g', {},
+    layers['Playable area'] && playable?.length > 0 && s('polygon', { points: path(playable), class: 'playable' }),
+    layers.Zones && doc.zones.map(zone),
+    layers.Units && doc.points.map(units),
+    layers.Zones && handles(),
+    layers.Points && doc.points.map(point),
+    preview && ghosts(preview.doc));
+}

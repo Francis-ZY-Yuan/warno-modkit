@@ -1,0 +1,272 @@
+"""A stand-in for the studio's server: serves ``web/`` and answers the HTTP API from memory, with invented data.
+
+    .venv/Scripts/python components/studio/tests/mock_api.py [port]
+
+For work on the browser UI without a game install, a workspace or an AI. The map, its picture, the units and the
+"AI" are made up here; nothing comes from the game.
+"""
+import copy
+import math
+import mimetypes
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+from fastapi import Body, FastAPI
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
+LEFT, TOP, RIGHT, BOTTOM = 60, 90, 708, 930
+MAP = {"id": "DemoValley", "size": [768, 1024],
+       "playable": [[LEFT, TOP], [RIGHT, TOP], [RIGHT, BOTTOM], [LEFT, BOTTOM]]}
+UNITS = [{"id": f"Demo_{kind}_{n}", "label": f"Demo {kind.lower()} {n}"}
+         for kind in ("Tank", "Rifles", "Truck", "Scout", "Gun") for n in (1, 2, 3)]
+
+# Windows may take the type of .js from the registry, and a browser refuses a module served as text/plain.
+mimetypes.add_type("text/javascript", ".js")
+
+
+def new_doc(name: str, map_id: str) -> dict:
+    slug = "".join(c for c in name.title() if c.isalnum()) or "Op"
+    return {"format": 1,
+            "identity": {"name": name, "scenario": f"challenge_{slug}", "mod_folder": slug, "prefix": "demo"},
+            "map": {"stock": map_id, "cut": None}, "points": [], "zones": [],
+            "forces": {"player": [], "enemy": []}, "deck": [],
+            "flow": {"recipe": "hold", "params": {}, "beats": []}, "texts": {"Scripting/Dialog": {}}}
+
+
+def demo_doc() -> dict:
+    doc = new_doc("Demo Ridge", MAP["id"])
+    doc["points"] = [{"id": "BRIDGE", "at": [380, 520], "label": "Bridge"},
+                     {"id": "HILL", "at": [250, 730], "label": "Hill"},
+                     {"id": "ROAD_EAST", "at": [640, 250], "label": ""}]
+    doc["zones"] = [
+        {"id": "START", "kind": "deploy", "side": "player", "ring": [[120, 660], [400, 640], [430, 860], [140, 880]],
+         "points": 0},
+        {"id": "CROSSING", "kind": "command", "side": "player",
+         "ring": [[300, 430], [480, 440], [470, 590], [290, 580]], "points": 2},
+        {"id": "WOODS", "kind": "command", "side": "enemy", "ring": [[500, 150], [690, 130], [740, 330], [540, 350]],
+         "points": 1}]
+    doc["forces"] = {
+        "player": [{"unit": "Demo_Tank_1", "count": 4, "transport": None, "spawn": "HILL", "xp": 1},
+                   {"unit": "Demo_Rifles_2", "count": 3, "transport": "Demo_Truck_1", "spawn": "BRIDGE", "xp": 0}],
+        "enemy": [{"unit": "Demo_Tank_3", "count": 8, "transport": None, "spawn": "ROAD_EAST", "xp": 0}]}
+    doc["deck"] = [{"unit": "Demo_Scout_1", "count": 2, "transport": None, "xp": 2}]
+    doc["flow"] = {"recipe": "hold", "params": {"hold_at": "BRIDGE", "hold_s": 900}, "beats": [
+        {"id": "intro", "kind": "hint", "at_s": 5, "label": "Briefing", "params": {"text": "demo_intro"}},
+        {"id": "wave1", "kind": "wave", "at_s": 240, "label": "Wave 1",
+         "params": {"spawn": "ROAD_EAST", "route": ["BRIDGE"]}},
+        {"id": "warn", "kind": "hint", "at_s": 270, "label": "Warning", "params": {"text": "demo_warn"}},
+        {"id": "wave2", "kind": "wave", "at_s": 600, "label": "Wave 2",
+         "params": {"spawn": "ROAD_EAST", "route": ["HILL"]}}]}
+    doc["texts"] = {"Scripting/Dialog": {"demo_intro": {"US": "Hold the bridge.", "SC": "守住大桥。"},
+                                         "demo_warn": {"US": "Tanks on the east road!"}}}
+    return doc
+
+
+def picture(width: int, height: int) -> bytes:
+    """A made-up relief picture, as PNG."""
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            relief = math.sin(x / 71) * math.cos(y / 93) + 0.6 * math.sin((x + 2 * y) / 157)
+            river = abs(y - 520 - 60 * math.sin(x / 120)) < 12
+            rows += bytes((52, 82, 110) if river else
+                          (int(70 + 18 * relief), int(84 + 20 * relief), int(62 + 12 * relief)))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b""))
+
+
+def patched(doc: dict, patch: list[dict]) -> dict:
+    """``patch`` (add, remove, replace) applied to a copy. Any mistake in it raises."""
+    doc = copy.deepcopy(doc)
+    for step in patch:
+        op, value = step["op"], step.get("value")
+        *path, last = [k.replace("~1", "/").replace("~0", "~") for k in step["path"].split("/")[1:]]
+        node = doc
+        for key in path:
+            node = node[int(key)] if isinstance(node, list) else node[key]
+        if isinstance(node, list):
+            last = len(node) if last == "-" else int(last)
+            if not 0 <= last < len(node) + (op == "add"):
+                raise IndexError(f"{step['path']} is outside the list")
+            if op == "add":
+                node.insert(last, value)
+                continue
+        elif op != "add" and last not in node:
+            raise KeyError(step["path"])
+        if op == "remove":
+            del node[last]
+        else:
+            node[last] = value
+    return doc
+
+
+def check(doc: dict) -> list[dict]:
+    points = {p["id"] for p in doc["points"]}
+    out = [{"id": "document", "ok": True, "message": "The document is well formed", "where": None}]
+    for i, zone in enumerate(doc["zones"]):
+        outside = next((j for j, (x, y) in enumerate(zone["ring"])
+                        if not (LEFT <= x <= RIGHT and TOP <= y <= BOTTOM)), None)
+        ok = outside is None
+        out.append({"id": f"zone-inside-{i}", "ok": ok, "where": None if ok else f"/zones/{i}/ring/{outside}",
+                    "message": f"Zone {zone['id']} {'is inside' if ok else 'leaves'} the playable area"})
+    for side, rows in doc["forces"].items():
+        for i, row in enumerate(rows):
+            ok = row["spawn"] in points
+            out.append({"id": f"spawn-{side}-{i}", "ok": ok, "where": f"/forces/{side}/{i}/spawn",
+                        "message": f"{row['unit']} spawns at {row['spawn'] if ok else 'a point that does not exist'}"})
+    return out
+
+
+PROPOSAL = {
+    "summary": "One new point, a wider crossing zone, one flank wave and its message.",
+    "patch": [
+        {"op": "add", "path": "/points/-", "value": {"id": "FORD", "at": [600, 640], "label": "Ford"}},
+        {"op": "replace", "path": "/zones/1/ring/1", "value": [560, 420]},
+        {"op": "add", "path": "/flow/beats/-", "value": {"id": "flank", "kind": "wave", "at_s": 720,
+                                                         "label": "Flank wave",
+                                                         "params": {"spawn": "FORD", "route": ["HILL"]}}},
+        {"op": "add", "path": "/texts/Scripting~1Dialog/demo_flank", "value": {"US": "They found the ford!"}}]}
+
+
+class Op:
+    def __init__(self, doc: dict):
+        self.log: list[dict] = []
+        self.docs: dict[str, dict] = {}
+        self.proposals: dict[str, dict] = {}
+        self.commit(doc, "Create the Operation", "hand")
+
+    def commit(self, doc: dict, message: str, author: str) -> dict:
+        n = len(self.log) + 1
+        self.doc, self.head = doc, f"{n:040x}"
+        self.docs[self.head] = doc
+        self.log.insert(0, {"sha": self.head, "message": message, "author": author,
+                            "time": f"2030-01-01T{n // 60 % 24:02}:{n % 60:02}:00Z"})
+        return {"doc": doc, "head": self.head, "checks": check(doc)}
+
+
+def create_mock() -> FastAPI:
+    app = FastAPI()
+    ops = {"demo-ridge": Op(demo_doc())}
+    image = picture(*MAP["size"])
+    providers = [{"id": "demo-ai", "kind": "anthropic", "model": "demo-model", "base_url": None, "configured": True}]
+
+    def error(text: str, code: int = 422) -> JSONResponse:
+        return JSONResponse({"error": text}, code)
+
+    def change(op: Op, patch: list[dict], message: str, author: str):
+        try:
+            return op.commit(patched(op.doc, patch), message, author)
+        except (KeyError, IndexError, ValueError, TypeError) as wrong:
+            return error(f"The change does not fit the document: {wrong}")
+
+    @app.get("/api/status")
+    def status():
+        return {"configured": True, "game_build": "000000", "verified": False,
+                "message": "Invented data: this is the mock server."}
+
+    @app.get("/api/maps")
+    def maps():
+        return [MAP]
+
+    @app.get("/api/maps/{map_id}/picture")
+    def map_picture(map_id: str, kind: str = "Preview"):
+        return Response(image, media_type="image/png")
+
+    @app.get("/api/units")
+    def units(q: str = "", limit: int = 50):
+        return [u for u in UNITS if q.lower() in f"{u['id']} {u['label']}".lower()][:limit]
+
+    @app.get("/api/ops")
+    def list_ops():
+        return [{"id": op_id, "name": op.doc["identity"]["name"]} for op_id, op in ops.items()]
+
+    @app.post("/api/ops")
+    def create(body: dict = Body()):
+        op_id = "-".join(body["name"].lower().split())
+        if op_id in ops:
+            return error("An Operation with that name is already there.")
+        ops[op_id] = Op(new_doc(body["name"], body["map"]))
+        return get_op(op_id)
+
+    @app.get("/api/ops/{op_id}")
+    def get_op(op_id: str):
+        if op_id not in ops:
+            return error(f"There is no Operation {op_id}.", 404)
+        return {"id": op_id, "doc": ops[op_id].doc, "head": ops[op_id].head}
+
+    @app.post("/api/ops/{op_id}/patch")
+    def patch_op(op_id: str, body: dict = Body()):
+        return change(ops[op_id], body["patch"], body["message"], body["author"])
+
+    @app.get("/api/ops/{op_id}/checks")
+    def checks(op_id: str):
+        return {"results": check(ops[op_id].doc)}
+
+    @app.post("/api/ops/{op_id}/build")
+    def build(op_id: str):
+        return {"ok": True, "out_dir": f"mock/{op_id}", "log": ["The mock server builds nothing."]}
+
+    @app.get("/api/ops/{op_id}/history")
+    def history(op_id: str):
+        return ops[op_id].log
+
+    @app.post("/api/ops/{op_id}/restore")
+    def restore(op_id: str, body: dict = Body()):
+        op = ops[op_id]
+        message = next(c["message"] for c in op.log if c["sha"] == body["sha"])
+        return op.commit(op.docs[body["sha"]], f"Restore: {message}", "hand")
+
+    @app.get("/api/ai/providers")
+    def get_providers():
+        return providers
+
+    @app.put("/api/ai/providers")
+    def put_providers(body: list[dict] = Body()):
+        had = {p["id"] for p in providers if p["configured"]}
+        providers[:] = [{**{k: p.get(k) for k in ("id", "kind", "model", "base_url")},
+                         "configured": bool(p.get("api_key")) or p["id"] in had} for p in body]
+        return providers
+
+    @app.post("/api/ops/{op_id}/ai/chat")
+    def chat(op_id: str, body: dict = Body()):
+        op = ops[op_id]
+        try:
+            after = patched(op.doc, PROPOSAL["patch"])
+        except (KeyError, IndexError):
+            return {"reply": "The mock AI only knows how to change Demo Ridge.", "proposal": None}
+        pid = f"p{len(op.proposals) + 1}"
+        op.proposals[pid] = {"author": f"ai:{body['provider']}", "head": op.head, "open": True}
+        return {"reply": "A second wave could cross at the ford, south-east of the bridge.",
+                "proposal": {"id": pid, **PROPOSAL, "checks": check(after)}}
+
+    @app.post("/api/ops/{op_id}/ai/proposals/{pid}/apply")
+    def apply(op_id: str, pid: str):
+        proposal = ops[op_id].proposals.get(pid)
+        if not proposal or not proposal["open"]:
+            return error("That proposal is gone.", 404)
+        if proposal["head"] != ops[op_id].head:
+            return error("The Operation has changed since this proposal was made; ask the AI again.", 409)
+        proposal["open"] = False
+        return change(ops[op_id], PROPOSAL["patch"], PROPOSAL["summary"], proposal["author"])
+
+    @app.delete("/api/ops/{op_id}/ai/proposals/{pid}")
+    def discard(op_id: str, pid: str):
+        ops[op_id].proposals[pid]["open"] = False
+        return {}
+
+    app.mount("/", StaticFiles(directory=WEB, html=True))
+    return app
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(create_mock(), host="127.0.0.1", port=int(sys.argv[1]) if len(sys.argv) > 1 else 8791,
+                log_level="warning")
