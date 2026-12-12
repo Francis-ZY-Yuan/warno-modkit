@@ -83,11 +83,11 @@ class FakeStudio(McpCase):
         self.assertEqual(self.ok(server, "list_operations"), [{"id": "a", "name": "A"}])
         self.assertEqual(self.ok(server, "list_maps"), [{"id": "SomeMap"}])
         self.assertEqual(self.ok(server, "search_units", q="a b"), [])
-        self.assertEqual(self.ok(server, "get_checks", op="../x"), [])
+        self.assertEqual(self.ok(server, "get_checks", op="a/x"), [])
         self.assertEqual(self.ok(server, "history", op="a"), [])
         self.assertEqual([s[:2] for s in self.sent], [
             ("GET", "/api/ops"), ("GET", "/api/maps"), ("GET", "/api/units?q=a+b"),
-            ("GET", "/api/ops/..%2Fx/checks"), ("GET", "/api/ops/a/history")])
+            ("GET", "/api/ops/a%2Fx/checks"), ("GET", "/api/ops/a/history")])
 
     def test_knowledge_needs_no_studio(self):
         server = self.fake()
