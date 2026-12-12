@@ -13,7 +13,8 @@ about it. Its fields:
 - forces: the units on each side, player and enemy.
 - deck: the cards the player deploys from, each on a page of the buy menu; an empty deck means no deployment phase, \
 and any card needs a player deploy zone.
-- arrivals: where units bought after the launch come in (land or air, start, end); empty uses the map's own.
+- arrivals: where units bought after the launch come in (land or air, start, end); empty uses the map's own, if \
+it has any. Each end lies in a player deploy zone.
 - flow: the mission recipe, its params, and the timed beats (id, kind, at_s in seconds, label, params).
 - texts: dictionary, then token, then language; US is required.
 

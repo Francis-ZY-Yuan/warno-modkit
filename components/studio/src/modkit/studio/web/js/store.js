@@ -11,7 +11,7 @@ export const fresh = () => ({
 
 export const state = {
   ...fresh(), status: null, maps: [], ops: [], providers: [], provider: null, saving: 0,
-  layers: { Zones: true, Points: true, Units: true, 'Playable area': true },
+  layers: { Zones: true, Points: true, Units: true, Arrivals: true, 'Playable area': true },
 };
 
 let draw = () => {};

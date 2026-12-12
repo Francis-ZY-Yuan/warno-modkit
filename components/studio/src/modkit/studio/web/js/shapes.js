@@ -56,17 +56,29 @@ export function overlay({ toScreen, draft, playable }) {
       s('text', { x: left + 18, y: y - 15, 'text-anchor': 'middle' }, `×${count}`));
   });
 
+  // A line through map positions with an arrow head at each stop.
+  function arrows(stops, cls) {
+    const at = stops.map(toScreen);
+    const heads = at.slice(1).map(([x, y], i) => {
+      const turn = Math.atan2(y - at[i][1], x - at[i][0]) * 180 / Math.PI;
+      return s('path', { d: 'M-12 -6L0 0L-12 6Z', transform: `translate(${x} ${y}) rotate(${turn}) translate(-9 0)`, class: `head ${cls}` });
+    });
+    return s('g', {}, s('polyline', { points: path(stops), class: `route ${cls}` }), heads);
+  }
+
+  // Where units bought after the launch come in. None of its own means the map's entries, which are not in the document.
+  function arrival(a, cls) {
+    const [x, y] = toScreen(middle([a.start, a.end]));
+    return s('g', {}, arrows([a.start, a.end], `${cls} ${a.kind}`),
+      s('text', { x: x + 8, y: y - 8 }, `${a.id} (${cls === 'proposed' ? 'proposed, ' : ''}${a.kind})`));
+  }
+
   // Where a wave drives: from its spawn along its route, which left empty is the point the mission holds.
   function route(of, b, cls) {
     const { spawn, route: legs } = b?.params ?? {};
     const stops = [spawn, ...(legs?.length ? legs : [of.flow.params.hold_at])].map(id => of.points.find(p => p.id === id));
     if (b?.kind !== 'wave' || stops.length < 2 || stops.includes(undefined)) return null;
-    const at = stops.map(p => toScreen(of === doc ? pointAt(p) : p.at));
-    const heads = at.slice(1).map(([x, y], i) => {
-      const turn = Math.atan2(y - at[i][1], x - at[i][0]) * 180 / Math.PI;
-      return s('path', { d: 'M-12 -6L0 0L-12 6Z', transform: `translate(${x} ${y}) rotate(${turn}) translate(-9 0)`, class: `head ${cls}` });
-    });
-    return s('g', {}, s('polyline', { points: at.map(p => p.join()).join(' '), class: `route ${cls}` }), heads);
+    return arrows(stops.map(p => (of === doc ? pointAt(p) : p.at)), cls);
   }
 
   function cut([x0, y0, x1, y1]) {
@@ -79,6 +91,7 @@ export function overlay({ toScreen, draft, playable }) {
   // What a proposal adds, moves or removes, over what is there now.
   function ghosts(next) {
     const out = next.flow.beats.filter(b => !doc.flow.beats.some(now => same(now, b))).map(b => route(next, b, 'proposed'));
+    out.push(...(next.arrivals ?? []).filter(a => !doc.arrivals?.some(now => same(now, a))).map(a => arrival(a, 'proposed')));
     for (const p of next.points) {
       const now = doc.points.find(it => it.id === p.id);
       if (now && same(now.at, p.at)) continue;
@@ -110,6 +123,7 @@ export function overlay({ toScreen, draft, playable }) {
     layers['Playable area'] && doc.map.cut && cut(doc.map.cut),
     layers.Zones && doc.zones.map(zone),
     sel?.type === 'beat' && route(doc, beat, beat?.params.side === 'ally' ? 'player' : 'enemy'),
+    layers.Arrivals && doc.arrivals?.map(a => arrival(a, 'arrival')),
     layers.Units && doc.points.map(units),
     layers.Zones && handles(),
     layers.Points && doc.points.map(point),

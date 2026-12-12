@@ -75,7 +75,8 @@ svg text{font:12px system-ui,"Segoe UI",sans-serif;fill:#fff;stroke:#0d1114;stro
 svg .playable{fill:none;stroke:#fff;stroke-opacity:.65;stroke-width:1.5;stroke-dasharray:2 4;pointer-events:none}
 svg .cut{fill:none;stroke:var(--gold);stroke-opacity:.8;stroke-width:1.5;pointer-events:none}
 svg .route{stroke-width:3;stroke-linejoin:round;pointer-events:none}
-svg .route.player,svg .route.enemy,svg .route.proposed{fill:none}
+svg .route.player,svg .route.enemy,svg .route.proposed,svg .route.arrival{fill:none}
+svg .route.arrival{stroke:var(--ok)} svg .head.arrival{fill:var(--ok)} svg .route.air{stroke-dasharray:2 6;stroke-linecap:round}
 svg .head{stroke:none;pointer-events:none} svg .head.player{fill:var(--player)} svg .head.enemy{fill:var(--enemy)}
 svg .head.proposed{fill:var(--gold)} svg .route.proposed{stroke:var(--gold);stroke-dasharray:6 4}
 svg .zone{stroke-width:2;fill-opacity:.2;cursor:pointer}
