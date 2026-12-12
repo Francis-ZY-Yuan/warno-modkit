@@ -1,6 +1,7 @@
 // The top bar: the Operation, the tabs, the AI picker.
 import { h, button, choice, refresh } from './dom.js';
 import { state, update } from './store.js';
+import { isDrawer, rightOpen, toggleRight } from './layout.js';
 import { openProviders } from './providers.js';
 
 const TABS = { map: 'Map', forces: 'Deck and forces', texts: 'Texts', history: 'History', build: 'Build' };
@@ -20,16 +21,19 @@ export function drawBar(el) {
   const ai = chosenProvider();
   refresh(el,
     doc && button('‹ Operations', () => { location.hash = ''; }, 'bare'),
-    h('b', {}, doc ? doc.identity.name : 'WARNO Studio'),
-    doc && h('span', { class: 'dim' }, doc.map.stock),
+    h('b', { title: doc?.identity.name }, doc ? doc.identity.name : 'WARNO Studio'),
+    doc && h('span', { class: 'dim mapname' }, doc.map.stock),
     doc && h('nav', { class: 'tabs' }, Object.entries(TABS).map(([id, name]) =>
       button(name, () => update({ tab: id }), state.tab === id ? 'tab on' : 'tab',
         { 'data-key': `tab-${id}`, 'aria-current': state.tab === id && 'page' }))),
     state.saving > 0 && h('span', { class: 'dim' }, 'Saving…'),
     h('span', { class: 'end' },
       status?.configured && !status.verified && h('span', { class: 'chip', title: status.message },
-        `Game build ${status.game_build} not verified`),
-      ai && h('label', {}, 'AI: ', choice('provider', ai.id,
+        h('span', { class: 'long' }, `Game build ${status.game_build} not verified`),
+        h('span', { class: 'short' }, `${status.game_build} unverified`)),
+      ai && h('label', {}, h('span', { class: 'long' }, 'AI: '), choice('provider', ai.id,
         state.providers.map(p => [p.id, p.configured ? p.id : `${p.id} (not set up)`]), pick)),
-      button(ai ? 'AI settings' : 'Set up an AI', openProviders)));
+      button(ai ? [h('span', { class: 'long' }, 'AI settings'), h('span', { class: 'short' }, '⚙')] : 'Set up an AI', openProviders, '',
+        { 'aria-label': ai ? 'AI settings' : 'Set up an AI', title: ai && 'AI settings' }),
+      doc && isDrawer() && button('Inspector, AI', toggleRight, rightOpen() ? 'on' : '', { 'data-key': 'drawer', 'aria-expanded': String(rightOpen()) })));
 }

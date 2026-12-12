@@ -59,7 +59,7 @@ export function drawTexts(el) {
   refresh(el,
     Object.entries(texts).map(([dict, tokens]) => [
       h('h3', {}, dict),
-      h('table', {}, h('tr', {}, ['Token', ...langs, ''].map(t => h('th', {}, t))),
+      h('table', {}, h('tr', {}, ['Token', ...langs, ''].map(t => h('th', { class: t === 'Token' && 'key' }, t))),
         Object.entries(tokens).map(([token, t]) => tokenRow(dict, token, t, langs))),
       h('div', { class: 'add' }, adder(`${dict}-add`, 'New token, then Enter', addToken(dict)))]),
     h('h3', {}, 'Add'),

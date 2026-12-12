@@ -6,13 +6,13 @@ import { freeId, removeItem, setMember, uses } from './doc.js';
 import { pointer } from './patch.js';
 import { middle, overlay } from './shapes.js';
 
-const view = { k: 0, x: 0, y: 0 };   // screen = map * k + (x, y); k 0 means "fit at the next draw"
+const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
 let draft = null;                    // {type, id, corner, insert, at}: where the thing being dragged is now
 let tool = null;                     // 'point' or 'zone': the next click adds one
 let svg, hint, tools;
 
-export const fitMap = () => { view.k = 0; draft = null; drag = null; tool = null; };
+export const fitMap = () => { view.k = 0; view.own = false; draft = null; drag = null; tool = null; };
 
 const stockMap = () => state.maps.find(m => m.id === state.doc.map.stock);
 const size = () => stockMap()?.size ?? [1000, 1000];
@@ -36,6 +36,7 @@ function zoom(factor, at) {
   view.x = cx - (cx - view.x) * k / view.k;
   view.y = cy - (cy - view.y) * k / view.k;
   view.k = k;
+  view.own = true;
   update();
 }
 
@@ -109,6 +110,7 @@ function move(e) {
   else {
     view.x += at[0] - drag.last[0];
     view.y += at[1] - drag.last[1];
+    view.own = true;
   }
   drag.last = at;
   update();
@@ -148,6 +150,20 @@ function keys(e) {
 
 // ---- drawing
 
+// The space for the map changed: fit the map again, or keep the modder's zoom and what is in the middle.
+let room = null;
+function resized() {
+  const { width, height } = svg.getBoundingClientRect();
+  if (!width || !height) return;   // another tab is open
+  if (!view.own) view.k = 0;
+  else if (room) {
+    view.x += (width - room.width) / 2;
+    view.y += (height - room.height) / 2;
+  }
+  room = { width, height };
+  update();
+}
+
 function setUp(el) {
   svg = s('svg', { onpointerdown: down, onpointermove: move, onpointerup: up, onpointercancel: cancel, 'aria-label': 'Map' });
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), spot(e)); }, { passive: false });
@@ -155,6 +171,7 @@ function setUp(el) {
   tools = h('div', { class: 'tools' });
   el.append(svg, tools, hint);
   addEventListener('keydown', keys);
+  new ResizeObserver(resized).observe(el);
 }
 
 let broken = null;   // the picture address that could not be read
@@ -183,5 +200,5 @@ export function drawMap(el) {
   refresh(tools, adder('point'), adder('zone'),
     button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': 'Zoom in' }),
     button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': 'Zoom out' }),
-    button('Fit', () => { view.k = 0; update(); }, '', { 'data-key': 'zoom-fit' }));
+    button('Fit', () => { view.k = 0; view.own = false; update(); }, '', { 'data-key': 'zoom-fit' }));
 }

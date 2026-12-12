@@ -1,13 +1,18 @@
 // The left column: the beats in time order, and the map's layers.
 import { h, button, refresh } from './dom.js';
 import { state, update, select } from './store.js';
+import { leftOpen, toggleLeft } from './layout.js';
 import { beatsInOrder, clock } from './doc.js';
 
 export function drawLeft(el) {
   const { doc, sel, layers } = state;
   const entry = (name, small, on, target, key) =>
     button([name, h('small', {}, small)], () => select(target), on ? 'beat on' : 'beat', { 'data-key': key });
-  refresh(el,
+  const open = leftOpen();
+  const fold = button(open ? '«' : '»', toggleLeft, 'bare fold', { 'data-key': 'fold-left', 'aria-expanded': String(open),
+    'aria-label': `${open ? 'Hide' : 'Show'} phases and layers`, title: `${open ? 'Hide' : 'Show'} phases and layers` });
+  if (!open) { refresh(el, fold, h('span', { class: 'side' }, 'Phases and layers')); return; }
+  refresh(el, fold,
     h('h5', {}, 'Phases and beats'),
     entry('Mission', `recipe: ${doc.flow.recipe}`, sel?.type === 'flow', { type: 'flow' }, 'mission'),
     beatsInOrder(doc).map(b => entry(b.label || b.id, `${clock(b.at_s)} · ${b.kind}`,

@@ -11,6 +11,7 @@ export function drawFlow(el) {
   const beats = [...now.map(b => ({ b, ghost: false })), ...proposed.map(b => ({ b, ghost: true }))]
     .sort((x, y) => (x.b.at_s ?? 0) - (y.b.at_s ?? 0));
   const width = Math.max(300, el.clientWidth - 24);
+  const least = document.body.classList.contains('stack') ? 50 : 92;
   const end = Math.max(300, ...beats.map(x => x.b.at_s ?? 0)) * 1.12;
   const step = STEPS.find(t => end / t <= 12) ?? Math.ceil(end / 12 / 3600) * 3600;
   const ticks = [];
@@ -30,5 +31,5 @@ export function drawFlow(el) {
       { style: `left:${left}px;top:${20 + lane * 24}px`, title: `${clock(b.at_s)} · ${b.kind}`, 'data-key': `flow-${ghost}-${b.id}` });
   });
   refresh(el, h('h5', {}, 'Flow, minutes:seconds'),
-    h('div', { class: 'track', style: `width:${width}px;height:${Math.max(92, 26 + lanes.length * 24)}px` }, ticks, marks));
+    h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks));
 }

@@ -31,7 +31,7 @@ function table({ list, title, where, spawn, none }) {
       number('count', 1),
       h('td', {}, unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { placeholder: 'none', 'aria-label': `Transport of ${r.unit}` })),
       number('xp', 0),
-      !spawn && h('td', {}, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${r.unit}` })),
+      !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${r.unit}` })),
       spawn && h('td', { class: 'spawn' }, choice(key('spawn'), r.spawn, spawns, set('spawn'), { 'aria-label': `Spawn of ${r.unit}` })),
       h('td', { class: 'act' }, button('✕', () => {
         select(null);

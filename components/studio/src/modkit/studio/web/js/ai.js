@@ -4,11 +4,14 @@ import { h, button, refresh } from './dom.js';
 import { state, update, change, fail } from './store.js';
 import { applied } from './patch.js';
 import { chosenProvider } from './bar.js';
+import { showRight } from './layout.js';
 
 let log, input, send, clear;
 let shown = 0;   // entries at the last draw: a new one scrolls into view
 
 export function draftMessage(text) {
+  showRight();
+  document.body.classList.remove('right-shut');   // a hidden field takes no focus, and the redraw comes later
   input.value = text;
   input.focus();
 }

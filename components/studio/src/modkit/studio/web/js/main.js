@@ -3,6 +3,7 @@ import * as api from './api.js';
 import { $ } from './dom.js';
 import { state, update, fresh, onDraw, fail, runChecks, settled } from './store.js';
 import { savedChat } from './chats.js';
+import { applyLayout, setUpGrip } from './layout.js';
 import { drawBar } from './bar.js';
 import { drawStart } from './start.js';
 import { drawLeft } from './left.js';
@@ -23,6 +24,7 @@ onDraw(() => {
   $('start').hidden = open;
   $('editor').hidden = !open;
   document.title = open ? `${state.doc.identity.name} · WARNO Studio` : 'WARNO Studio';
+  applyLayout();
   drawBar($('bar'));
   if (!open) { drawStart($('start')); return; }
   for (const [name, page] of Object.entries(PAGES)) {
@@ -61,5 +63,6 @@ const load = async (key, request) => {
 
 addEventListener('hashchange', () => route().catch(fail));
 addEventListener('resize', () => update());
+setUpGrip($('grip'));
 await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), load('providers', api.providers)]);
 route().catch(fail);
