@@ -234,6 +234,9 @@ td.key{width:190px;overflow-wrap:anywhere;color:var(--ink-dim);padding-top:9px}
   td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
   td.key{width:130px} #texts .key{left:-10px}
   #texts td:not(.key):not(.act){min-width:140px}
+  .steps button{padding:7px 8px} .panel .acts{top:-14px}
+  .asked>div{grid-template-columns:minmax(0,1fr) 196px}
+  .asked>div input{grid-column:1/-1}
 }
 .add{margin-top:8px;max-width:420px;display:flex;gap:6px}
 .add>*{flex:1}
@@ -246,7 +249,45 @@ td.key{width:190px;overflow-wrap:anywhere;color:var(--ink-dim);padding-top:9px}
 .combo li.on,.combo li:hover{background:var(--mark);color:var(--mark-ink)}
 .combo li.on small,.combo li:hover small{color:inherit}
 pre{background:var(--well);padding:12px 14px;border-radius:var(--round);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Consolas,monospace}
-#build .go{font-size:var(--size-l);padding:8px 20px;margin:6px 0 14px}
+
+/* ---- the Build tab: the steps of a trial, the panel of one, and all trials */
+#build h2{margin-bottom:var(--gap-2)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:14px 0 0;padding:0;list-style:none;max-width:1000px}
+.steps button{display:block;width:100%;text-align:left;padding:8px 12px;background:var(--panel);border-color:transparent;border-bottom:3px solid var(--edge)}
+.steps button.shown,.steps button.shown:hover:not(:disabled){background:var(--raised);border-bottom-color:var(--mark)}
+.steps b{display:block;font-size:var(--size-l);font-weight:600}
+.steps small{font:var(--size-m)/1.4 var(--text)} .steps .next{color:var(--mark)}
+.panel{max-width:1000px;padding:16px 0 4px}
+.panel .acts{position:sticky;top:-20px;z-index:3;margin:0 0 8px;padding:6px 0;align-items:center;background:var(--table)}
+.panel .acts .go{font-size:var(--size-l);padding:8px 20px}
+.panel details{margin:6px 0 10px} .panel .notice{margin:14px 0}
+summary{cursor:pointer;font-family:var(--face);color:var(--ink-dim);padding:3px 0}
+summary:hover{color:var(--ink)}
+.panel ul,.panel ol{margin:4px 0 10px;padding-left:20px}
+.panel td{overflow-wrap:anywhere} .panel td.kind{width:1%;white-space:nowrap;overflow-wrap:normal}
+.verdicts td:first-child{width:48px;font-family:var(--face)} .verdicts td:last-child{width:1%;overflow-wrap:normal;white-space:nowrap}
+.at{margin-left:8px;font-family:var(--face);font-weight:400;color:var(--ink-dim)}
+.paper .at{color:var(--paper-dim)}
+.busy progress{width:120px;height:8px;margin-right:10px;accent-color:var(--mark)}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0 0 12px}
+.facts dt{font-family:var(--face);color:var(--ink-dim)} .facts dd{margin:0;overflow-wrap:anywhere}
+code{font:12px/1.55 ui-monospace,Consolas,monospace;user-select:all}
+.asis{white-space:pre-wrap;overflow-wrap:anywhere}
+.playsheet{padding:18px 22px;max-width:760px}
+.playsheet .top{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.look{break-inside:avoid;margin:10px 0}
+.look label{display:flex;gap:9px;align-items:center}
+.look b{color:var(--paper-ink)}
+.look>:not(label){margin:2px 0 0 23px}
+.look input{accent-color:var(--paper-ink)}
+.asked{margin:12px 0 16px}
+.asked>div{display:grid;grid-template-columns:minmax(0,1fr) 196px minmax(0,220px);gap:4px 14px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.asked small{display:block;font-size:var(--size-s)}
+.choose{display:flex;gap:3px;white-space:nowrap}
+.choose button{padding:4px 9px}
+.free{display:grid;gap:4px;margin:0 0 14px;color:var(--ink-dim)}
+.free textarea{height:74px;resize:vertical;color:var(--ink);font-family:var(--text)}
+.trials{max-width:1000px;margin-top:var(--gap-5)}
 
 /* ---- over everything */
 dialog{width:min(940px,94vw);padding:22px 24px;box-shadow:var(--lift)}
@@ -295,3 +336,13 @@ dialog form{overflow-x:auto}
 .file{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;font-size:var(--size-s)}
 .file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 .file button{flex:none}
+
+/* ---- printing the play sheet: the sheet alone */
+@media print{
+  :root:has(#build:not([hidden]) .playsheet){color-scheme:light}   /* else the paper prints dark */
+  body:has(#build:not([hidden]) .playsheet){display:block;height:auto;overflow:visible;background:none;
+    :is(#bar,#left,#right,#strip,#toasts,#comments,.slip,#build>:not(.panel),.panel>:not(.playsheet),.playsheet button){display:none!important}
+    :is(#editor,#centre,#build,.panel){display:block;position:static;overflow:visible;container-type:normal;max-width:none;padding:0}
+    .playsheet{max-width:none;padding:0;background:none}
+  }
+}

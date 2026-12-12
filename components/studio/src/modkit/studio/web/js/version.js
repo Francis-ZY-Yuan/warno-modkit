@@ -6,13 +6,15 @@ import { slip } from './popover.js';
 
 // What the server knows. One from before these fields says only which build is installed and whether it is verified.
 function facts() {
-  const { status, doc } = state;
+  const { status, doc, loop } = state;
   const install = status.install ?? { found: Boolean(status.configured || status.game_build), build: status.game_build };
   const game = install.found && install.build ? String(install.build) : null;
   const builds = (status.verified_builds ?? (status.verified && game ? [game] : [])).map(String).sort((a, b) => a - b);
+  // The newest good build is a trial's; the document names the last one from before there were trials.
+  const built = loop?.trials.find(t => t.steps.build === 'ok')?.game_build ?? doc?.game_build;
   return { found: install.found, game, builds, latest: builds.at(-1) ?? null,
     verified: builds.length ? builds.includes(game) : Boolean(status.verified),
-    op: doc ? { build: doc.game_build ? String(doc.game_build) : null } : null };
+    op: doc ? { build: built ? String(built) : null } : null };
 }
 
 function gamePart({ found, game }) {

@@ -15,7 +15,8 @@ import { drawChecks } from './checks.js';
 import { drawProposals } from './proposals.js';
 import { keepLooking, loadCommand, look } from './agent.js';
 import { drawHistory } from './history.js';
-import { drawBuild } from './build.js';
+import { drawAgentLine, drawBuild } from './build.js';
+import { loadLoop, watchLoop } from './pipeline.js';
 import { drawComments, drawTalk } from './comments.js';
 
 const PAGES = { map: drawMap, forces: drawForces, texts: drawTexts, history: drawHistory, build: drawBuild };
@@ -42,7 +43,7 @@ function draw() {
 
 function drawNews() {
   drawBar($('bar'));
-  if (state.doc) { drawProposals($('proposals')); drawTalk($('talk')); }
+  if (state.doc) { drawProposals($('proposals')); drawTalk($('talk')); drawAgentLine(); }
   drawComments();
 }
 
@@ -61,6 +62,7 @@ async function route() {
     fitMap();
     update({ doc, head });
     look();
+    loadLoop();
     runChecks();
   } catch (error) {
     fail(error);
@@ -78,3 +80,4 @@ setUpGrip($('grip'));
 await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), loadCommand()]);
 route().catch(fail);
 keepLooking();
+watchLoop();

@@ -32,7 +32,12 @@ export const renameOp = (id, name) => call('POST', `${op(id)}/rename`, { name })
 export const deleteOp = id => call('DELETE', op(id));
 export const patch = (id, steps, message) => call('POST', `${op(id)}/patch`, { patch: steps, message, author: 'hand' });
 export const checks = id => call('GET', `${op(id)}/checks`);
-export const build = id => call('POST', `${op(id)}/build`);
+export const loop = id => call('GET', `${op(id)}/pipeline`);
+export const trial = (id, n) => call('GET', `${op(id)}/pipeline/trials/${n}`);
+export const buildTrial = id => call('POST', `${op(id)}/pipeline/build`);
+export const installTrial = id => call('POST', `${op(id)}/pipeline/install`);
+export const debriefTrial = (id, report) => call('POST', `${op(id)}/pipeline/debrief`, report);
+export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {});   // no provider: no AI runs
 export const history = id => call('GET', `${op(id)}/history`);
 export const restore = (id, sha) => call('POST', `${op(id)}/restore`, { sha });
 export const proposals = id => call('GET', `${op(id)}/ai/proposals`);

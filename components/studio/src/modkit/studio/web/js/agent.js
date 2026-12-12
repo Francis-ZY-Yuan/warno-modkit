@@ -8,8 +8,8 @@ import { slip } from './popover.js';
 const EVERY = 4000;       // ms between two looks
 const RECENT = 5 * 60e3;  // ms: an agent that called this lately counts as connected
 
-// {connected, name}; null when the studio does not keep track.
-const heard = said => said && { connected: Date.now() - Date.parse(said.last_seen ?? '') < RECENT, name: said.name };
+// {connected, name, seen}; null when the studio does not keep track.
+const heard = said => said && { connected: Date.now() - Date.parse(said.last_seen ?? '') < RECENT, name: said.name, seen: said.last_seen };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function ask(request, missing) {

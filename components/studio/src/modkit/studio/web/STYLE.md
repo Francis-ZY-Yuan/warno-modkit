@@ -45,6 +45,11 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.count` | How many wait for the modder, in a heading or on a button |
 | `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |
 | `.one`, `.thread`, `.said`, `.said.ai` | A comment in the list; its thread, and who said what |
+| `.steps`, `.panel`, `.acts` | The steps of a trial, the one shown, and its buttons: one `.go`, the next thing to do |
+| `.verdicts`, `details` | Rows of pass, fail or note: failures in sight, the rest folded |
+| `.playsheet`, `.look` | The play sheet, the only thing that prints, and a line of it |
+| `.asked`, `.choose`, `.free` | The debrief: a question with its buttons and note; buttons of which one or none is on; a long answer |
+| `.facts`, `.at`, `.busy` | Names and values; a time beside a name; a step that runs |
 | `.oplist`, `.thumb`, `.newop` | The start screen's list, a map picture in it, the slip for a new Operation |
 | `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
 | `#version`, `#agent` | The three game builds (`js/version.js`) and the agent's connection (`js/agent.js`), each with its slip |

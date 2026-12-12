@@ -86,8 +86,19 @@ arguments. What the agent reads goes to the service behind it.
 
 ## Build and play
 
-Build runs every gate and writes the mod folder; it does not install it, and the studio never starts the game. You play
-it and judge it: passing gates show that the files are well formed, not that the Operation plays well.
+The Build tab runs one **trial** after another, and shows the next thing to do:
+
+1. **Build** runs every gate and writes the mod folder. A failure leads to what it is about.
+2. **Install**, only when you press it, copies the mod into WARNO's mod folder and switches it on. It lists what it
+   wrote and the folder to delete to remove the mod.
+3. **Play** shows the play sheet: what to look for, in order. Print it, or tick the lines as you see them. You start
+   WARNO; the studio never does.
+4. **Debrief** takes your answers, line by line.
+5. **Diagnose** collects what can be read after a bad load or play, with the knowledge records that match. Ask your
+   agent to diagnose the trial; its fix arrives as a proposal.
+
+Every step is in the History, and every trial stays readable. You judge the mod: passing gates show that the files are
+well formed, not that the Operation plays well.
 
 **The build caveat:** the gates are proven on the game builds in `modkit.core.gamebuild.VERIFIED_BUILDS`. When the
 installed one is not among them, the top bar marks **Kit verified**, which names the newest build the kit was played on;

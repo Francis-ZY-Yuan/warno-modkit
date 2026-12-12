@@ -5,6 +5,9 @@ import unittest
 import mock_api
 from fastapi.testclient import TestClient
 
+from modkit.studio import pipeline, playsheet
+from modkit.studio.server import create_app
+
 SCRIPTS = sorted((mock_api.WEB / "js").glob("*.js"))
 
 
@@ -27,6 +30,41 @@ class TestWebFiles(unittest.TestCase):
     def test_text_never_becomes_markup(self):
         for path in SCRIPTS:
             self.assertNotRegex(path.read_text("utf-8"), r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", path.name)
+
+
+class TestBuildTab(unittest.TestCase):
+    """The Build tab against the server's side of the trial loop (Contract 4)."""
+
+    def setUp(self):
+        self.page, self.loop, self.api = (
+            (mock_api.WEB / "js" / f"{name}.js").read_text("utf-8") for name in ("build", "pipeline", "api"))
+
+    def keys(self, name):
+        body = re.search(rf"^const {name} = \{{(.+?)\}};", self.page, re.S | re.M).group(1)
+        return set(re.findall(r"(\w+): (?=\[|')", body))
+
+    def test_its_calls_are_routes_of_the_server(self):
+        served = {(method.upper(), re.sub(r"\{\w+\}", "{}", path)) for path, item in create_app().openapi()["paths"].items()
+                  for method in item}
+        calls = re.findall(r"call\('(\w+)', `\$\{op\(id\)\}(/pipeline[^`]*)`", self.api)
+        self.assertEqual(len(calls), 6)
+        for method, path in calls:
+            self.assertIn((method, "/api/ops/{}" + re.sub(r"\$\{\w+\}", "{}", path)), served)
+
+    def test_it_has_words_for_every_outcome_and_group(self):
+        def outcome(menu="yes", loaded="yes", end="yes", error=""):
+            return pipeline.outcome({"reached_menu": menu, "loaded": loaded, "played_to_end": end, "error_text": error,
+                                     "lines": []})
+        outcomes = {outcome(), outcome(menu="no"), outcome(loaded="no"), outcome(end="no"), outcome(end="unknown"),
+                    outcome(error="x")}
+        self.assertEqual(self.keys("OUTCOMES"), outcomes)
+        self.assertEqual(self.keys("GROUPS"), set(playsheet.GROUPS))
+        steps = re.findall(r"'(\w+)'", re.search(r"STEPS = \[(.+?)\]", self.loop).group(1))
+        self.assertEqual([s for s in steps if s != "play"], list(pipeline.STEPS))
+
+    def test_it_asks_for_no_ai(self):
+        self.assertIn("/pipeline/diagnose`, {});", self.api)
+        self.assertNotIn("provider", self.page + self.loop)
 
 
 class TestMock(unittest.TestCase):
