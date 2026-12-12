@@ -35,6 +35,7 @@ from modkit.core import paths
 from modkit.studio import agent_status, comments, history, proposals, workspace
 from modkit.studio import routes_comments, routes_pipeline
 from modkit.studio.opdoc import pointer
+from modkit.studio.routes_stock import routes as stock_routes
 
 HOST = "127.0.0.1"
 LOCAL_NAMES = [HOST, "localhost"]
@@ -347,6 +348,8 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     @app.get("/api/units")
     def units(q: str = "", limit: Annotated[int, Query(ge=1, le=5000)] = 50):
         return studio.stock.units(q, limit)
+
+    app.include_router(stock_routes(studio.stock))
 
     # Operations
 

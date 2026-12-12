@@ -5,10 +5,14 @@ import os
 import struct
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from modkit.core import paths
 from modkit.ops.maps import GEISA
-from modkit.studio import stock
+from modkit.studio import routes_stock, stock, symbols
 
 PICTURE = paths.skip_unless_extracted(*GEISA.picture("Minimap").split("/"))
 DETAILS = paths.skip_unless_extracted(*GEISA.details.split("/"))
@@ -62,6 +66,24 @@ class WithStock(unittest.TestCase):
         self.assertEqual(stock.units("M1A1HA_Abrams_US")[0], {"id": "M1A1HA_Abrams_US", "label": "M1A1HA Abrams US"})
         self.assertEqual(stock.units("no such unit at all"), [])
         self.assertEqual(len(stock.units()), 50)
+
+
+class Symbols(unittest.TestCase):
+    def test_every_symbol_is_drawn_for_both_sides(self):
+        table = symbols.table()
+        self.assertEqual(set(table["frames"]), {"player", "enemy"})
+        for key, icon in table["icons"].items():
+            for side in table["frames"]:
+                with self.subTest(symbol=key, side=side):
+                    ElementTree.fromstring(f"<g>{table['frames'][side]}{icon[side]}</g>")
+        used = [symbol for _, symbol in (*symbols.KINDS.values(), symbols.DRONE, symbols.BUILDING)]
+        self.assertEqual(set(used), set(table["icons"]))
+
+
+    def test_the_route(self):
+        app = FastAPI()
+        app.include_router(routes_stock.routes(stock))
+        self.assertEqual(TestClient(app).get("/api/symbols").json(), symbols.table())
 
 
 if __name__ == "__main__":
