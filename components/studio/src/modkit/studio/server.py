@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import comments, history, workspace
+from modkit.studio import comments, history, proposals, workspace
 from modkit.studio.opdoc import pointer
 
 HOST = "127.0.0.1"
@@ -422,6 +422,8 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     @app.delete("/api/ops/{op_id}/ai/proposals/{pid}")
     def discard(op_id: str, pid: str):
         return studio.discard(op_id, pid)
+
+    app.include_router(proposals.router(studio))
 
     # The modder's comments on the app
 
