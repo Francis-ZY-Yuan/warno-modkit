@@ -1,0 +1,184 @@
+"""Tests for modkit.studio.workflow and modkit.studio.routes_design: the steps of an Operation from brief to ship, its
+authoring page, and a storyboard opened as an Operation. The server, document and checks are real; no test builds."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from modkit.core import paths
+from modkit.ops import storyboard
+from modkit.studio import design_page, opdoc, workflow, workspace
+from modkit.studio.server import create_app
+
+TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "docs" / "storyboard.json"
+IDS = ["brief", "map", "phases", "forces", "presentation", "implementation", "build", "ship"]
+DESIGN = {"brief": {"intent": "Loud", "goals": ["Short"]},
+          "phases": [{"id": "1", "name": "Hold", "ends_when": "Timer", "deadline": "10 min"}],
+          "objectives": [{"id": "P1", "text": "Hold", "phases": ["1"]}],
+          "endings": [{"id": "w", "kind": "win"}, {"id": "l", "kind": "loss"}]}
+
+
+def loop(**steps):
+    """The state of the trials: one trial with the steps given, or none."""
+    trial = {"n": 1, "steps": {"build": None, "install": None, "debrief": None, "diagnose": None, **steps}}
+    return {"running": None, "changed": False, "trial": trial if steps else None}
+
+
+class RoutesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        env = mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp.name) / "ops")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.http = TestClient(create_app(), base_url="http://127.0.0.1")
+
+    def ok(self, answer):
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def new(self):
+        return self.ok(self.http.post("/api/ops", json={"name": "Hold On", "map": "Geisa"}))["id"]
+
+    def put(self, op, **fields):
+        self.ok(self.http.post(f"/api/ops/{op}/patch", json={"patch": [
+            {"op": "add", "path": f"/{k}", "value": v} for k, v in fields.items()]}))
+
+    def steps(self, op):
+        got = self.ok(self.http.get(f"/api/ops/{op}/workflow"))
+        self.assertEqual([s["id"] for s in got["steps"]], IDS)
+        self.assertEqual(got["head"], self.ok(self.http.get(f"/api/ops/{op}"))["head"])
+        return {s["id"]: s for s in got["steps"]}
+
+    def test_a_new_operation(self):
+        steps = self.steps(self.new())
+        self.assertEqual({k: s["state"] for k, s in steps.items()}, {
+            "brief": "empty", "map": "started", "phases": "empty", "forces": "ready", "presentation": "ready",
+            "implementation": "ready", "build": "empty", "ship": "empty"})
+        self.assertTrue(all(s["reason"] for s in steps.values()))
+        self.assertEqual([n["id"] for n in steps["ship"]["needs"]], ["played", "item", "page", "preview", "note"])
+
+    def test_the_design_fills_in(self):
+        op = self.new()
+        self.put(op, brief={"intent": "Loud"}, phases=DESIGN["phases"])
+        steps = self.steps(op)
+        self.assertEqual(steps["brief"]["state"], "started")
+        self.assertEqual((steps["phases"]["state"], steps["phases"]["reason"]),
+                         ("started", "No objectives and no endings yet"))
+        self.put(op, **DESIGN)
+        steps = self.steps(op)
+        self.assertEqual((steps["brief"]["state"], steps["phases"]["state"]), ("ready", "ready"))
+        self.put(op, objectives=[{"id": "P1", "phases": ["9"]}])
+        phases = self.steps(op)["phases"]
+        self.assertEqual((phases["state"], phases["problems"][0]["where"]), ("problems", "/objectives/0/phases/0"))
+
+    def test_a_missing_translation(self):
+        op = self.new()
+        self.ok(self.http.post(f"/api/ops/{op}/patch", json={"patch": [
+            {"op": "add", "path": "/texts/Scripting~1Dialog/ho_intro/SC", "value": "x"}]}))
+        step = self.steps(op)["presentation"]
+        self.assertEqual(step["state"], "started")
+        self.assertRegex(step["reason"], r"^Texts missing: \d+ in SC$")
+
+    def test_import_twin_strike(self):
+        raw = json.loads(TWIN_STRIKE.read_text(encoding="utf-8"))
+        made = self.ok(self.http.post("/api/ops/import-storyboard", json=raw))
+        self.assertEqual((made["id"], made["doc"]["identity"]["name"]), ("operation-twin-strike", raw["title"]))
+        self.assertEqual(self.ok(self.http.get(f"/api/ops/{made['id']}")), made)
+        back = self.ok(self.http.get(f"/api/ops/{made['id']}/storyboard"))
+        self.assertEqual(storyboard.Spec.read(back), storyboard.Spec.read(raw))
+        steps = self.steps(made["id"])
+        self.assertEqual((steps["phases"]["state"], steps["forces"]["state"], steps["presentation"]["state"],
+                          steps["implementation"]["state"]), ("problems", "ready", "empty", "empty"))
+
+    def test_import_refused(self):
+        for body in ({}, {"version": 1}):
+            answer = self.http.post("/api/ops/import-storyboard", json=body)
+            self.assertEqual(answer.status_code, 422)
+            self.assertIn("$", answer.json()["error"])
+        self.assertEqual(self.ok(self.http.get("/api/ops")), [])
+
+    def test_the_authoring_page(self):
+        op = self.new()
+        with mock.patch.object(design_page, "authoring_page", return_value="<p>page</p>"):
+            answer = self.http.get(f"/api/ops/{op}/authoring-page")
+        self.assertEqual((answer.status_code, answer.text), (200, "<p>page</p>"))
+        self.assertTrue(answer.headers["content-type"].startswith("text/html"))
+        self.assertIn("default-src 'none'", answer.headers["content-security-policy"])
+        with mock.patch.object(design_page, "authoring_page", side_effect=paths.NotConfigured("no extraction")):
+            self.assertEqual(self.http.get(f"/api/ops/{op}/authoring-page").status_code, 503)
+        self.put(op, brief={"intent": "{nostyle:words}"})
+        self.assertEqual(self.http.get(f"/api/ops/{op}/authoring-page").status_code, 422)
+
+    def test_unknown_op(self):
+        for path in ("workflow", "storyboard", "authoring-page"):
+            self.assertEqual(self.http.get(f"/api/ops/none/{path}").status_code, 404)
+
+    @paths.skip_unless_extracted("basemaps", "_4x3_geisa")
+    def test_the_authoring_page_of_a_new_operation(self):
+        answer = self.http.get(f"/api/ops/{self.new()}/authoring-page")
+        self.assertEqual(answer.status_code, 200, answer.text[:300])
+        self.assertIn("Hold On", answer.text)
+
+
+class TrialAndShipTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.doc = opdoc.new("Hold On", "Geisa")
+
+    def two(self, state):
+        build, ship = workflow.steps(self.doc, [], state, self.folder)[-2:]
+        return build, ship
+
+    def test_the_trial(self):
+        good, bad = {"status": "ok"}, {"status": "failed"}
+        for state, want in (
+                (loop(build=bad), "problems"), (loop(build=good), "started"),
+                (loop(build=good, install=bad), "problems"), (loop(build=good, install=good), "started"),
+                (loop(build=good, debrief={"outcome": "trouble"}), "problems"),
+                (loop(build=good, debrief={"outcome": "unclear"}), "started"),
+                (loop(build=good, debrief={"outcome": "clean"}), "ready"),
+                ({**loop(build=good, debrief={"outcome": "clean"}), "changed": True}, "started"),
+                (loop(), "empty")):
+            with self.subTest(state=state):
+                self.assertEqual(self.two(state)[0]["state"], want)
+
+    def test_what_shipping_needs(self):
+        shop = self.folder / "workshop"
+        shop.mkdir()
+        (shop / "item.toml").write_text(
+            f'id = 0\nmod_name = "{self.doc.identity.mod_folder}"\ntitle = "Hold On"\ndescription = "page.bbcode"\n'
+            'preview = "main.jpg"\ngallery = []\nvars = []\nchanges = "changes.toml"\n', encoding="utf-8")
+        played = loop(build={"status": "ok"}, debrief={"outcome": "clean"})
+
+        def there():
+            return {n["id"]: n["present"] for n in self.two(played)[1]["needs"]}
+        self.assertEqual(there(), {"played": True, "item": True, "page": False, "preview": False, "note": False})
+        (shop / "page.bbcode").write_text("A page", encoding="utf-8")
+        (shop / "main.jpg").write_bytes(b"jpg")
+        (shop / "changes.toml").write_text('[next]\nnote = "First"\n', encoding="utf-8")
+        self.assertEqual(self.two(played)[1]["state"], "ready")
+        self.doc.identity.mod_folder = "Other"
+        self.assertFalse(there()["item"])
+
+    def test_a_broken_item_names_no_local_path(self):
+        (self.folder / "workshop" / "item.toml").mkdir(parents=True)       # reads as an OSError
+        need = next(n for n in self.two(loop())[1]["needs"] if n["id"] == "item")
+        self.assertNotIn(self.folder.name, need["detail"])
+
+    def test_a_unit_placed_in_the_plan(self):
+        self.doc.forces = opdoc.Forces()
+        unit = {"id": "a", "kind": "units", "at": [1, 1], "unit": "T80BV_SOV", "side": "enemy"}
+        doc = opdoc.apply_patch(self.doc, [{"op": "add", "path": "/marks/-", "value": unit}])
+        self.assertEqual(workflow.steps(self.doc, [], loop(), self.folder)[3]["state"], "empty")
+        self.assertEqual(workflow.steps(doc, [], loop(), self.folder)[3]["reason"], "1 placed in the plan")
+
+
+if __name__ == "__main__":
+    unittest.main()

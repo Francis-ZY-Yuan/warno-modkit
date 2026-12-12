@@ -21,9 +21,9 @@ def _answer[T](call: Callable[..., T], *args: Any) -> T:
         raise HTTPException(exc.status, str(exc)) from exc
 
 
-def router(studio: Any) -> APIRouter:
-    """The routes over ``studio`` (``modkit.studio.server.Studio``). Each step answers with the whole state."""
-    loop, routes = Pipeline(studio), APIRouter(prefix="/api/ops/{op_id}/pipeline")
+def router(loop: Pipeline) -> APIRouter:
+    """The routes over ``loop``, the trials. Each step answers with the whole state."""
+    routes = APIRouter(prefix="/api/ops/{op_id}/pipeline")
 
     @routes.get("")
     def state(op_id: str):
