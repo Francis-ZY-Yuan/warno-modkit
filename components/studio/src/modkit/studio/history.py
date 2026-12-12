@@ -5,7 +5,8 @@
 writes the user's git identity, and every command names the Operation's own repository, so a folder without one is an
 error and never falls through to a repository further up.
 
-``restore`` puts an earlier version back as a new commit: the versions in between stay in the history.
+``restore`` puts an earlier version back as a new commit: the versions in between stay in the history, and the trials
+(``TRIALS``) stay as they are, since they are not part of a version.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from pathlib import Path
 IDENTITY = ("WARNO Studio", "studio@localhost")
 TRAILER = "Studio-Author"
 HAND = "hand"
+TRIALS = "trials"   # the folder of an Operation's trials: what was played stays known, whichever version is restored
 _AUTHOR = re.compile(r"hand|ai:[^\x00-\x1f\x7f]+")
 _SHA = re.compile(r"[0-9a-fA-F]{4,64}")
 
@@ -101,6 +103,20 @@ def commit(folder: Path, message: str, author: str = HAND) -> str:
     return _commit(folder, message, author)
 
 
+def same(folder: Path, a: str, b: str, name: str) -> bool:
+    """Whether the file ``name`` reads the same at the commits ``a`` and ``b``; not when either is unknown."""
+    try:
+        return _git(folder, "rev-parse", "--verify", "--quiet", f"{a}:{name}") == \
+            _git(folder, "rev-parse", "--verify", "--quiet", f"{b}:{name}")
+    except HistoryError:
+        return False
+
+
+def edited(folder: Path, name: str) -> bool:
+    """Whether ``name`` differs from the newest commit."""
+    return bool(_git(folder, "status", "--porcelain", "--", name))
+
+
 def log(folder: Path) -> list[dict]:
     """The commits, newest first: ``{sha, message, author, time}``, the time in ISO 8601."""
     if head(folder) is None:
@@ -126,7 +142,9 @@ def restore(folder: Path, sha: str) -> str:
     match = [e for e in log(folder) if e["sha"].startswith(sha.lower())]
     if len(match) != 1:
         raise HistoryError(f"no version {sha} in this history")
-    commit(folder, "Edits made outside the studio", HAND)
+    newest = commit(folder, "Edits made outside the studio", HAND)
     _git(folder, "read-tree", "--reset", "-u", match[0]["sha"])
+    if _git(folder, "ls-tree", "--name-only", newest, TRIALS):
+        _git(folder, "checkout", "--quiet", newest, "--", TRIALS)
     title = match[0]["message"].splitlines()[0]
     return _commit(folder, f"Restore {match[0]['sha'][:8]}: {title}", HAND)

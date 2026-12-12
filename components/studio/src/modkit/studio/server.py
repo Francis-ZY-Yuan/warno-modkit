@@ -33,6 +33,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
 from modkit.studio import comments, history, proposals, workspace
+from modkit.studio import routes_pipeline
 from modkit.studio.opdoc import pointer
 
 HOST = "127.0.0.1"
@@ -443,6 +444,8 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     def delete_comment(comment_id: str):
         comments.delete(comment_id)
         return {}
+
+    app.include_router(routes_pipeline.router(studio))
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     def no_route(rest: str):

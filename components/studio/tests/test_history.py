@@ -74,6 +74,21 @@ class HistoryTest(unittest.TestCase):
         history.restore(self.folder, history.log(self.folder)[1]["sha"])
         self.assertEqual(self.file.read_text(), "outside")
 
+    def test_restore_keeps_the_trials(self):
+        first = self.write("1", "One")
+        trials = self.folder / history.TRIALS
+        trials.mkdir()
+        (trials / "1.json").write_text("built")
+        second = self.write("2", "Two")
+        (trials / "1.json").write_text("played")
+        self.assertFalse(history.edited(self.folder, "operation.json"))
+        third = history.commit(self.folder, "Trial", "hand")
+        history.restore(self.folder, first)
+        self.assertEqual((self.file.read_text(), (trials / "1.json").read_text()), ("1", "played"))
+        self.assertTrue(history.same(self.folder, second, third, "operation.json"))
+        self.assertFalse(history.same(self.folder, first, third, "operation.json"))
+        self.assertFalse(history.same(self.folder, first, "0" * 40, "operation.json"))
+
     def test_restore_refuses_what_is_not_a_version(self):
         self.write("1", "One")
         for sha in ("", "HEAD", "--help", "deadbeef"):

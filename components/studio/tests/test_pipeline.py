@@ -1,0 +1,316 @@
+"""Tests for modkit.studio.pipeline and its routes: the whole loop with a stand-in build, a stand-in game folder and no
+network; the share installer itself on a small folder; one real build with stock data."""
+import json
+import os
+import subprocess
+import tempfile
+import types
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from modkit.core import gamebuild, install, paths
+from modkit.studio import compile as compiler
+from modkit.studio import history, pipeline, stock, workspace
+from modkit.studio.ai import diagnose, providers
+from modkit.studio.server import create_app
+
+RENAME = [{"op": "replace", "path": "/identity/name", "value": "Renamed"}]
+WAVE = {"id": "w1", "kind": "wave", "at_s": 240, "label": "Wave 1",
+        "params": {"units": [{"unit": "SomeTank", "count": 2}], "spawn": "HOLD", "route": ["HOLD"]}}
+
+
+def warno_running():
+    """Whether the installer would refuse, because the game has its mods open."""
+    if os.name != "nt":
+        return False
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq WARNO.exe", "/NH"], capture_output=True, text=True).stdout
+    return "WARNO.exe" in out
+
+
+def write_mod(folder, config="[Properties]\nID = 0 ;\n[Config] ; none\n", pack=b"pack"):
+    (folder / "Scenarios").mkdir(parents=True, exist_ok=True)
+    (folder / "Config.ini").write_text(config)
+    (folder / "Scenarios" / "a.dat").write_bytes(pack)
+
+
+class Loop(unittest.TestCase):
+    """The server with the real document and history, a stand-in compiler, and its own Saved Games and temp folders."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.mods = self.tmp / "saved" / "EugenSystems" / "WARNO" / "mod"
+        self.mods.mkdir(parents=True)
+        (self.tmp / "temp").mkdir()
+        self.patch_(mock.patch.dict(os.environ, {
+            workspace.ENV_HOME: str(self.tmp / "ops"), paths.ENV_BUILD: str(self.tmp / "build"),
+            install.ENV_SAVED_GAMES: str(self.tmp / "saved")}))
+        self.patch_(mock.patch.object(tempfile, "tempdir", str(self.tmp / "temp")))
+        self.patch_(mock.patch.object(gamebuild, "installed_build", return_value="999"))
+        self.patch_(mock.patch.object(pipeline, "coinstall", side_effect=lambda mod: self.coinstalled))
+        self.coinstalled = (True, [{"ok": True, "message": "1 mod shares nothing"}])
+        self.checks = [compiler.Check("name", True, "fine")]
+        self.pack = b"pack"
+        self.http = TestClient(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
+                                                                        build=self.compile)),
+                               base_url="http://127.0.0.1")
+        made = self.ok(self.http.post("/api/ops", json={"name": "Hold On", "map": "Geisa"}))
+        self.made, self.op = made, f"/api/ops/{made['id']}"
+        self.mod = made["doc"]["identity"]["mod_folder"]
+
+    def patch_(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def compile(self, doc, out_dir):
+        write_mod(Path(out_dir) / doc.identity.mod_folder, pack=self.pack)
+        return compiler.BuildResult(True, str(out_dir), [
+            "GAME BUILD: installed 999", "gate 1 strings: 3 tokens", "gate 4 dump diff: REVIEW PENDING: x",
+            f"wrote {out_dir}"])
+
+    def ok(self, answer):
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def refused(self, answer, status):
+        self.assertEqual(answer.status_code, status, answer.text)
+        return answer.json()["error"]
+
+    def post(self, step, body=None):
+        return self.http.post(f"{self.op}/pipeline/{step}", json=body)
+
+    def state(self):
+        return self.ok(self.http.get(f"{self.op}/pipeline"))
+
+    def edit(self, *patch):
+        return self.ok(self.http.post(f"{self.op}/patch", json={"patch": patch}))
+
+    def statuses(self, state):
+        return {s["id"]: (s["status"], s["available"]) for s in state["steps"]}
+
+    def on_disk(self, n=1):
+        return (workspace.op_dir(self.made["id"]) / "trials" / f"{n}.json").read_text(encoding="utf-8")
+
+
+class LoopTest(Loop):
+    def test_before_the_first_build(self):
+        state = self.state()
+        self.assertEqual((state["trial"], state["trials"], state["changed"]), (None, [], False))
+        self.assertEqual(self.statuses(state), {"build": ("todo", True), "install": ("todo", False),
+                                                "debrief": ("todo", False), "diagnose": ("todo", False)})
+        for step, body in (("install", None), ("debrief", {}), ("diagnose", {})):
+            self.refused(self.post(step, body), 409)
+        self.refused(self.http.get(f"{self.op}/pipeline/play-sheet"), 404)
+        self.refused(self.http.get(f"{self.op}/pipeline/trials/1"), 404)
+        self.refused(self.http.get("/api/ops/none/pipeline"), 404)
+
+    def test_build(self):
+        state = self.ok(self.post("build"))
+        trial = state["trial"]
+        self.assertEqual(self.statuses(state)["install"], ("todo", True))
+        self.assertEqual((trial["n"], trial["head"], trial["game_build"], trial["verified"]),
+                         (1, self.made["head"], "999", False))
+        self.assertEqual(trial["steps"]["build"]["files"], ["Config.ini", "Scenarios/a.dat"])
+        rows = trial["steps"]["build"]["log"]
+        self.assertEqual([(r["gate"], r["ok"]) for r in rows],
+                         [("game-build", None), ("strings", True), ("dump diff", None), (None, None)])
+        self.assertNotIn(self.tmp.name, self.on_disk())
+        self.assertIn("<build folder>", self.on_disk())
+        log = self.ok(self.http.get(f"{self.op}/history"))
+        self.assertEqual((log[0]["message"], log[0]["sha"]), ("Trial 1: built", state["head"]))
+        self.assertFalse(state["changed"])
+        self.edit(*RENAME)
+        self.assertTrue(self.state()["changed"])
+
+    def test_the_compilers_own_game_build_wins(self):
+        def build(doc, out_dir):
+            self.compile(doc, out_dir)
+            return types.SimpleNamespace(ok=True, log=[], game_build="212")
+        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc: [], build=build)
+        self.assertEqual(self.ok(self.post("build"))["trial"]["game_build"], "212")
+
+    def test_failed_builds_share_a_trial(self):
+        self.checks = [compiler.Check("zones", False, "zone Z is open", "/zones/0")]
+        for _ in range(2):
+            state = self.ok(self.post("build"))
+        self.assertEqual([t["n"] for t in state["trials"]], [1])
+        self.assertEqual(self.statuses(state)["build"], ("failed", True))
+        self.assertEqual(state["trial"]["steps"]["build"]["log"],
+                         [{"gate": "zones", "ok": False, "message": "zone Z is open", "where": "/zones/0"}])
+        self.refused(self.post("install"), 409)
+
+    def test_a_trial_that_was_reported_on_is_kept(self):
+        self.post("build")
+        self.ok(self.post("debrief", {"reached_menu": "no"}))
+        state = self.ok(self.post("build"))
+        self.assertEqual([(t["n"], t["outcome"]) for t in state["trials"]], [(2, None), (1, "menu")])
+        self.assertEqual(self.ok(self.http.get(f"{self.op}/pipeline/trials/1"))["n"], 1)
+        self.ok(self.http.post(f"{self.op}/restore", json={"sha": self.made["head"]}))
+        self.assertEqual(len(self.state()["trials"]), 2)   # a restore does not undo what was played
+
+    def test_one_step_at_a_time(self):
+        seen = []
+        def check(doc):
+            seen.append((self.state(), self.post("build").status_code))
+            return []
+        self.http.app.state.studio.compiler = types.SimpleNamespace(check=check, build=self.compile)
+        self.ok(self.post("build"))
+        (state, status), = seen
+        self.assertEqual((state["running"]["step"], status), ("build", 409))
+        self.assertEqual(self.statuses(state)["build"], ("running", False))
+        self.assertIsNone(self.state()["running"])
+
+    def test_install_refusals(self):
+        self.post("build")
+        with mock.patch.object(pipeline, "install_mod") as installer:
+            self.coinstalled = (False, [{"ok": False, "message": "both claim order 5"}])
+            state = self.ok(self.post("install"))
+            self.assertEqual(self.statuses(state)["install"][0], "failed")
+            self.assertEqual(state["trial"]["steps"]["install"]["gates"][0]["message"], "both claim order 5")
+            self.assertIsNone(state["installed_at"])
+            write_mod(self.tmp / "build" / "studio" / self.made["id"] / self.mod, pack=b"another build")
+            self.assertIn("build again", self.refused(self.post("install"), 409))
+            installer.assert_not_called()
+
+    @unittest.skipIf(os.name != "nt" or warno_running(), "needs Windows, with WARNO closed")
+    def test_install_writes_the_mod_and_says_what(self):
+        (self.mods / "Config.ini").write_text("[Config]\nActivatedMods = Other\n")
+        self.post("build")
+        state = self.ok(self.post("install"))
+        done = state["trial"]["steps"]["install"]
+        self.assertEqual(done["status"], "ok", done["log"])
+        self.assertEqual([f["path"] for f in done["files"]], ["Config.ini", "Scenarios/a.dat"])
+        self.assertEqual((done["active"], done["replaced"]), (["Other", self.mod], False))
+        self.assertEqual(done["other_files"], ["Config.ini", f"Config.ini.before-{self.mod}.bak"])
+        self.assertEqual(state["installed_at"], str(self.mods / self.mod))
+        self.assertEqual((self.mods / self.mod / "Scenarios" / "a.dat").read_bytes(), b"pack")
+        self.assertNotIn(self.tmp.name, self.on_disk())
+
+    def test_debrief(self):
+        self.post("build")
+        self.refused(self.post("debrief", {"lines": [{"id": "nothing", "seen": "seen"}]}), 422)
+        self.refused(self.post("debrief", {"lines": [{"id": "menu", "seen": "seen"}] * 2}), 422)
+        self.refused(self.post("debrief", {"loaded": "maybe"}), 422)
+        report = {"reached_menu": "yes", "loaded": "yes", "played_to_end": "yes",
+                  "lines": [{"id": "menu", "seen": "seen"}, {"id": "end-win", "seen": "wrong", "note": " lost "}]}
+        done = self.ok(self.post("debrief", report))["trial"]["steps"]["debrief"]
+        self.assertEqual((done["outcome"], done["lines"][1]["note"]), ("trouble", "lost"))
+        report["lines"][1]["seen"] = "not_watched"
+        self.assertEqual(self.ok(self.post("debrief", report))["trials"][0]["outcome"], "clean")
+
+
+class DiagnoseTest(Loop):
+    def setUp(self):
+        super().setUp()
+        self.post("build")
+        self.post("debrief", {"reached_menu": "yes", "loaded": "no", "error_text": "Fatal error: no deck found",
+                              "lines": [{"id": "intro", "seen": "not_seen", "note": "black screen"}]})
+        providers.save([providers.Provider(id="cloud", kind="openai", model="m", base_url="https://ai.example",
+                                           api_key="K1")])
+
+    def findings(self, state):
+        return {f["id"]: f for f in state["trial"]["steps"]["diagnose"]["findings"]}
+
+    def test_without_an_ai(self):
+        state = self.ok(self.post("diagnose", {}))
+        found = self.findings(state)
+        self.assertFalse(found["error-text"]["ok"])
+        self.assertTrue(found["crash"]["ok"])
+        self.assertIn("not installed", found["installed"]["message"])
+        self.assertIn("black screen", found["line:intro"]["message"])
+        step = state["trial"]["steps"]["diagnose"]
+        self.assertIn("crash-box-hides-the-error", [r["id"] for r in step["records"]])
+        self.assertEqual((step["diagnosis"], step["error"], state["proposal"]), (None, None, None))
+
+    def test_one_call_reads(self):
+        self.refused(self.http.get(f"{self.op}/pipeline/diagnostics"), 404)
+        self.post("diagnose", {})
+        found = self.ok(self.http.get(f"{self.op}/pipeline/diagnostics?n=1"))
+        self.assertEqual((found["n"], found["outcome"], found["game_build"]), (1, "load", "999"))
+        self.assertIn("error-text", [f["id"] for f in found["findings"]])
+        self.assertTrue(found["records"])
+        report = self.ok(self.http.get(f"{self.op}/pipeline/debrief"))["debrief"]
+        self.assertEqual((report["lines"][0]["note"], report["lines"][0]["title"]), ("black screen", "The first dialog"))
+        self.refused(self.http.get(f"{self.op}/pipeline/debrief?n=9"), 404)
+
+    def test_the_mods_folder_is_read(self):
+        write_mod(self.mods / self.mod)
+        write_mod(self.mods / "Units", config="[Properties]\nName = Units ;\n[Config] ;\nsomething = 1\n")
+        (self.mods / "Config.ini").write_text("[Config]\nActivatedMods = Units\n")
+        self.coinstalled = (False, [{"ok": False, "message": "a stale tag"}])
+        found = self.findings(self.ok(self.post("diagnose", {})))
+        self.assertFalse(found["installed"]["ok"])
+        self.assertIn("Units", found["gameplay-mod"]["message"])
+        self.assertIn("txn-tag-config-hash", found["active-mods"]["records"])
+
+    def test_only_the_error_text_of_a_new_dump_is_kept(self):
+        folder = self.tmp / "temp" / "CrashRpt_1"
+        folder.mkdir()
+        dump = folder / "crashdump.dmp"
+        dump.write_bytes(b"x")
+        text = f"Dictionary error at {hex(2**40)} in {self.tmp / 'temp' / 'x.ndf'} " + "y" * 1000
+        error = pipeline.crashdump.InFlight("SomeType", [text])
+        with mock.patch.object(pipeline.crashdump, "Minidump"), \
+                mock.patch.object(pipeline.crashdump, "in_flight", return_value=[error]):
+            message = self.findings(self.ok(self.post("diagnose", {})))["crash"]["message"]
+            since = datetime.now(UTC) + timedelta(hours=1)
+            self.assertIsNone(pipeline.newest_crash(since))
+        self.assertIn("Dictionary error at <address> in <temp>", message)
+        self.assertLess(len(message), 400)
+        self.assertNotIn("SomeType", self.on_disk())
+        with mock.patch.object(pipeline.crashdump, "Minidump", side_effect=pipeline.crashdump.DumpError("bad")):
+            self.assertIn("does not read", self.findings(self.ok(self.post("diagnose", {})))["crash"]["message"])
+
+    def test_with_an_ai_the_patch_waits_as_a_proposal(self):
+        result = diagnose.Diagnosis("The name.", [{"title": "Name", "why": "", "check": "", "records": [],
+                                                   "where": None}], RENAME, "Rename it", [])
+        with mock.patch.object(diagnose, "run", return_value=result) as run:
+            state = self.ok(self.post("diagnose", {"provider": "cloud"}))
+        self.assertNotIn(self.tmp.name, json.dumps(run.call_args.args[1]))
+        self.assertEqual(state["trial"]["steps"]["diagnose"]["diagnosis"]["explanation"], "The name.")
+        log = self.ok(self.http.get(f"{self.op}/history"))
+        self.assertEqual((log[0]["message"], log[0]["author"]), ("Trial 1: diagnosed", "ai:cloud"))
+        self.post("debrief", {})   # another trial commit: the document is as it was, so the proposal still fits
+        pid = state["proposal"]["id"]
+        done = self.ok(self.http.post(f"{self.op}/ai/proposals/{pid}/apply"))
+        self.assertEqual(done["doc"]["identity"]["name"], "Renamed")
+        self.assertIsNone(self.state()["proposal"])
+
+    def test_the_findings_stand_when_the_ai_fails(self):
+        self.refused(self.post("diagnose", {"provider": "nobody"}), 404)
+        with mock.patch.object(diagnose, "run", side_effect=providers.ProviderError("cannot reach cloud")):
+            step = self.ok(self.post("diagnose", {"provider": "cloud"}))["trial"]["steps"]["diagnose"]
+        self.assertIn("cannot reach cloud", step["error"])
+        self.assertTrue(step["findings"])
+        self.assertEqual(self.ok(self.http.get(f"{self.op}/history"))[0]["author"], history.HAND)
+
+
+@unittest.skipIf(stock.setup_problem(), "no stock data configured")
+class StockTest(unittest.TestCase):
+    def test_a_real_build_and_its_play_sheet(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp) / "ops"),
+                                             paths.ENV_BUILD: str(Path(tmp) / "build")}):
+            http = TestClient(create_app(), base_url="http://127.0.0.1")
+            op = f"/api/ops/{http.post('/api/ops', json={'name': 'Hold On', 'map': 'Geisa'}).json()['id']}"
+            zone = {"id": "Z", "kind": "command", "side": "player", "points": 1,
+                    "ring": [[385, 722], [516, 743], [516, 839], [420, 839]]}
+            http.post(f"{op}/patch", json={"patch": [{"op": "add", "path": "/zones/-", "value": zone}]})
+            state = http.post(f"{op}/pipeline/build").json()
+            build = state["trial"]["steps"]["build"]
+            self.assertEqual(build["status"], "ok", build["log"])
+            self.assertIn("definition", [r["gate"] for r in build["log"] if r["ok"]])
+            self.assertIn("Config.ini", build["files"])
+            self.assertEqual(state["trial"]["game_build"], gamebuild.installed_build())
+            self.assertNotIn(Path(tmp).name, json.dumps(state["trial"]))
+            sheet = http.get(f"{op}/pipeline/play-sheet").json()
+            self.assertIn("Victory (10:00)", sheet["markdown"])
+
+
+if __name__ == "__main__":
+    unittest.main()
