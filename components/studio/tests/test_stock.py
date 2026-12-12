@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import os
 import struct
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from xml.etree import ElementTree
 
@@ -11,11 +14,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from modkit.core import paths
+from modkit.ops import LIST_DICS
 from modkit.ops.maps import GEISA
 from modkit.studio import routes_stock, stock, symbols
 
 PICTURE = paths.skip_unless_extracted(*GEISA.picture("Minimap").split("/"))
 DETAILS = paths.skip_unless_extracted(*GEISA.details.split("/"))
+NAMES = paths.skip_unless_extracted(*LIST_DICS["UNITS"].format(lang="US").split("/"))
 GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
 
 
@@ -63,9 +68,42 @@ class WithStock(unittest.TestCase):
         hits = stock.units("abrams us", limit=5)
         self.assertTrue(0 < len(hits) <= 5)
         self.assertTrue(all("abrams" in h["id"].lower() and "us" in h["id"].lower() for h in hits))
-        self.assertEqual(stock.units("M1A1HA_Abrams_US")[0], {"id": "M1A1HA_Abrams_US", "label": "M1A1HA Abrams US"})
+        self.assertEqual(stock.units("M1A1HA_Abrams_US")[0], stock.unit("M1A1HA_Abrams_US"))
         self.assertEqual(stock.units("no such unit at all"), [])
         self.assertEqual(len(stock.units()), 50)
+
+    @GAME
+    def test_every_unit_has_a_side_a_kind_and_a_symbol(self):
+        rows = stock.units(limit=9999)
+        self.assertGreater(len(rows), 1000)
+        self.assertEqual({r["side"] for r in rows}, {"NATO", "PACT"})
+        self.assertLessEqual({r["symbol"] for r in rows}, set(symbols.ICONS))
+        found = {u: stock.unit(u) for u in ("M1A1HA_Abrams_US", "Rifles_US", "T80BV_SOV", "FOB_US")}
+        self.assertEqual({u: (r["side"], r["kind"], r["symbol"]) for u, r in found.items()}, {
+            "M1A1HA_Abrams_US": ("NATO", "tank", "armor"), "Rifles_US": ("NATO", "infantry", "infantry"),
+            "T80BV_SOV": ("PACT", "tank", "armor"), "FOB_US": ("NATO", "logistics", "logistics")})
+        with self.assertRaises(KeyError):
+            stock.unit("No_Such_Unit")
+
+    @GAME
+    @NAMES
+    def test_names_are_the_games_own_and_found(self):
+        unit = stock.unit("M1A1HA_Abrams_US")
+        self.assertNotEqual(unit["name"], unit["label"])
+        self.assertIn(unit, stock.units(unit["name"]))
+        self.assertEqual(stock.unit("M1A1HA_Abrams_US", "no/US")["name"], unit["label"])
+
+    @GAME
+    @NAMES
+    def test_a_unit_picture_is_kept_in_the_data_folder(self):
+        with tempfile.TemporaryDirectory() as data, mock.patch.dict(os.environ, {paths.ENV_DATA: data}):
+            self.assertEqual(stock.unit("T80BV_SOV")["image"], "/api/units/T80BV_SOV/image")
+            png = stock.unit_picture("T80BV_SOV")
+            self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual([p.read_bytes() for p in Path(data).rglob("*.png")], [png])
+            self.assertEqual(stock.unit_picture("T80BV_SOV"), png)
+            with self.assertRaises(KeyError):
+                stock.unit_picture("No_Such_Unit")
 
 
 class Symbols(unittest.TestCase):
@@ -80,10 +118,24 @@ class Symbols(unittest.TestCase):
         self.assertEqual(set(used), set(table["icons"]))
 
 
-    def test_the_route(self):
+class Routes(unittest.TestCase):
+    def setUp(self):
+        fake = SimpleNamespace(unit=lambda u, lang: {"id": {"A": "A"}[u], "name": lang},
+                               unit_picture=lambda u: {"A": b"png"}[u])
         app = FastAPI()
-        app.include_router(routes_stock.routes(stock))
-        self.assertEqual(TestClient(app).get("/api/symbols").json(), symbols.table())
+        app.include_router(routes_stock.routes(fake))
+        self.http = TestClient(app)
+
+    def test_answers(self):
+        self.assertEqual(self.http.get("/api/units/A?lang=SC").json(), {"id": "A", "name": "SC"})
+        image = self.http.get("/api/units/A/image")
+        self.assertEqual((image.content, image.headers["content-type"]), (b"png", "image/png"))
+        self.assertEqual(self.http.get("/api/symbols").json(), symbols.table())
+
+    def test_unknown(self):
+        for path in ("units/B", "units/B/image"):
+            with self.subTest(path=path):
+                self.assertEqual(self.http.get(f"/api/{path}").status_code, 404)
 
 
 if __name__ == "__main__":
