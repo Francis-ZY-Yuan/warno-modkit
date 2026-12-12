@@ -17,6 +17,7 @@ Topic `files-and-formats`, declared by core. Back to [the map](../README.md).
 
 - [edat-revision-chain](../../components/core/knowledge/mechanisms/edat-revision-chain.md): Game data is a chain of edat archives, read newest revision first (core, verified 212400)
 - [txn-tag-config-hash](../../components/ops/knowledge/mechanisms/txn-tag-config-hash.md): The game loads a compiled .txn only when its .txn.tag holds the ConfigHash it computes for the transaction and lists every source with the hash the install holds now; anything else makes it compile the sources (ops, verified 212400)
+- [unit-names-and-pictures](../../components/core/knowledge/mechanisms/unit-names-and-pictures.md): A unit's name is a token of the UNITS dictionary, and its card picture a part of a texture atlas (core, verified 212400)
 
 ## Lessons
 
@@ -28,6 +29,7 @@ Taught by the trials of these mechanisms.
 
 ## Trials, newest first
 
+- 2026-12-12 [2026-12-12-unit-names-and-pictures-survey](../../components/core/knowledge/trials/2026-12-12-unit-names-and-pictures-survey.md) (core): survey, pass
 - 2026-11-19 [2026-11-19-twin-strike-212400-workshop-copy](../../components/ops/knowledge/trials/2026-11-19-twin-strike-212400-workshop-copy.md) (ops): launch, pass
 - 2026-11-18 [2026-11-18-twin-strike-212400-workshop-launch](../../components/ops/knowledge/trials/2026-11-18-twin-strike-212400-workshop-launch.md) (ops): launch, fail
 - 2026-11-18 [2026-11-18-twin-strike-211352-play4](../../components/ops/knowledge/trials/2026-11-18-twin-strike-211352-play4.md) (ops): play, pass

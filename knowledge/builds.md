@@ -10,10 +10,12 @@ A fact holds for the build it was last verified on. After a game update, a recor
 - [edat-revision-chain](../components/core/knowledge/mechanisms/edat-revision-chain.md) (core): Game data is a chain of edat archives, read newest revision first (RE, 2026-11-18)
 - [mod-version-and-config-lines](../components/core/knowledge/mechanisms/mod-version-and-config-lines.md) (core): A mod is active only with Gen/Version.ndf, and its [Config] hashes mark it outdated after an update (PLAYED, 2026-11-19)
 - [txn-tag-config-hash](../components/ops/knowledge/mechanisms/txn-tag-config-hash.md) (ops): The game loads a compiled .txn only when its .txn.tag holds the ConfigHash it computes for the transaction and lists every source with the hash the install holds now; anything else makes it compile the sources (RE, 2026-11-19)
+- [unit-names-and-pictures](../components/core/knowledge/mechanisms/unit-names-and-pictures.md) (core): A unit's name is a token of the UNITS dictionary, and its card picture a part of a texture atlas (RE, 2026-12-12)
 - [workshop-upload-folder](../components/core/knowledge/mechanisms/workshop-upload-folder.md) (core): The Workshop upload sends the mod folder as it is; a scenario mod needs no generate step (PROBED, 2026-11-18)
 
 ### Trials run on it
 
+- 2026-12-12 [2026-12-12-unit-names-and-pictures-survey](../components/core/knowledge/trials/2026-12-12-unit-names-and-pictures-survey.md) (core): survey, pass
 - 2026-11-19 [2026-11-19-twin-strike-212400-workshop-copy](../components/ops/knowledge/trials/2026-11-19-twin-strike-212400-workshop-copy.md) (ops): launch, pass
 - 2026-11-18 [2026-11-18-twin-strike-workshop-update](../components/core/knowledge/trials/2026-11-18-twin-strike-workshop-update.md) (core): launch, pass
 - 2026-11-18 [2026-11-18-twin-strike-212400-workshop-launch](../components/ops/knowledge/trials/2026-11-18-twin-strike-212400-workshop-launch.md) (ops): launch, fail

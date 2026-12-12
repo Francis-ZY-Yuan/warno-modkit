@@ -3,6 +3,7 @@
 
 Every attempt, with its kind and outcome. Back to [the map](README.md).
 
+- 2026-12-12 [2026-12-12-unit-names-and-pictures-survey](../components/core/knowledge/trials/2026-12-12-unit-names-and-pictures-survey.md) (core): survey, pass
 - 2026-11-19 [2026-11-19-twin-strike-212400-workshop-copy](../components/ops/knowledge/trials/2026-11-19-twin-strike-212400-workshop-copy.md) (ops): launch, pass
 - 2026-11-18 [2026-11-18-twin-strike-workshop-update](../components/core/knowledge/trials/2026-11-18-twin-strike-workshop-update.md) (core): launch, pass
 - 2026-11-18 [2026-11-18-twin-strike-212400-workshop-launch](../components/ops/knowledge/trials/2026-11-18-twin-strike-212400-workshop-launch.md) (ops): launch, fail
