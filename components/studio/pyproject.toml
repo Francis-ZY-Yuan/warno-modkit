@@ -7,7 +7,7 @@ name = "modkit-studio"
 version = "0.1.0"
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = ["modkit-core", "modkit-ops", "pydantic>=2", "fastapi", "uvicorn", "httpx"]
+dependencies = ["modkit-core", "modkit-ops", "pydantic>=2", "fastapi", "uvicorn", "httpx", "mcp>=2,<3"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
