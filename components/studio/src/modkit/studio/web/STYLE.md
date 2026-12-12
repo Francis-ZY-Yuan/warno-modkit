@@ -41,6 +41,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `table`, `td.num`, `td.act`, `td.key`, `tr.on` | A ledger: the fields show their border on hover. A number; the remove button; a token; the selected row |
 | `.add`, `.combo` | The dashed "add one" field under a table; a search field with its list |
 | `.beat`, `.layer` | An entry and a switch in the left column |
+| `.card`, `.who`, `.about` | A unit's picture or "No picture", then its name over its symbol, kind and id. `card()` and `about()` in `js/units.js` make them; show a unit this way wherever there is one |
 | `.prop`, `.prop.done` | A proposal, open or settled |
 | `.count` | How many wait for the modder, in a heading or on a button |
 | `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |

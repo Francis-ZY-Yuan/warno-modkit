@@ -4,7 +4,7 @@ A local web app to make scripted Operations: the real map in the centre, the dec
 one document, `operation.json`, and compiles it into the same `modkit.ops` objects the Python examples build, so the
 build driver and every gate run unchanged underneath. It never launches WARNO.
 
-It reads the map pictures and the unit database from your own install and ships none.
+It reads the map pictures, the unit database and the units' names and card pictures from your own install and ships none.
 
 ## Start
 

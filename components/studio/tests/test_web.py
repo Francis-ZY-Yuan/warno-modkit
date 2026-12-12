@@ -33,14 +33,14 @@ class TestWebFiles(unittest.TestCase):
 
 
 class TestMapAndForces(unittest.TestCase):
-    """The map's boxes against the routes they read (Contract 3)."""
+    """The map's boxes and the unit rows against the routes they read (Contract 3)."""
 
     def setUp(self):
         self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
 
     def test_its_calls_are_routes_of_the_server_and_the_mock(self):
-        calls = re.findall(r"call\('GET', [`'](/(?:maps|units)[^`'?]*)", self.js["api"])
-        self.assertEqual(len(calls), 3)
+        calls = re.findall(r"call\('GET', [`'](/(?:maps|units|symbols)[^`'?]*)", self.js["api"])
+        self.assertEqual(len(calls), 5)
         for app in (create_app(), mock_api.create_mock()):
             served = {re.sub(r"\{\w+\}", "{}", path) for path in app.openapi()["paths"]}
             for path in calls:
@@ -59,6 +59,12 @@ class TestMapAndForces(unittest.TestCase):
         style = (mock_api.WEB / "style.css").read_text("utf-8")
         for grip in grips:
             self.assertRegex(style, rf"\.handle\.{grip}\b[^}}]*cursor:\w+-resize")
+
+    def test_every_unit_is_shown_by_name_and_picture(self):
+        for name in ("forces", "combo"):
+            self.assertRegex(self.js[name], r"\bcard\(")
+            self.assertRegex(self.js[name], r"\babout\(")
+        self.assertIn("No picture", self.js["units"])
 
 
 class TestBuildTab(unittest.TestCase):
@@ -109,7 +115,14 @@ class TestMock(unittest.TestCase):
         self.assertTrue(self.http.get("/js/main.js").headers["content-type"].startswith("text/javascript"))
         self.assertTrue(self.http.get("/api/maps/DemoValley/picture").content.startswith(b"\x89PNG"))
 
-    def test_a_map_has_cuts(self):
+    def test_units_have_names_pictures_and_symbols(self):
+        symbols = self.http.get("/api/symbols").json()
+        for unit in self.http.get("/api/units?q=mk").json():
+            self.assertEqual(self.http.get(f"/api/units/{unit['id']}").json(), unit)
+            self.assertIn(unit["symbol"], symbols["icons"])
+            if unit["image"]:
+                self.assertTrue(self.http.get(unit["image"]).content.startswith(b"\x89PNG"))
+        self.assertEqual(self.http.get("/api/units/None").status_code, 404)
         boxes = self.http.get("/api/maps/DemoValley/cuts").json()["boxes"]
         self.assertTrue(all(x0 < x1 and y0 < y1 for x0, y0, x1, y1 in boxes))
 

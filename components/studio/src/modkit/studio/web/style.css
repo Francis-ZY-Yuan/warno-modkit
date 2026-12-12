@@ -234,10 +234,30 @@ td.key{width:190px;overflow-wrap:anywhere;color:var(--ink-dim);padding-top:9px}
 #texts .key{position:sticky;left:-20px;background:var(--table);z-index:1}
 #history td{padding-top:7px;padding-bottom:7px}
 #history td:first-child{overflow-wrap:anywhere}
+/* ---- units: the card picture, the name, the symbol and kind, the id */
+.card{position:relative;flex:none;display:grid;place-items:center;width:98px;height:50px;overflow:hidden;background:var(--well);border-radius:var(--round);color:var(--ink-dim);font:var(--size-s)/1.2 var(--face);text-align:center}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.who{flex:1;min-width:0}
+.who b{display:block;font:600 var(--size-m)/1.35 var(--face)}
+.about{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;color:var(--ink-dim);font-size:var(--size-s);line-height:1.35}
+.about .symbol{width:26px;height:26px;margin:-3px 0}
+.about small{font-size:11px;overflow-wrap:anywhere;min-width:0}
+table.units td.unit{width:44%} td.unit>div{display:flex;gap:10px;align-items:center}
+table.units td.unit .combo input{font:600 14px var(--face)}
+table.units .about{padding-left:8px}
+table.units td:not(.unit){padding-top:8px}
+td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
+.combo ul{width:min(420px,80cqi)}
+@container (max-width:900px){
+  table.units td.num{width:60px;min-width:56px} table.units td:is(.spawn,.deckpage){width:118px;min-width:104px} table.units td.unit{width:42%} td.transport{width:18%}
+  table.units td.unit .combo input{padding-left:5px;padding-right:3px} table.units .about{padding-left:6px}
+  .card{width:84px;height:43px}
+}
 @container (max-width:700px){
   .page{padding:14px 10px}
   th,td{padding-left:3px;padding-right:3px}
   td>input,td>select,td .combo input{padding-left:5px;padding-right:3px}
+  .card{width:72px;height:37px}
   td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
   td.key{width:130px} #texts .key{left:-10px}
   #texts td:not(.key):not(.act){min-width:140px}
@@ -250,11 +270,11 @@ td.key{width:190px;overflow-wrap:anywhere;color:var(--ink-dim);padding-top:9px}
 .add input{border-style:dashed}
 .combo{position:relative}
 .add .combo input{width:100%}
-.combo ul{position:absolute;z-index:5;left:0;top:100%;min-width:100%;max-height:230px;overflow:auto;margin:2px 0 0;padding:3px;list-style:none;background:var(--raised);border:1px solid var(--edge);border-radius:var(--round);box-shadow:var(--lift)}
-.combo li{padding:4px 7px;cursor:pointer;white-space:nowrap}
-.combo small{color:var(--ink-dim);margin-left:8px}
+.combo ul{position:absolute;z-index:5;left:0;top:100%;min-width:100%;max-height:300px;overflow:auto;margin:2px 0 0;padding:3px;list-style:none;background:var(--raised);border:1px solid var(--edge);border-radius:var(--round);box-shadow:var(--lift)}
+.combo li{display:flex;gap:10px;align-items:center;padding:4px 7px;cursor:pointer}
 .combo li.on,.combo li:hover{background:var(--mark);color:var(--mark-ink)}
-.combo li.on small,.combo li:hover small{color:inherit}
+.combo li:is(.on,:hover) :is(small,.about){color:inherit}
+
 pre{background:var(--well);padding:12px 14px;border-radius:var(--round);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Consolas,monospace}
 
 /* ---- the Build tab: the steps of a trial, the panel of one, and all trials */
@@ -301,7 +321,7 @@ dialog{width:min(940px,94vw);padding:22px 24px;box-shadow:var(--lift)}
 dialog::backdrop{background:#0f130eb3}
 dialog td :is(input,select){width:100%}
 dialog form{overflow-x:auto}
-#toasts{position:fixed;right:calc(var(--right) + 14px);bottom:calc(var(--strip) + 14px);display:grid;gap:6px;max-width:min(420px,80vw);z-index:10}
+#toasts{position:fixed;pointer-events:none;right:calc(var(--right) + 14px);bottom:calc(var(--strip) + 14px);display:grid;gap:6px;max-width:min(420px,80vw);z-index:10}
 .drawer #toasts{right:auto;left:calc(var(--left) + 14px);max-width:min(400px,calc(100vw - var(--left) - 360px))}
 .toast{background:var(--raised);border-left:3px solid var(--bad);padding:9px 13px;overflow-wrap:anywhere;box-shadow:var(--lift)}
 .toast.good{border-left-color:var(--ok)}

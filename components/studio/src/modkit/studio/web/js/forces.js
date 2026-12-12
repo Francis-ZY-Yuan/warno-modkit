@@ -4,6 +4,7 @@ import { state, edit, select } from './store.js';
 import { pointIds } from './doc.js';
 import { put, pointer } from './patch.js';
 import { unitField } from './combo.js';
+import { about, card, nameOf, unitOf } from './units.js';
 
 const TABLES = [
   { list: 'forces/player', title: 'Player forces', where: "the player's forces", spawn: true, none: 'The player starts with no units on the map. Add one below, or give the player a deck.' },
@@ -17,26 +18,31 @@ function table({ list, title, where, spawn, none }) {
   const path = list.split('/');
   const rows = rowsOf(state.doc, list);
   const spawns = pointIds(state.doc);
+  const side = list === 'forces/enemy' ? 'enemy' : 'player';
 
   function unitRow(r, i) {
     const key = name => `${list}-${i}-${name}`;
+    const unit = unitOf(r.unit);
+    const name = nameOf(r.unit);
     // The row is found by number, so make sure it is still the one that was on screen.
     const ifThere = make => doc => (rowsOf(doc, list)[i]?.unit === r.unit ? make(rowsOf(doc, list)[i]) : null);
-    const set = name => v => edit(`${r.unit} in ${where}: ${name} ${v ?? 'none'}`, ifThere(now => [put(now, name, v, ...path, i)]));
-    const number = (name, min) => h('td', { class: 'num' }, field(key(name), String(r[name] ?? 0), v => set(name)(Number(v)),
-      { type: 'number', required: true, min, step: 1, 'aria-label': `${name} of ${r.unit}` }));
+    const set = what => v => edit(`${r.unit} in ${where}: ${what} ${v ?? 'none'}`, ifThere(now => [put(now, what, v, ...path, i)]));
+    const number = (what, min) => h('td', { class: 'num' }, field(key(what), String(r[what] ?? 0), v => set(what)(Number(v)),
+      { type: 'number', required: true, min, step: 1, 'aria-label': `${what} of ${name}` }));
     const on = state.sel?.type === 'row' && state.sel.list === list && state.sel.index === i;
     return h('tr', { class: on && 'on', 'data-ptr': pointer(...path, i) },
-      h('td', {}, unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { 'aria-label': 'Unit' })),
+      h('td', { class: 'unit' }, h('div', {}, card(unit), h('div', { class: 'who' },
+        unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { side, 'aria-label': 'Unit' }), about(r.unit, unit, side)))),
       number('count', 1),
-      h('td', {}, unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { placeholder: 'none', 'aria-label': `Transport of ${r.unit}` })),
+      h('td', { class: 'transport' }, unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { side, placeholder: 'none', 'aria-label': `Transport of ${name}` }),
+        r.transport && about(r.transport, unitOf(r.transport), side)),
       number('xp', 0),
-      !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${r.unit}` })),
-      spawn && h('td', { class: 'spawn' }, choice(key('spawn'), r.spawn, spawns, set('spawn'), { 'aria-label': `Spawn of ${r.unit}` })),
+      !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${name}` })),
+      spawn && h('td', { class: 'spawn' }, choice(key('spawn'), r.spawn, spawns, set('spawn'), { 'aria-label': `Spawn of ${name}` })),
       h('td', { class: 'act' }, button('✕', () => {
         select(null);
         edit(`Remove ${r.unit} from ${where}`, ifThere(() => [{ op: 'remove', path: pointer(...path, i) }]));
-      }, 'bare', { 'aria-label': `Remove ${r.unit}` })));
+      }, 'bare', { 'aria-label': `Remove ${name}` })));
   }
 
   const add = unit => {
@@ -47,11 +53,11 @@ function table({ list, title, where, spawn, none }) {
   };
   return [h('h3', {}, title),
     rows.length
-      ? h('table', {}, h('tr', {}, ['Unit', 'Count', 'Transport', 'XP', spawn ? 'Spawn' : 'Page', ''].map(t => h('th', {}, t))), rows.map(unitRow))
+      ? h('table', { class: 'units' }, h('tr', {}, ['Unit', 'Count', 'Transport', 'XP', spawn ? 'Spawn' : 'Page', ''].map(t => h('th', {}, t))), rows.map(unitRow))
       : h('p', { class: 'dim' }, none),
     h('div', { class: 'add' }, spawn && !spawns.length
       ? h('p', { class: 'dim' }, 'Add a point on the map first: units need one to spawn at.')
-      : unitField(`${list}-add`, '', add, { placeholder: 'Add a unit: type to search', 'aria-label': `Add a unit to ${where}` }))];
+      : unitField(`${list}-add`, '', add, { side, placeholder: 'Add a unit: type its name', 'aria-label': `Add a unit to ${where}` }))];
 }
 
 let last = null;   // the selection already scrolled to

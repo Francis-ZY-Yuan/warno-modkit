@@ -25,6 +25,8 @@ export const status = () => call('GET', '/status');
 export const maps = () => call('GET', '/maps');
 export const pictureUrl = id => `api/maps/${encodeURIComponent(id)}/picture?kind=Preview`;
 export const cuts = id => call('GET', `/maps/${encodeURIComponent(id)}/cuts`);
+export const unit = id => call('GET', `/units/${encodeURIComponent(id)}`);
+export const symbols = () => call('GET', '/symbols');
 export const units = (q, limit = 30) => call('GET', `/units?q=${encodeURIComponent(q)}&limit=${limit}`);
 export const ops = () => call('GET', '/ops');
 export const createOp = (name, map) => call('POST', '/ops', { name, map });
