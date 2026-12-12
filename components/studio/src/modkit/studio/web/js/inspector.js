@@ -29,6 +29,7 @@ function usedBy(id) {
     : h('p', { class: 'dim' }, 'Nothing yet')];
 }
 
+const counted = (list, name) => `${list.length} ${name}${list.length === 1 ? '' : 's'}`;
 const shown = v => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
 const settings = params => [h('h5', {}, 'Settings'),
   Object.entries(params ?? {}).map(([k, v]) => row(k, shown(v))),
@@ -63,7 +64,7 @@ const PANELS = {
   flow: flow => [h('h5', {}, 'Mission'), row('Recipe', flow.recipe), settings(flow.params)],
   operation: ({ identity, map, zones, points }) => [h('h5', {}, 'Operation'),
     row('Name', identity.name), row('Scenario', identity.scenario), row('Map', map.stock),
-    row('On the map', `${zones.length} zones, ${points.length} points`),
+    row('On the map', `${counted(zones, 'zone')}, ${counted(points, 'point')}`),
     h('p', { class: 'dim' }, 'Select a zone or a point to edit it.')],
 };
 
