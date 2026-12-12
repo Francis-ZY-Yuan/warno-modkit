@@ -110,9 +110,9 @@ def _remove(folder: Path) -> None:
     shutil.rmtree(folder, onexc=writable)
 
 
-def delete(op_id: str) -> None:
+def delete(op_id: str) -> Path:
     """Take an Operation out of the workspace. Its folder, history included, moves to ``.deleted`` in the root, where
-    the modder can still find it; nothing is erased."""
+    the modder can still find it; nothing is erased. Returns where it went."""
     folder = op_dir(op_id)
     bin_ = folder.parent / DELETED
     bin_.mkdir(exist_ok=True)
@@ -125,6 +125,7 @@ def delete(op_id: str) -> None:
     except OSError as exc:   # on Windows, a program that has a file of it open
         raise WorkspaceError(f"{op_id} could not be deleted; is one of its files open in another program? "
                              f"({exc.strerror})") from exc
+    return to
 
 
 def create(name: str, map_id: str, opdoc=None) -> str:

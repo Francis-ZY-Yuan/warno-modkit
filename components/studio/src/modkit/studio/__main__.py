@@ -6,7 +6,7 @@ import sys
 import threading
 import webbrowser
 
-from modkit.studio import server, workspace
+from modkit.studio import comments, server, workspace
 
 DEFAULT_PORT = 8765
 
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = server.create_app()
     app.state.studio.warm()
-    print(f"WARNO Studio: {url}\nOperations: {home}\nCtrl+C stops it.")
+    print(f"WARNO Studio: {url}\nOperations: {home}\nComments: {comments.path()}\nCtrl+C stops it.")
     try:
         Server(uvicorn.Config(app, host=server.HOST, port=args.port, log_level="warning")).run()
     except KeyboardInterrupt:

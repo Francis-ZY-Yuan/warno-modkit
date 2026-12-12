@@ -1,6 +1,7 @@
 // The flow strip: the beats on a time axis, stacked into lanes where their labels would overlap.
 import { h, button, refresh } from './dom.js';
 import { state, select } from './store.js';
+import { pointer } from './patch.js';
 import { beatsInOrder, clock, same } from './doc.js';
 
 const STEPS = [60, 120, 300, 600, 900, 1800, 3600];
@@ -28,7 +29,8 @@ export function drawFlow(el) {
     const on = !ghost && state.sel?.type === 'beat' && state.sel.id === b.id;
     const cls = ghost ? 'ghost' : `${b.kind === 'wave' ? 'wave' : ''}${on ? ' on' : ''}`;
     return button(text, () => { if (!ghost) select({ type: 'beat', id: b.id }); }, cls,
-      { style: `left:${left}px;top:${20 + lane * 24}px`, title: `${clock(b.at_s)} · ${b.kind}`, 'data-key': `flow-${ghost}-${b.id}` });
+      { style: `left:${left}px;top:${20 + lane * 24}px`, title: `${clock(b.at_s)} · ${b.kind}`, 'data-key': `flow-${ghost}-${b.id}`,
+        'data-ptr': !ghost && pointer('flow', 'beats', state.doc.flow.beats.indexOf(b)) });
   });
   refresh(el, h('h5', {}, 'Flow, minutes:seconds'),
     h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks));

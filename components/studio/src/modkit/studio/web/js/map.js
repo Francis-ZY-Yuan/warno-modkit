@@ -21,6 +21,17 @@ const onMap = at => size().map((most, i) => Math.round(Math.min(most, Math.max(0
 const toMap = ([x, y]) => onMap([(x - view.x) / view.k, (y - view.y) / view.k]);
 const spot = e => { const box = svg.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
 
+// Between map positions and the window, for the comments' pins.
+export function toClient(at) {
+  const box = svg.getBoundingClientRect();
+  const [x, y] = toScreen(at);
+  return [x + box.left, y + box.top];
+}
+export function fromClient([x, y]) {
+  const box = svg.getBoundingClientRect();
+  return [(x - box.left - view.x) / view.k, (y - box.top - view.y) / view.k];
+}
+
 function fit() {
   const [w, t] = size();
   const box = svg.getBoundingClientRect();
@@ -86,7 +97,7 @@ function down(e) {
   const { hit, id } = e.target.dataset;
   const corner = Number(e.target.dataset.corner);
   const at = spot(e);
-  const holds = !tool && e.button === 0 && Boolean(hit) && hit !== 'zone';
+  const holds = !state.commenting && !tool && e.button === 0 && Boolean(hit) && hit !== 'zone';
   drag = { from: at, last: at, moved: false, hit, id, corner, holds };
   if (!holds) return;
   const { points, zones } = state.doc;
@@ -119,7 +130,8 @@ function move(e) {
 function up(e) {
   if (!drag) return;
   const { hit, id, corner, moved, holds } = drag;
-  if (holds) {
+  if (state.commenting) { /* the click was for a comment */ }
+  else if (holds) {
     select(hit === 'point' ? { type: 'point', id } : { type: 'zone', id, corner });
     if (moved || hit === 'mid') commit(heldAt(spot(e)));
     draft = null;
@@ -139,7 +151,7 @@ function cancel() {
 }
 
 function keys(e) {
-  if (!state.doc || state.tab !== 'map' || document.querySelector('dialog[open]')) return;
+  if (!state.doc || state.tab !== 'map' || state.commenting || document.querySelector('dialog[open]')) return;
   if (e.target.closest?.('input, textarea, select')) return;
   if (e.key === 'Escape') cancel();
   if (e.key !== 'Delete' && e.key !== 'Backspace') return;

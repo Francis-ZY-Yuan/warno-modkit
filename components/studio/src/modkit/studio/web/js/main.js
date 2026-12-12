@@ -16,10 +16,11 @@ import { drawChecks } from './checks.js';
 import { drawAi } from './ai.js';
 import { drawHistory } from './history.js';
 import { drawBuild } from './build.js';
+import { drawComments } from './comments.js';
 
 const PAGES = { map: drawMap, forces: drawForces, texts: drawTexts, history: drawHistory, build: drawBuild };
 
-onDraw(() => {
+function draw() {
   const open = Boolean(state.doc);
   $('start').hidden = open;
   $('editor').hidden = !open;
@@ -36,7 +37,9 @@ onDraw(() => {
   drawFlow($('flow'));
   drawChecks($('checks'));
   drawAi($('ai'));
-});
+}
+
+onDraw(() => { draw(); drawComments(); });
 
 // The address names the open Operation, so a reload or the back button lands where it should.
 async function route() {

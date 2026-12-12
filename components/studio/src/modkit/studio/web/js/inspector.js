@@ -2,6 +2,7 @@
 import { h, button, choice, field, refresh, row, toast } from './dom.js';
 import * as api from './api.js';
 import { state, select, edit, change } from './store.js';
+import { pointer } from './patch.js';
 import { clock, rename, setMember, uses, SIDES } from './doc.js';
 import { removeCorner, removeItemAsked } from './map.js';
 
@@ -80,5 +81,7 @@ export function drawInspector(el) {
   const { sel, doc } = state;
   const list = { point: doc.points, zone: doc.zones, beat: doc.flow.beats }[sel?.type];
   const item = sel?.type === 'flow' ? doc.flow : list?.find(x => x.id === sel.id);
+  el.dataset.ptr = !item ? '' : sel.type === 'flow' ? '/flow'
+    : pointer(...(sel.type === 'beat' ? ['flow', 'beats'] : [`${sel.type}s`]), list.indexOf(item));
   refresh(el, item ? PANELS[sel.type](item) : PANELS.operation(doc));
 }

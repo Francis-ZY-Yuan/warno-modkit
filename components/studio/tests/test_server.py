@@ -192,6 +192,75 @@ class OpsTest(ServerCase):
         self.assertIn("gate 3", done["log"][0])
 
 
+class CommentsTest(ServerCase):
+    NOTE = {"text": " Too dark here. ", "tab": "map", "op": "op", "head": "abc", "viewport": [960, 950],
+            "anchor": {"map": [384.5, 512]}, "element_text": "Hold here"}
+
+    def add(self, **other):
+        done = self.http.post("/api/comments", json={**self.NOTE, **other})
+        self.assertEqual(done.status_code, 200, done.text)
+        return done.json()
+
+    def listed(self, query=""):
+        return self.http.get("/api/comments" + query).json()["comments"]
+
+    def test_add_change_delete(self):
+        self.assertEqual(self.listed(), [])
+        made = self.add()
+        self.assertEqual((made["n"], made["status"], made["text"], made["anchor"]["map"]),
+                         (1, "open", "Too dark here.", [384.5, 512]))
+        on_row = self.add(tab="forces", anchor={"path": "#forces > table", "offset": [0.5, 0.5], "pointer": "/deck/0"})
+        other = self.add(op="other")
+        self.assertEqual((on_row["n"], other["n"]), (2, 1))
+        self.assertEqual(self.listed(), [made, on_row, other])
+        self.assertEqual(self.listed("?op=op"), [made, on_row])
+
+        url = f"/api/comments/{made['id']}"
+        self.assertEqual(self.http.patch(url, json={"status": "resolved"}).json(), {**made, "status": "resolved"})
+        changed = self.http.patch(url, json={"text": "Fine \u2028 now"}).json()
+        self.assertEqual((changed["text"], changed["status"]), ("Fine \u2028 now", "resolved"))
+        self.assertEqual(self.listed()[0], changed)
+        self.assertEqual(self.http.delete(url).json(), {})
+        self.refused(self.http.delete(url), 404)
+        self.refused(self.http.patch(url, json={"text": "x"}), 404)
+        self.assertEqual(self.listed(), [on_row, other])
+
+    def test_the_file_is_one_object_a_line_in_the_workspace(self):
+        made = self.add(text="\u5b88\u4f4f\nhere")
+        self.add()
+        file = Path(self.http.get("/api/comments").json()["file"])
+        self.assertEqual(file, workspace.root() / "comments.jsonl")
+        lines = file.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(json.loads(lines[0]), made)
+
+    def test_refused(self):
+        for bad in ({"text": "  "}, {"viewport": None}, {"anchor": {"elsewhere": 1}}, {"element_text": "x" * 81}):
+            self.refused(self.http.post("/api/comments", json={**self.NOTE, **bad}), 422)
+        made = self.add()
+        self.refused(self.http.patch(f"/api/comments/{made['id']}", json={"status": "gone"}), 422)
+
+    def test_a_line_that_does_not_read_is_reported_and_kept(self):
+        self.add()
+        file = workspace.root() / "comments.jsonl"
+        with open(file, "a", encoding="utf-8") as f:
+            f.write("not json\n")
+        before = file.read_bytes()
+        for done in (self.http.get("/api/comments"), self.http.post("/api/comments", json=self.NOTE)):
+            self.refused(done, 500)
+            self.assertIn("line 2", done.json()["error"])
+        self.assertEqual(file.read_bytes(), before)
+
+    def test_a_deleted_operation_takes_its_comments_along(self):
+        self.new()
+        self.add()
+        kept = self.add(op="other")
+        self.http.delete("/api/ops/op")
+        self.assertEqual(self.listed(), [kept])
+        aside, = (self.tmp / "ops" / workspace.DELETED).iterdir()
+        self.assertIn("Too dark here.", (aside / "comments.jsonl").read_text(encoding="utf-8"))
+
+
 class AiTest(ServerCase):
     def ai(self):
         # The real provider records (kept in the temp workspace) and a scripted chat: no network.

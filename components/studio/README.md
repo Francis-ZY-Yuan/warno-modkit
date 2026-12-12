@@ -39,6 +39,13 @@ The AI is optional. It reads the Operation, looks up units and the toolkit's kno
 idea, and then **proposes** a change. Show on map draws it dashed; nothing changes until you press Apply, and a proposal
 made for an earlier version is refused. What you write to it and the Operation go to the provider you choose.
 
+## Comment on the app
+
+Press Comment in the top bar, or the `c` key, and click anything: a point on the map, a row of the deck, a button. Type a
+note and press Enter. The notes stay pinned where you put them, can be edited, resolved or deleted, and are kept in
+`comments.jsonl` in the workspace folder, one JSON object per line: give that path to an assistant, and it can read what
+you said about what. The list of comments has a Copy path button. Press `c` again to go back to editing.
+
 ## Add an AI
 
 Press AI settings (top right), then Add. Any server that speaks one of two formats will do:

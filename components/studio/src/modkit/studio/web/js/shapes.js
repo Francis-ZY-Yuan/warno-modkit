@@ -2,6 +2,7 @@
 // handles keep their size at every zoom. Elements the mouse can take hold of carry data-hit, data-id and data-corner.
 import { s } from './dom.js';
 import { state } from './store.js';
+import { pointer } from './patch.js';
 import { refersTo, same, SIDES } from './doc.js';
 
 export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
@@ -20,7 +21,7 @@ export function overlay({ toScreen, draft, playable }) {
     const ring = ringOf(z);
     const [x, y] = toScreen(middle(ring));
     const marks = `${chosen('zone', z.id) ? ' sel' : ''}${refersTo(beat, z.id) ? ' ref' : ''}`;
-    return s('g', {},
+    return s('g', { 'data-ptr': pointer('zones', doc.zones.indexOf(z)) },
       s('polygon', { points: path(ring), class: `zone ${z.side} ${z.kind}${marks}`, 'data-hit': 'zone', 'data-id': z.id }),
       s('text', { x, y, 'text-anchor': 'middle' }, z.id));
   }
@@ -42,7 +43,7 @@ export function overlay({ toScreen, draft, playable }) {
   function point(p) {
     const [x, y] = toScreen(pointAt(p));
     const marks = `${chosen('point', p.id) ? ' sel' : ''}${refersTo(beat, p.id) ? ' ref' : ''}`;
-    return s('g', {}, s('circle', { cx: x, cy: y, r: 7, class: `point${marks}`, 'data-hit': 'point', 'data-id': p.id }),
+    return s('g', { 'data-ptr': pointer('points', doc.points.indexOf(p)) }, s('circle', { cx: x, cy: y, r: 7, class: `point${marks}`, 'data-hit': 'point', 'data-id': p.id }),
       s('text', { x: x + 12, y: y + 4 }, p.label || p.id));
   }
 

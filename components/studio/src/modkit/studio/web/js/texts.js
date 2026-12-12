@@ -22,8 +22,8 @@ function tokenRow(dict, token, t, langs) {
   };
   const { sel } = state;
   const on = sel?.type === 'text' && sel.dict === dict && sel.token === token;
-  return h('tr', { class: on && 'on' }, h('td', { class: 'key' }, token),
-    langs.map(l => h('td', {}, field(`${dict}/${token}/${l}`, t[l], set(l),
+  return h('tr', { class: on && 'on', 'data-ptr': pointer('texts', dict, token) }, h('td', { class: 'key' }, token),
+    langs.map(l => h('td', { 'data-ptr': pointer('texts', dict, token, l) }, field(`${dict}/${token}/${l}`, t[l], set(l),
       { area: true, placeholder: l === 'US' ? '' : 'not translated', 'aria-label': `${token}, ${l}` }))),
     h('td', { class: 'act' }, button('✕', () => edit(`Delete text ${token}`,
       ifThere(() => [{ op: 'remove', path: pointer('texts', dict, token) }])), 'bare', { 'aria-label': `Delete ${token}` })));

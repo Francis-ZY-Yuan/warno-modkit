@@ -22,6 +22,6 @@ export function drawChecks(el) {
       bad.length > 0 && [h('span', { class: 'bad' }, `● ${bad.length} fail`), button('Fix with AI', askToFix(bad), 'go')]),
     bad.map(c => {
       const there = locate(doc, c.where);
-      return button(c.message, () => select(there.sel, there.tab), 'check', { disabled: !there, title: c.id });
+      return button(c.message, () => select(there.sel, there.tab), 'check', { disabled: !there, title: c.id, 'data-ptr': c.where });
     }));
 }

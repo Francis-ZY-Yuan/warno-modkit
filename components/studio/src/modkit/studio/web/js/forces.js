@@ -26,7 +26,7 @@ function table({ list, title, where, spawn, none }) {
     const number = (name, min) => h('td', { class: 'num' }, field(key(name), String(r[name] ?? 0), v => set(name)(Number(v)),
       { type: 'number', required: true, min, step: 1, 'aria-label': `${name} of ${r.unit}` }));
     const on = state.sel?.type === 'row' && state.sel.list === list && state.sel.index === i;
-    return h('tr', { class: on && 'on' },
+    return h('tr', { class: on && 'on', 'data-ptr': pointer(...path, i) },
       h('td', {}, unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { 'aria-label': 'Unit' })),
       number('count', 1),
       h('td', {}, unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { placeholder: 'none', 'aria-label': `Transport of ${r.unit}` })),

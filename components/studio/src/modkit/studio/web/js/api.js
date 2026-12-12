@@ -40,3 +40,7 @@ export const saveProviders = list => call('PUT', '/ai/providers', list);
 export const chat = (id, provider, messages) => call('POST', `${op(id)}/ai/chat`, { provider, messages });
 export const applyProposal = (id, pid) => call('POST', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}/apply`);
 export const discardProposal = (id, pid) => call('DELETE', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}`);
+export const comments = () => call('GET', '/comments');
+export const addComment = comment => call('POST', '/comments', comment);
+export const changeComment = (id, to) => call('PATCH', `/comments/${encodeURIComponent(id)}`, to);
+export const deleteComment = id => call('DELETE', `/comments/${encodeURIComponent(id)}`);

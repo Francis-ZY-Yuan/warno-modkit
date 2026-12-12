@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import history, workspace
+from modkit.studio import comments, history, workspace
 from modkit.studio.opdoc import pointer
 
 HOST = "127.0.0.1"
@@ -209,8 +209,9 @@ class Studio:
 
     def delete(self, op_id: str) -> dict:
         with self.locks[op_id]:
-            workspace.delete(op_id)
+            folder = workspace.delete(op_id)
             self.proposals.pop(op_id, None)   # a later Operation may get the same id
+            comments.set_aside(op_id, folder)
         return {}
 
     # The AI: its providers, and its proposals
@@ -305,6 +306,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
         return JSONResponse({"error": "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
                                                 for e in exc.errors())}, 422)
 
+    @app.exception_handler(comments.UnknownComment)
     @app.exception_handler(workspace.UnknownOp)
     async def unknown_op(_request, exc):
         return JSONResponse({"error": str(exc)}, 404)
@@ -313,6 +315,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     async def not_configured(_request, exc):
         return JSONResponse({"error": str(exc)}, 503)
 
+    @app.exception_handler(comments.CommentsError)
     @app.exception_handler(history.HistoryError)
     @app.exception_handler(workspace.WorkspaceError)
     async def local_error(_request, exc):
@@ -420,7 +423,26 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     def discard(op_id: str, pid: str):
         return studio.discard(op_id, pid)
 
-    @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
+    # The modder's comments on the app
+
+    @app.get("/api/comments")
+    def get_comments(op: str | None = None):
+        return {"file": str(comments.path()), "comments": comments.list_all(op)}
+
+    @app.post("/api/comments")
+    def add_comment(body: comments.NewComment):
+        return comments.add(body)
+
+    @app.patch("/api/comments/{comment_id}")
+    def change_comment(comment_id: str, body: comments.Change):
+        return comments.change(comment_id, body)
+
+    @app.delete("/api/comments/{comment_id}")
+    def delete_comment(comment_id: str):
+        comments.delete(comment_id)
+        return {}
+
+    @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     def no_route(rest: str):
         raise HTTPException(404, f"no /api/{rest}")
 
