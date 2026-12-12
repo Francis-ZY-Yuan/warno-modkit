@@ -7,10 +7,17 @@ import { draftMessage } from './ai.js';
 const askToFix = bad => () => draftMessage(`Fix these failing checks:\n${bad.map(c => `- ${c.message}`).join('\n')}`);
 
 export function drawChecks(el) {
-  const { checks, doc } = state;
-  if (!checks) { refresh(el, h('h5', {}, 'Checks'), h('p', { class: 'dim' }, 'Running…')); return; }
+  const { checks, checking, doc, saving, status } = state;
+  const warming = checking && status?.checks_ready === false;
+  const title = warming ? 'Checks warming up…' : checking || saving ? 'Checking the change…' : 'Checks, run on every change';
+  if (!checks) {
+    refresh(el, h('h5', {}, warming ? title : 'Checks'), h('p', { class: 'dim' }, warming
+      ? 'The first check reads the stock game files, which takes about half a minute. You can edit meanwhile.'
+      : checking ? 'Running…' : 'No results.'));
+    return;
+  }
   const bad = checks.filter(c => !c.ok);
-  refresh(el, h('h5', {}, state.saving ? 'Checking the change…' : 'Checks, run on every change'),
+  refresh(el, h('h5', {}, title),
     h('div', { class: 'sum' }, h('span', { class: 'ok' }, `● ${checks.length - bad.length} pass`),
       bad.length > 0 && [h('span', { class: 'bad' }, `● ${bad.length} fail`), button('Fix with AI', askToFix(bad), 'go')]),
     bad.map(c => {

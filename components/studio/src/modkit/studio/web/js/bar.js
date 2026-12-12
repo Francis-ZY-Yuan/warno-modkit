@@ -25,7 +25,7 @@ export function drawBar(el) {
     doc && h('nav', { class: 'tabs' }, Object.entries(TABS).map(([id, name]) =>
       button(name, () => update({ tab: id }), state.tab === id ? 'tab on' : 'tab',
         { 'data-key': `tab-${id}`, 'aria-current': state.tab === id && 'page' }))),
-    state.saving > 0 && h('span', { class: 'dim' }, 'Saving and checking…'),
+    state.saving > 0 && h('span', { class: 'dim' }, 'Saving…'),
     h('span', { class: 'end' },
       status?.configured && !status.verified && h('span', { class: 'chip', title: status.message },
         `Game build ${status.game_build} not verified`),

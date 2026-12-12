@@ -34,6 +34,14 @@ def status() -> dict:
             "message": problem or gamebuild.build_warning() or "ready"}
 
 
+def warm() -> None:
+    """Survey the stock files now, which the gates otherwise do at the first check; ``modkit.ops`` keeps the results for
+    the life of the process."""
+    if setup_problem() is None:
+        gates.stock_classes()
+        gates.stock_decks()
+
+
 def maps() -> list[dict]:
     """``[{id, size: [w, h], playable: [[x, y], ...]}]`` in minimap px, the playable ring open; the ring is empty when
     the extraction does not hold the map."""
@@ -72,13 +80,18 @@ def _unit_ids(archive: str, _mtime: int) -> tuple[str, ...]:
     return tuple(sorted(unit.removeprefix(prefix) for unit in gates.unit_database(archive)))
 
 
+def unit_ids() -> tuple[str, ...]:
+    """Every unit of the game's unit database, by the id a document names it with, sorted."""
+    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
+    return _unit_ids(archive, os.stat(archive).st_mtime_ns)
+
+
 def units(q: str = "", limit: int = 50) -> list[dict]:
     """``[{id, label}]``: up to `limit` units of the game's unit database whose id holds every word of `q`: the unit
     `q` names first, then those that start with its first word. A document names a unit by its id; the label is the
     id spaced out."""
-    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
     words = q.lower().replace("_", " ").split()
-    hits = [u for u in _unit_ids(archive, os.stat(archive).st_mtime_ns) if all(w in u.lower() for w in words)]
+    hits = [u for u in unit_ids() if all(w in u.lower() for w in words)]
     if words:
         hits.sort(key=lambda u: (u.lower() != "_".join(words), not u.lower().startswith(words[0])))
     return [{"id": u, "label": u.replace("_", " ")} for u in hits[:max(limit, 0)]]

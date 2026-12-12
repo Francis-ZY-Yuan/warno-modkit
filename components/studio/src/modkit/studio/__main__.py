@@ -32,9 +32,11 @@ def main(argv: list[str] | None = None) -> int:
             if self.started and not args.no_browser:   # only once the port is ours
                 threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
+    app = server.create_app()
+    app.state.studio.warm()
     print(f"WARNO Studio: {url}\nOperations: {home}\nCtrl+C stops it.")
     try:
-        Server(uvicorn.Config(server.create_app(), host=server.HOST, port=args.port, log_level="warning")).run()
+        Server(uvicorn.Config(app, host=server.HOST, port=args.port, log_level="warning")).run()
     except KeyboardInterrupt:
         pass
     return 0

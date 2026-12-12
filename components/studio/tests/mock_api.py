@@ -149,7 +149,7 @@ class Op:
         self.docs[self.head] = doc
         self.log.insert(0, {"sha": self.head, "message": message, "author": author,
                             "time": f"2030-01-01T{n // 60 % 24:02}:{n % 60:02}:00Z"})
-        return {"doc": doc, "head": self.head, "checks": check(doc)}
+        return {"doc": doc, "head": self.head, "checks": None}
 
 
 def create_mock() -> FastAPI:
@@ -169,7 +169,7 @@ def create_mock() -> FastAPI:
 
     @app.get("/api/status")
     def status():
-        return {"configured": True, "game_build": "000000", "verified": False,
+        return {"configured": True, "game_build": "000000", "verified": False, "checks_ready": True,
                 "message": "Invented data: this is the mock server."}
 
     @app.get("/api/maps")
@@ -208,7 +208,7 @@ def create_mock() -> FastAPI:
 
     @app.get("/api/ops/{op_id}/checks")
     def checks(op_id: str):
-        return {"results": check(ops[op_id].doc)}
+        return {"head": ops[op_id].head, "results": check(ops[op_id].doc)}
 
     @app.post("/api/ops/{op_id}/build")
     def build(op_id: str):

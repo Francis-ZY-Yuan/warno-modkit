@@ -3,8 +3,9 @@
 ``create_app`` takes the modules it calls (``opdoc``, ``compile``, ``stock``, ``ai``) as arguments, so that a test can
 pass small fakes; what is not given is imported at its first use. Every failure answers ``{"error": "..."}``.
 
-Every change of a document goes through one path (``Studio.change``): apply the patch, save, commit, then check. The AI
-changes nothing: its patch waits in memory as a proposal until the modder applies it, and a proposal made for an
+Every change of a document goes through one path (``Studio.change``): apply the patch, save, commit. Its answer does not
+wait for the checks, which take seconds: the page asks for them after. The first checks of a process also survey the
+stock files, which takes far longer, so ``Studio.warm`` does that in the background from the start. The AI changes nothing: its patch waits in memory as a proposal until the modder applies it, and a proposal made for an
 earlier version of the document is refused (409), because its list positions may name other things by then.
 
 The server has no sign-in, so it listens on 127.0.0.1 only, answers only to a local host name, and refuses a request
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import importlib
 import mimetypes
+import sys
 import threading
 import uuid
 from collections import defaultdict
@@ -106,7 +108,7 @@ class Tools:
 
     def run_checks(self, patch: list[dict]) -> list:
         doc = self._studio.opdoc.apply_patch(self._doc, patch) if patch else self._doc
-        return self._studio.compiler.check(doc)
+        return self._studio.check(doc)
 
 
 def check_json(check: Any) -> dict:
@@ -121,6 +123,20 @@ class Studio:
         self.locks: defaultdict[str, threading.RLock] = defaultdict(threading.RLock)
         self.providers_lock = threading.Lock()
         self.proposals: defaultdict[str, dict[str, dict]] = defaultdict(dict)
+        self.ready = threading.Event()   # clear while ``warm`` runs: checks and builds wait for it
+        self.ready.set()
+
+    def warm(self) -> None:
+        """Read in the background what the first checks need. Whatever fails here, the checks themselves report."""
+        def run():
+            try:
+                self.stock.warm()
+            except Exception as exc:
+                print(f"The checks could not be warmed up: {type(exc).__name__}: {exc}", file=sys.stderr)
+            finally:
+                self.ready.set()
+        self.ready.clear()
+        threading.Thread(target=run, name="warm-checks", daemon=True).start()
 
     def load(self, op_id: str) -> tuple[Any, str | None]:
         path = workspace.doc_path(op_id)
@@ -134,10 +150,14 @@ class Studio:
         doc, head = self.load(op_id)
         return {"id": op_id, "doc": self.opdoc.to_json(doc), "head": head}
 
+    def check(self, doc: Any) -> list:
+        self.ready.wait()   # running beside the warm-up would do its work twice
+        return self.compiler.check(doc)
+
     def checks(self, doc: Any) -> list[dict]:
         """The document's checks. A check that crashes is a failed check: the change it follows is already saved."""
         try:
-            return [check_json(c) for c in self.compiler.check(doc)]
+            return [check_json(c) for c in self.check(doc)]
         except Exception as exc:
             return [{"id": "check", "ok": False, "message": f"the checks stopped: {type(exc).__name__}: {exc}",
                      "where": None}]
@@ -156,7 +176,7 @@ class Studio:
             path = workspace.doc_path(op_id)
             self.opdoc.save(doc, path)
             head = history.commit(path.parent, message or "Edit", author)
-        return {"doc": self.opdoc.to_json(doc), "head": head, "checks": self.checks(doc)}
+        return {"doc": self.opdoc.to_json(doc), "head": head, "checks": None}
 
     def restore(self, op_id: str, sha: str) -> dict:
         folder = workspace.op_dir(op_id)
@@ -166,7 +186,7 @@ class Studio:
             except history.HistoryError as exc:
                 raise HTTPException(422, str(exc)) from exc
             doc, head = self.load(op_id)
-        return {"doc": self.opdoc.to_json(doc), "head": head, "checks": self.checks(doc)}
+        return {"doc": self.opdoc.to_json(doc), "head": head, "checks": None}
 
     # The AI: its providers, and its proposals
 
@@ -281,7 +301,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
 
     @app.get("/api/status")
     def status():
-        return studio.stock.status()
+        return {**studio.stock.status(), "checks_ready": studio.ready.is_set()}
 
     @app.get("/api/maps")
     def maps():
@@ -322,13 +342,15 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
 
     @app.get("/api/ops/{op_id}/checks")
     def checks(op_id: str):
-        return {"results": studio.checks(studio.load(op_id)[0])}
+        doc, head = studio.load(op_id)
+        return {"head": head, "results": studio.checks(doc)}
 
     @app.post("/api/ops/{op_id}/build")
     def build(op_id: str):
         doc, _ = studio.load(op_id)
         # Under the build folder, the only place a rebuild may delete its previous output in.
         out_dir = paths.build_root() / "studio" / op_id
+        studio.ready.wait()
         try:
             done = studio.compiler.build(doc, out_dir)
         except Exception as exc:   # a document that does not build is an answer, not a server fault

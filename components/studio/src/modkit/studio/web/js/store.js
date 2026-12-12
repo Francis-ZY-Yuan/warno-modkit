@@ -4,7 +4,7 @@ import { toast } from './dom.js';
 import { applied } from './patch.js';
 
 export const fresh = () => ({
-  doc: null, head: null, checks: null, opId: null, tab: 'map', sel: null,
+  doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
   chat: [], asking: false, preview: null, buildResult: null, building: false,
 });
 
@@ -43,14 +43,34 @@ export const select = (sel, tab) => update(tab ? { sel, tab } : { sel });
 
 export const fail = error => { console.error(error); toast(error.message); };
 
-// The server answers a change only after its checks, which may take seconds. So a hand edit shows at once and is sent in
-// the background, one after another; the answer to the last one waiting replaces what is shown.
+// A hand edit shows at once and is sent in the background, one after another; the answer to the last one waiting replaces what is shown.
 let chain = Promise.resolve();
 let line = 0;          // goes up when a change fails: edits queued behind it were built on it and are dropped
 let serverMade = 0;    // changes under way whose result only the server knows (an applied proposal, a restore)
 
 export const settled = () => chain;
 addEventListener('beforeunload', e => { if (state.saving) e.preventDefault(); });
+
+// The checks take seconds, so they run after a change and never hold one up: one run at a time, and again when the
+// document moved on meanwhile. The results shown stay until the new ones are there.
+let running = false;
+export async function runChecks() {
+  if (running || state.saving || !state.doc) return;
+  running = true;
+  const { opId, head } = state;
+  const still = () => state.opId === opId && state.head === head && !state.saving;
+  update({ checking: true });
+  try {
+    const done = await api.checks(opId);
+    update({ status: { ...state.status, checks_ready: true } });
+    if (still() && done.head === head) update({ checks: done.results });
+  } catch (error) {
+    if (still()) fail(error);
+  }
+  running = false;
+  update({ checking: false });
+  if (!still()) runChecks();
+}
 
 function queue(opId, request) {
   const mine = line;
@@ -59,8 +79,8 @@ function queue(opId, request) {
   const run = chain.then(async () => {
     if (mine !== line) return false;
     try {
-      const { doc, head, checks } = await request();
-      if (here()) update(state.saving === 1 ? { doc, head, checks } : { head });
+      const { doc, head } = await request();
+      if (here()) update(state.saving === 1 ? { doc, head } : { head });
       return true;
     } catch (error) {
       line += 1;
@@ -69,7 +89,10 @@ function queue(opId, request) {
       if (now && here()) update({ doc: now.doc, head: now.head });
       return false;
     }
-  }).finally(() => update({ saving: state.saving - 1 }));
+  }).finally(() => {
+    update({ saving: state.saving - 1 });
+    runChecks();
+  });
   chain = run;
   return run;
 }

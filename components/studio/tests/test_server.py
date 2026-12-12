@@ -3,8 +3,10 @@ import copy
 import json
 import os
 import tempfile
+import threading
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -112,11 +114,13 @@ class OpsTest(ServerCase):
         for path in ("", "/checks", "/history"):
             self.refused(self.http.get("/api/ops/none" + path), 404)
 
-    def test_patch_saves_commits_and_checks(self):
+    def test_patch_saves_and_commits_without_checking(self):
         made = self.new()
         done = self.http.post("/api/ops/op/patch", json={"patch": RENAME, "message": "Rename", "author": "hand"}).json()
         self.assertNotEqual(done["head"], made["head"])
-        self.assertEqual(done["checks"], [{"id": "name", "ok": True, "message": "Renamed", "where": "/identity/name"}])
+        self.assertIsNone(done["checks"])
+        self.assertEqual(self.http.get("/api/ops/op/checks").json(), {"head": done["head"], "results": [
+            {"id": "name", "ok": True, "message": "Renamed", "where": "/identity/name"}]})
         self.assertEqual(self.http.get("/api/ops/op").json(), {"id": "op", "doc": done["doc"], "head": done["head"]})
         log = self.http.get("/api/ops/op/history").json()
         self.assertEqual([(e["message"], e["author"]) for e in log], [("Rename", "hand"), ("Create Op", "hand")])
@@ -136,12 +140,26 @@ class OpsTest(ServerCase):
         self.assertFalse(results[0]["ok"])
         self.assertIn("boom", results[0]["message"])
 
+    def test_checks_wait_for_the_warm_up_and_edits_do_not(self):
+        self.new()
+        studio, go = self.app.state.studio, threading.Event()
+        with mock.patch.object(STOCK, "warm", lambda: go.wait(10) and 1 / 0, create=True), \
+                mock.patch("sys.stderr"), ThreadPoolExecutor() as pool:
+            studio.warm()
+            self.assertFalse(self.http.get("/api/status").json()["checks_ready"])
+            waiting = pool.submit(self.http.get, "/api/ops/op/checks")
+            self.assertEqual(self.http.post("/api/ops/op/patch", json={"patch": RENAME}).status_code, 200)
+            self.assertFalse(waiting.done())
+            go.set()   # and a warm-up that fails still lets the checks run
+            self.assertTrue(waiting.result(10).json()["results"][0]["ok"])
+        self.assertTrue(self.http.get("/api/status").json()["checks_ready"])
+
     def test_restore(self):
         made = self.new()
         self.http.post("/api/ops/op/patch", json={"patch": RENAME})
         done = self.http.post("/api/ops/op/restore", json={"sha": made["head"]}).json()
         self.assertEqual(done["doc"], made["doc"])
-        self.assertEqual(done["checks"][0]["message"], "Op")
+        self.assertIsNone(done["checks"])
         self.assertEqual(len(self.http.get("/api/ops/op/history").json()), 3)
         self.refused(self.http.post("/api/ops/op/restore", json={"sha": "deadbeef"}), 422)
 

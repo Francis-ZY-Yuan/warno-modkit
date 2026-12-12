@@ -1,7 +1,7 @@
 // Start-up, opening an Operation, and the redraw of every view.
 import * as api from './api.js';
 import { $ } from './dom.js';
-import { state, update, fresh, onDraw, fail, settled } from './store.js';
+import { state, update, fresh, onDraw, fail, runChecks, settled } from './store.js';
 import { drawBar } from './bar.js';
 import { drawStart } from './start.js';
 import { drawLeft } from './left.js';
@@ -47,8 +47,7 @@ async function route() {
     if (state.opId !== id) return;
     fitMap();
     update({ doc, head });
-    const { results } = await api.checks(id);
-    if (state.opId === id && state.head === head && !state.saving) update({ checks: results });
+    runChecks();
   } catch (error) {
     fail(error);
     if (state.opId === id && !state.doc) location.hash = '';
