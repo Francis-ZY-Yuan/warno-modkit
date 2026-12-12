@@ -15,13 +15,18 @@ from unittest import mock
 import httpx
 from fastapi.testclient import TestClient
 from mcp import Client
+from mcp.types import Implementation
 
 from modkit.studio import mcp_server, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
 
 NAMES = ["list_operations", "get_operation", "list_maps", "search_units", "search_knowledge", "run_checks",
-         "get_checks", "propose_change", "list_proposals", "history"]
+         "get_checks", "propose_change", "list_proposals", "history", "list_comments", "reply_to_comment",
+         "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics"]
+CHANGES = {"propose_change", "reply_to_comment", "resolve_comment"}
+NOTE = {"text": "Too close.", "tab": "map", "op": None, "head": None, "element_text": "Neck mid",
+        "anchor": {"map": [412, 530], "path": "#map", "offset": None, "pointer": "/points/0"}, "viewport": [1200, 800]}
 PATCH = [{"op": "replace", "path": "/identity/name", "value": "Renamed"}]
 
 
@@ -46,10 +51,6 @@ class McpCase(unittest.TestCase):
         self.assertTrue(result.is_error, result.content)
         return result.content[0].text
 
-
-class FakeStudio(McpCase):
-    """What each tool asks of the API, and what it says when the API does not answer as hoped."""
-
     def fake(self, *answers):
         self.sent, queue = [], list(answers)
 
@@ -65,6 +66,10 @@ class FakeStudio(McpCase):
         self.addCleanup(http.close)
         return mcp_server.create_server(http)
 
+
+class FakeStudio(McpCase):
+    """What each tool asks of the API, and what it says when the API does not answer as hoped."""
+
     def test_tools_and_instructions(self):
         server = self.fake()
 
@@ -76,7 +81,7 @@ class FakeStudio(McpCase):
         self.assertTrue(instructions.startswith(prompt.SYSTEM))
         for name in ("run_checks", "propose_change"):
             self.assertEqual(listed[name].input_schema["properties"]["patch"]["items"], tools.PATCH_SCHEMA["items"])
-        self.assertEqual([n for n, t in listed.items() if not t.annotations.read_only_hint], ["propose_change"])
+        self.assertEqual({n for n, t in listed.items() if not t.annotations.read_only_hint}, CHANGES)
 
     def test_reads(self):
         server = self.fake([{"id": "a", "name": "A"}], [{"id": "SomeMap"}], [], {"head": "1", "results": []}, [])
@@ -121,6 +126,61 @@ class FakeStudio(McpCase):
         with mock.patch.object(httpx.Client, "request", side_effect=httpx.ConnectError("refused")):
             server = mcp_server.create_server(httpx.Client(base_url="http://127.0.0.1:1"))
             self.assertIn("start it", self.error(server, "list_operations"))
+
+
+class FakeTrials(McpCase):
+    """The comment thread and the trials, over the API as the contracts write it."""
+
+    def trial(self, n, **steps):
+        return {"n": n, "head": "h", "sheet": {"title": "t", "lines": []},
+                "steps": dict.fromkeys(("build", "install", "debrief", "diagnose")) | steps}
+
+    def state(self, *rows, trial=None, **more):
+        steps = ("build", "install", "debrief", "diagnose")
+        return {"head": "h", "changed": False, "installed_at": None, "trial": trial, "trials": [
+            {"n": n, "steps": {s: "ok" if s in done else "todo" for s in steps}} for n, done in rows]} | more
+
+    def test_a_reply_says_who_wrote_it(self):
+        server = self.fake({"id": "c/1"})
+        self.ok(server, "reply_to_comment", id="c/1", text="I propose to move it.")
+        self.assertEqual(self.sent, [("POST", "/api/comments/c%2F1/replies",
+                                      {"text": "I propose to move it.", "author": "ai:mcp"})])
+
+    def test_pipeline_keeps_what_failed_and_no_folder(self):
+        build = {"status": "failed", "at": "t", "files": ["a"], "checks": [{"id": "a", "ok": True}],
+                 "log": [{"gate": "g", "ok": False}, {"gate": "w", "ok": None}, {"gate": "fine", "ok": True}]}
+        server = self.fake(self.state((1, {"build"}), trial=self.trial(1, build=build), installed_at="some/folder"),
+                           self.state())
+        got = self.ok(server, "get_pipeline", op="a")
+        self.assertEqual(got["trial"]["steps"]["build"], {"status": "failed", "at": "t", "checks": [], "log": [
+            {"gate": "g", "ok": False}, {"gate": "w", "ok": None}]})
+        self.assertTrue(got["installed"])
+        self.assertNotIn("some/folder", json.dumps(got))
+        self.assertNotIn("sheet", got["trial"])
+        self.assertIsNone(self.ok(server, "get_pipeline", op="a")["trial"])
+
+    def test_play_sheet(self):
+        server = self.fake({"n": 2, "markdown": "# t"}, {"n": 1, "markdown": "# t"})
+        self.ok(server, "get_play_sheet", op="a")
+        self.ok(server, "get_play_sheet", op="a", n=1)
+        self.assertEqual([s[1] for s in self.sent], ["/api/ops/a/pipeline/play-sheet",
+                                                     "/api/ops/a/pipeline/play-sheet?n=1"])
+
+    def test_the_latest_report_may_be_of_an_earlier_trial(self):
+        rows = (3, {"build"}), (2, {"build", "debrief"}), (1, {"build", "debrief", "diagnose"})
+        server = self.fake(self.state(*rows), self.trial(2, debrief={"outcome": "clean"}),
+                           self.state(*rows), self.trial(1, diagnose={"findings": []}), self.state(), self.state())
+        self.assertEqual(self.ok(server, "get_debrief", op="a"), {"trial": 2, "debrief": {"outcome": "clean"}})
+        self.assertEqual(self.ok(server, "get_diagnostics", op="a"), {"trial": 1, "diagnostics": {"findings": []}})
+        self.assertEqual([self.sent[i][1] for i in (1, 3)], [f"/api/ops/a/pipeline/trials/{n}" for n in (2, 1)])
+        self.assertEqual(self.ok(server, "get_debrief", op="a"), {"trial": None, "debrief": None})
+        self.assertEqual(self.ok(server, "get_diagnostics", op="a"), {"trial": None, "diagnostics": None})
+
+    def test_an_older_studio(self):
+        missing = httpx.Response(404, json={"error": "no /api/ops/a/pipeline"})
+        server = self.fake(missing, missing)
+        for tool in ("get_pipeline", "get_debrief"):
+            self.assertIn("does not have this feature", self.error(server, tool, op="a"))
 
 
 class RealStudio(McpCase):
@@ -209,6 +269,37 @@ class RealStudio(McpCase):
             "patch": PATCH, "summary": "s", "head": "h", "author": "ai:local"}
         self.assertEqual(self.http.get(f"{self.url}/ai/proposals").json(), [
             {"id": "p", "patch": PATCH, "summary": "s", "head": "h", "author": "ai:local", "checks": None}])
+
+
+    def test_comments(self):
+        server = mcp_server.create_server(self.http)
+        for op in (self.op, None):
+            self.assertEqual(self.http.post("/api/comments", json=NOTE | {"op": op}).status_code, 200)
+        self.assertEqual(len(self.ok(server, "list_comments")), 2)
+        note, = self.ok(server, "list_comments", op=self.op, status="open")
+        self.assertEqual({k: note[k] for k in ("text", "tab", "element_text", "pointer", "map", "element", "replies")}, {
+            "text": "Too close.", "tab": "map", "element_text": "Neck mid", "pointer": "/points/0", "map": [412, 530],
+            "element": "#map", "replies": []})
+        self.ok(server, "resolve_comment", id=note["id"])
+        self.assertEqual(self.ok(server, "list_comments", op=self.op, status="open"), [])
+        self.assertEqual(self.ok(server, "list_comments", op=self.op, status="resolved")[0]["id"], note["id"])
+        self.assertIn("no such comment", self.error(server, "resolve_comment", id="nope"))
+
+    def test_agent_status(self):
+        def status():
+            return self.http.get("/api/agent/status").json()
+
+        self.assertEqual(status(), {"last_seen": None, "name": None})   # the page's own requests do not count
+        server = mcp_server.create_server(self.http)
+
+        async def named(name):
+            async with Client(server, client_info=Implementation(name=name, version="1")) as client:
+                await client.call_tool("list_operations", {})
+        asyncio.run(named("Zoë's client"))
+        self.assertEqual(status()["name"], "Zoë's client")
+        self.assertTrue(status()["last_seen"])
+        refused = self.http.get("/api/ops", headers={"X-Studio-Agent": "x", "Origin": "http://elsewhere.example"})
+        self.assertEqual((refused.status_code, status()["name"]), (403, "Zoë's client"))
 
 
 class Stdio(unittest.TestCase):

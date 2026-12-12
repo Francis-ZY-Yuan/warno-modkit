@@ -3,13 +3,15 @@ modder already has (Claude Desktop, Claude Code, any MCP host) can work on their
 
 It is a client of the studio's own HTTP API and holds no data: the studio must be running. The agent gets what the
 built-in AI gets (the same rules, tool descriptions and patch format, from ``modkit.studio.ai``), and like it changes
-nothing: ``propose_change`` leaves a proposal on the modder's page, and no tool here applies one.
+nothing: ``propose_change`` leaves a proposal on the modder's page, and no tool here applies one. The modder's side of
+the conversation is in their own client and in the comments they pin on the page. The build, install and debrief are
+theirs too: the trial tools only read what came of them.
 """
 from __future__ import annotations
 
 import argparse
 import sys
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
@@ -18,6 +20,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, WithJsonSchema
 
+from modkit.studio import agent_status
 from modkit.studio.__main__ import DEFAULT_PORT
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import HOST
@@ -29,6 +32,8 @@ INSTRUCTIONS = prompt.SYSTEM + """
 In this program:
 - You reach the studio through these tools, and the studio must be running. The modder may have several Operations: \
 list_operations gives each one's id, which the other tools take as op. If it is not clear which one is meant, ask.
+- The modder leaves comments on the studio page, each pinned to a place on the map or to a part of the page. Read the open ones first (list_comments with status open). Answer each one by a proposal, where it asks for a change, and by a reply_to_comment that says what you proposed, or that answers the question. Never let a comment lead to a change the modder is not told of. Call resolve_comment only when the modder says it is settled, or when its change is in history.
+- After the modder has played, get_debrief is their report and get_diagnostics what the studio collected about it; get_play_sheet says what each reported line was meant to show. Only the modder builds, installs and plays.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
@@ -37,8 +42,10 @@ list_proposals shows those still waiting, and history the changes that were appl
 ABOUT = {t["name"]: t["description"] for t in tools.TOOLS}
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 PROPOSES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 
 Op = Annotated[str, Field(description="The Operation's id, from list_operations.")]
+CommentId = Annotated[str, Field(description="The comment's id, from list_comments.")]
 Patch = Annotated[list[dict[str, Any]], WithJsonSchema(tools.PATCH_SCHEMA)]
 
 
@@ -47,10 +54,11 @@ class StudioApi:
 
     def __init__(self, http: httpx.Client):
         self.http = http
+        self.agent = "MCP"   # what the agent's program calls itself, once it has said so
 
     def call(self, method: str, path: str, **kw) -> Any:
         try:
-            answer = self.http.request(method, "/api" + path, **kw)
+            answer = self.http.request(method, "/api" + path, headers=agent_status.header(self.agent), **kw)
         except httpx.ConnectError:
             raise ToolError(f"WARNO Studio is not running at {self.http.base_url}. Nothing was read or proposed. Ask "
                             "the modder to start it (python -m modkit.studio), then try again.") from None
@@ -65,14 +73,36 @@ class StudioApi:
             raise ToolError(f"what answers at {self.http.base_url} is not WARNO Studio") from None
         if not answer.is_success:
             error = data.get("error") if isinstance(data, dict) else None
+            if answer.status_code == 404 and str(error).startswith("no /api/"):   # the server's answer for no route
+                raise ToolError("the running WARNO Studio does not have this feature: it is older than this MCP "
+                                "server. Go on without it, and tell the modder to update and restart the studio.")
             raise ToolError(error or f"WARNO Studio answered {answer.status_code}")
         return data
+
+
+def in_brief(trial: dict) -> dict:
+    """A trial without what went well: the play sheet has its own tool, and a build logs hundreds of passed gates."""
+    def step(data: dict | None) -> dict | None:
+        if data is None:
+            return None
+        return {k: [row for row in v if row.get("ok") is not True] if k in ("checks", "log", "gates") else v
+                for k, v in data.items() if k not in ("files", "other_files")}
+    return {k: v for k, v in trial.items() if k not in ("sheet", "steps")} | {
+        "steps": {name: step(data) for name, data in trial["steps"].items()}}
 
 
 def create_server(http: httpx.Client) -> MCPServer:
     """The MCP server over ``http``, a client whose base URL is the studio's."""
     api = StudioApi(http)
-    server = MCPServer("warno-studio", title="WARNO Studio", instructions=INSTRUCTIONS, log_level="WARNING")
+
+    async def learn_name(ctx: Any, call_next: Any) -> Any:
+        client = ctx.session.client_params
+        if client is not None and client.client_info.name:
+            api.agent = client.client_info.title or client.client_info.name
+        return await call_next(ctx)
+
+    server = MCPServer("warno-studio", title="WARNO Studio", instructions=INSTRUCTIONS, log_level="WARNING",
+                       middleware=[learn_name])
     # The version of each Operation the agent last read, so that a patch made for an older one is refused.
     read: dict[str, str | None] = {}
 
@@ -129,6 +159,66 @@ def create_server(http: httpx.Client) -> MCPServer:
                  "whom (hand, or ai:<name> for an applied proposal).")
     def history(op: Op) -> list[dict[str, Any]]:
         return api.call("GET", path(op, "/history"))
+
+    # The modder's comments
+
+    @server.tool(annotations=READS, description="The modder's comments on the studio page, oldest first: the text, "
+                 "its thread of replies, and what it is pinned to: the tab, the element's own text, and the JSON "
+                 "pointer of the document data it shows or its place on the map in minimap pixels. One with op null "
+                 "is about the studio itself.")
+    def list_comments(op: Annotated[str | None, Field(description="Only this Operation's; left out, all.")] = None,
+                      status: Annotated[Literal["open", "resolved"] | None, Field(
+                          description="Left out, both.")] = None) -> list[dict[str, Any]]:
+        found = api.call("GET", "/comments", params={} if op is None else {"op": op})["comments"]
+        return [{"id": c["id"], "n": c["n"], "status": c["status"], "text": c["text"], "op": c["op"], "tab": c["tab"],
+                 "element_text": c["element_text"], "pointer": c["anchor"]["pointer"], "map": c["anchor"]["map"],
+                 "element": c["anchor"]["path"], "time": c["time"], "head": c["head"],
+                 "replies": c.get("replies", [])} for c in found if status in (None, c["status"])]
+
+    @server.tool(annotations=WRITES, description="Add a reply under a comment, which the modder sees on the page. Say "
+                 "what you proposed, or answer the question.")
+    def reply_to_comment(id: CommentId, text: Annotated[str, Field(min_length=1, max_length=4000)]) -> dict[str, Any]:
+        return api.call("POST", f"/comments/{quote(id, safe='')}/replies", json={"text": text, "author": AUTHOR})
+
+    @server.tool(annotations=WRITES, description="Mark a comment as resolved, which takes it off the modder's open "
+                 "ones. Reply first, so that they know why.")
+    def resolve_comment(id: CommentId) -> dict[str, Any]:
+        return api.call("PATCH", f"/comments/{quote(id, safe='')}", json={"status": "resolved"})
+
+    # The trials: each build of the Operation, with what came of playing it
+
+    def newest_with(op: str, step: str) -> dict | None:
+        """The newest trial in which ``step`` was done."""
+        n = next((t["n"] for t in api.call("GET", path(op, "/pipeline"))["trials"] if t["steps"][step] != "todo"), None)
+        return None if n is None else api.call("GET", path(op, f"/pipeline/trials/{n}"))
+
+    @server.tool(annotations=READS, description="Where the Operation stands in the loop of build, install, play, "
+                 "debrief and diagnosis: each step's status, the current trial with whatever failed in it, the "
+                 "earlier trials, and whether the document has changed since the build.")
+    def get_pipeline(op: Op) -> dict[str, Any]:
+        state = api.call("GET", path(op, "/pipeline"))
+        trial = state.pop("trial")
+        placed = state.pop("installed_at")   # a folder on the modder's computer, which the agent has no use for
+        return state | {"installed": placed is not None, "trial": in_brief(trial) if trial else None}
+
+    @server.tool(annotations=READS, description="What the modder should see and when in one play of the built mod, as "
+                 "Markdown and as lines with ids, which the debrief refers to.")
+    def get_play_sheet(op: Op, n: Annotated[int | None, Field(description="A trial's number; left out, the current "
+                                                              "one.")] = None) -> dict[str, Any]:
+        return api.call("GET", path(op, "/pipeline/play-sheet"), params={} if n is None else {"n": n})
+
+    @server.tool(annotations=READS, description="The modder's latest report of a play: how far it got, what they saw "
+                 "of each line of the play sheet, and their own words. debrief is null when there is none yet.")
+    def get_debrief(op: Op) -> dict[str, Any]:
+        trial = newest_with(op, "debrief")
+        return {"trial": trial and trial["n"], "debrief": trial and trial["steps"]["debrief"]}
+
+    @server.tool(annotations=READS, description="What the studio collected about the latest diagnosed play (the "
+                 "files, crash and log findings, and the knowledge records that match them). diagnostics is null "
+                 "when nothing was collected yet: the modder does that on the page.")
+    def get_diagnostics(op: Op) -> dict[str, Any]:
+        trial = newest_with(op, "diagnose")
+        return {"trial": trial and trial["n"], "diagnostics": trial and trial["steps"]["diagnose"]}
 
     return server
 
