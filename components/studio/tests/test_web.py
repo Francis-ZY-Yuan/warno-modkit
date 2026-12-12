@@ -20,7 +20,7 @@ class TestWebFiles(unittest.TestCase):
                 self.assertLessEqual(wanted, exported, f"{path.name} from {source}")
 
     def test_nothing_is_fetched_from_elsewhere(self):
-        for path in [*SCRIPTS, mock_api.WEB / "index.html", mock_api.WEB / "style.css"]:
+        for path in [*SCRIPTS, mock_api.WEB / "index.html", mock_api.WEB / "style.css", mock_api.WEB / "theme.css"]:
             urls = re.findall(r"https?://[^\s'\"]+", path.read_text("utf-8"))
             self.assertEqual([u for u in urls if u != "http://www.w3.org/2000/svg"], [], path.name)
 

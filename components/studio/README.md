@@ -90,8 +90,8 @@ Build runs every gate and writes the mod folder; it does not install it, and the
 it and judge it: passing gates show that the files are well formed, not that the Operation plays well.
 
 **The build caveat:** the gates are proven on the game builds in `modkit.core.gamebuild.VERIFIED_BUILDS`. When the
-installed one is not among them, the top bar says "Game build ... not verified"; treat every passing check as
-provisional until the mod has been played on that build.
+installed one is not among them, the top bar marks **Kit verified**, which names the newest build the kit was played on;
+treat every passing check as provisional until the mod has been played on your build.
 
 ## The document
 
