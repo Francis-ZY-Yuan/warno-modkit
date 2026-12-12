@@ -2,7 +2,8 @@
 
 They are kept in ``comments.jsonl`` in the workspace root, one JSON object per line, oldest first: a file an assistant
 can read as it is. It is outside every repository and outside the Operations' own histories. ``n`` is the number on the
-pin, counted per Operation and not used again while later ones stand.
+pin, counted per Operation and not used again while later ones stand. A comment is a thread: its ``replies`` are the
+modder's (``you``) and an agent's (``ai:<name>``), oldest first.
 """
 from __future__ import annotations
 
@@ -61,11 +62,21 @@ class Change(_Model):
     status: Status | None = None
 
 
+class NewReply(_Model):
+    author: str = Field(pattern=r"^(you|ai:[^\x00-\x1f\x7f]+)$", max_length=80)
+    text: Text
+
+
+class Reply(NewReply):
+    time: str
+
+
 class Comment(NewComment):
     id: str
     n: int
     time: str
     status: Status = "open"
+    replies: list[Reply] = []
 
 
 def path() -> Path:
@@ -114,9 +125,13 @@ def add(new: NewComment) -> dict:
         have = _read()
         n = max((c.n for c in have if c.op == new.op), default=0) + 1
         made = Comment(**new.model_dump(), id=uuid.uuid4().hex, n=n,
-                       time=datetime.now(UTC).isoformat(timespec="seconds"))
+                       time=_now())
         _write([*have, made])
         return made.model_dump(mode="json")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _find(have: list[Comment], comment_id: str) -> int:
@@ -131,6 +146,17 @@ def change(comment_id: str, to: Change) -> dict:
         have = _read()
         i = _find(have, comment_id)
         have[i] = have[i].model_copy(update=to.model_dump(exclude_none=True))
+        _write(have)
+        return have[i].model_dump(mode="json")
+
+
+def reply(comment_id: str, new: NewReply) -> dict:
+    """The comment, with the reply at the end of its thread."""
+    with _lock:
+        have = _read()
+        i = _find(have, comment_id)
+        made = Reply(**new.model_dump(), time=_now())
+        have[i] = have[i].model_copy(update={"replies": [*have[i].replies, made]})
         _write(have)
         return have[i].model_dump(mode="json")
 

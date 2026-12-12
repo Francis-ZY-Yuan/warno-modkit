@@ -33,7 +33,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
 from modkit.studio import agent_status, comments, history, proposals, workspace
-from modkit.studio import routes_pipeline
+from modkit.studio import routes_comments, routes_pipeline
 from modkit.studio.opdoc import pointer
 
 HOST = "127.0.0.1"
@@ -440,6 +440,8 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     @app.patch("/api/comments/{comment_id}")
     def change_comment(comment_id: str, body: comments.Change):
         return comments.change(comment_id, body)
+
+    app.include_router(routes_comments.router())
 
     @app.delete("/api/comments/{comment_id}")
     def delete_comment(comment_id: str):
