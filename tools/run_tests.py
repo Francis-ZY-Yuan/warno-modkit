@@ -1,6 +1,6 @@
 """Run the components' test suites as CI does: ``python tools/run_tests.py [SUITE ...]``.
 
-A suite is a component with a ``tests`` folder (``core``, ``ops``); with no SUITE, all of them. Each runs with
+A suite is a component with a ``tests`` folder (``core``, ``ops``, ``studio``); with no SUITE, all of them. Each runs with
 ``unittest discover`` from the repository root, ops one module per process: a one-process ops run hits a CPython 3.14
 crash ("Executing a cache"). Prints each run's output, then the tests run and skipped per suite: the tests that need
 the game's data skip without it, so a green run without data is not a full run. Exits 1 if any run fails, 2 on a

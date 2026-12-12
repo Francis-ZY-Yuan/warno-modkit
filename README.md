@@ -49,6 +49,7 @@ Systems ([NOTICE](NOTICE)).
 | --- | --- | --- |
 | `warno-core` | `components/core` | Setup from your own install; the game's file formats (archives, compiled NDF, dictionaries, textures, scenario Python); the load-time checks a mod must pass and crash-dump triage; the gate framework; mod packaging and the share installer; the knowledge tooling |
 | `warno-ops` | `components/ops` | The Operation engine (script graph, script blocks, LevelDesign, zones, re-keying), the build driver `modkit.ops.build` and its gates, and two worked examples: the probes and Operation Open Door |
+| `warno-studio` | `components/studio` | WARNO Studio, in development: a local web app that edits an Operation as one document and builds it through `warno-ops` |
 
 `warno-ops` depends on `warno-core`; installing it brings both.
 
@@ -197,7 +198,7 @@ To work on the repository itself, for example in PyCharm.
 
 ```
 py -3.14 -m venv .venv
-.venv/Scripts/python -m pip install -e components/core -e components/ops
+.venv/Scripts/python -m pip install -e components/core -e components/ops -e components/studio
 ```
 
 If pip cannot fetch setuptools, install `setuptools>=69` once and add `--no-build-isolation`.

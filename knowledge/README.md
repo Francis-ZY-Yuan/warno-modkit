@@ -34,6 +34,7 @@ What the game does (mechanisms), what was tried and how it came out (trials), an
 | --- | --- | --- | --- | --- |
 | [core](../components/core/knowledge/INDEX.md) | WARNO modding foundations: setup from your own install, file formats, load-time gates, crash triage, packaging and the knowledge base. | 8 | 12 | 12 |
 | [ops](../components/ops/knowledge/INDEX.md) | Build, gate and playtest custom scripted Operations (scenario mods) for WARNO, with worked examples. | 52 | 52 | 9 |
+| [studio](../components/studio/knowledge/INDEX.md) | WARNO Studio: a local web app to edit a scripted Operation as one document, with the toolkit's gates underneath. | 0 | 0 | 0 |
 
 ## Writing records
 

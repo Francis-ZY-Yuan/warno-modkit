@@ -1,4 +1,4 @@
-# Lint, the repository checks and both test suites, on Windows (the toolkit's platform; checkouts there are CRLF).
+# Lint, the repository checks and the test suites, on Windows (the toolkit's platform; checkouts there are CRLF).
 # CI has no game data: the tests that need it skip, and the tests step prints how many did.
 name: CI
 
@@ -39,10 +39,10 @@ jobs:
         with:
           python-version: "3.14"
 
-      - name: Install both components and ruff
+      - name: Install the components and ruff
         id: install
         run: |
-          python -m pip install --disable-pip-version-check -e components/core -e components/ops "ruff==$RUFF_VERSION"
+          python -m pip install --disable-pip-version-check -e components/core -e components/ops -e components/studio "ruff==$RUFF_VERSION"
           python -c "import sys, compression.zstd; print(sys.version)"
 
       - name: Lint (ruff check)
@@ -74,10 +74,10 @@ jobs:
           DISABLE_AUTOUPDATER: "1"
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
         run: |
-          for target in . components/core components/ops; do
+          for target in . components/core components/ops components/studio; do
             npx --yes "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin validate "$target"
           done
 
-      - name: Tests (core in one process, ops one module per process)
+      - name: Tests (ops one module per process, the others in one)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python tools/run_tests.py

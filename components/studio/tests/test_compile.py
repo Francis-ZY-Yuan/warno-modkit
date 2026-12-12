@@ -1,0 +1,206 @@
+"""Tests for the compiler: the document's own checks, and, with stock data, the proof that a document equal to the
+probes' `empty` op builds the same mod, byte for byte, and that decks, zones, waves and cuts pass the gates."""
+from __future__ import annotations
+
+import atexit
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from modkit.core import paths
+from modkit.core.components import installed_components
+from modkit.ops import testing
+from modkit.ops.strings import load as load_strings
+from modkit.studio import compile as studio_compile
+from modkit.studio import opdoc
+
+SCRIPT_DATA = paths.skip_unless_extracted("kreide_op", "challenge_Survivors_Definition")
+GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
+OUT_ROOT = tempfile.mkdtemp(prefix="modkit-studio-tests-")
+atexit.register(shutil.rmtree, OUT_ROOT, True)
+
+
+def document(*patch: tuple[str, str, object], map_id: str = "Geisa") -> opdoc.OpDoc:
+    """A new document with (op, path, value) rows applied."""
+    return opdoc.apply_patch(opdoc.new("Hold the Neck", map_id),
+                             [{"op": op, "path": path, "value": value} for op, path, value in patch])
+
+
+def faults(doc: opdoc.OpDoc) -> set[tuple[str, str | None]]:
+    """(check id, pointer) of every failed document check."""
+    return {(c.id, c.where) for c in studio_compile.check_document(doc) if not c.ok}
+
+
+def wave(**params: object) -> dict:
+    return {"id": "w1", "kind": "wave", "at_s": 60, "label": "Wave", "params": params}
+
+
+DEPLOY = {"id": "DZ", "kind": "deploy", "side": "player", "ring": [[13, 250], [540, 250], [540, 780], [13, 780]]}
+
+
+class Document(unittest.TestCase):
+    def test_a_new_document_passes_on_every_map(self):
+        for map_id in opdoc.stock_maps():
+            with self.subTest(map=map_id):
+                checks = studio_compile.check_document(opdoc.new("Hold the Neck", map_id))
+                self.assertEqual([c for c in checks if not c.ok], [])
+                self.assertEqual(len({c.id for c in checks}), len(checks))
+
+    def test_each_fault_is_found_where_it_is(self):
+        box = [[10, 10], [20, 10], [20, 20]]
+        cases = {
+            "unknown spawn": ([("replace", "/forces/player/0/spawn", "NOWHERE")], "forces", "/forces/player/0/spawn"),
+            "unknown hold_at": ([("replace", "/flow/params/hold_at", "NOWHERE")], "flow", "/flow/params/hold_at"),
+            "no hold_s": ([("replace", "/flow/params", {"hold_at": "HOLD"})], "flow", "/flow/params/hold_s"),
+            "empty ring": ([("add", "/zones/-", {"id": "Z", "kind": "command", "side": "enemy", "ring": []})],
+                           "zones", "/zones/0/ring"),
+            "flat ring": ([("add", "/zones/-", {"id": "Z", "kind": "command", "side": "enemy",
+                                                "ring": [[1, 1], [2, 2], [3, 3]]})], "zones", "/zones/0/ring"),
+            "ring off the map": ([("add", "/zones/-", {"id": "Z", "kind": "command", "side": "enemy",
+                                                       "ring": [*box, [9999, 5]]})], "zones", "/zones/0/ring"),
+            "point off the map": ([("replace", "/points/0/at", [-5, 10])], "points", "/points/0/at"),
+            "point used twice": ([("add", "/points/-", {"id": "HOLD", "at": [1, 1]})], "points", "/points/1/id"),
+            "item used twice": ([("add", "/points/-", {"id": "B", "at": [1, 1], "item": "HT_HOLD"})],
+                                "items", "/points/1"),
+            "bad scenario": ([("replace", "/identity/scenario", "MyOp")], "identity", "/identity/scenario"),
+            "stock scenario": ([("replace", "/identity/scenario", "challenge_Survivors")],
+                               "identity", "/identity/scenario"),
+            "bad folder": ([("replace", "/identity/mod_folder", "a/b")], "identity", "/identity/mod_folder"),
+            "unknown map": ([("replace", "/map/stock", "Atlantis")], "map", "/map/stock"),
+            "cut off the map": ([("replace", "/map/cut", [0, 0, 5000, 10])], "map", "/map/cut"),
+            "empty US text": ([("replace", "/texts/Scripting~1Dialog/ht_intro/US", " ")],
+                              "texts", "/texts/Scripting~1Dialog/ht_intro/US"),
+            "no US text": ([("replace", "/texts/Scripting~1Dialog/ht_intro", {"FR": "x"})],
+                           "texts", "/texts/Scripting~1Dialog/ht_intro"),
+            "unknown language": ([("add", "/texts/Scripting~1Dialog/ht_intro/XX", "x")],
+                                 "texts", "/texts/Scripting~1Dialog/ht_intro/XX"),
+            "deck, nowhere to deploy": ([("add", "/deck/-", {"unit": "Rifles_US"})], "deck", "/deck"),
+            "deploy zone, no deck": ([("add", "/zones/-", DEPLOY)], "deck", "/deck"),
+            "no player units": ([("replace", "/forces/player", [])], "forces", "/forces/player"),
+            "zero units": ([("replace", "/forces/player/0/count", 0)], "forces", "/forces/player/0/count"),
+            "unknown beat": ([("add", "/flow/beats/-", {"id": "b", "kind": "storm", "at_s": 1})],
+                             "flow", "/flow/beats/0/kind"),
+            "unknown route point": ([("add", "/flow/beats/-", wave(units=[{"unit": "T80BV_SOV"}], spawn="HOLD",
+                                                                   route=["HOLD", "NOWHERE"]))],
+                                    "flow", "/flow/beats/0/params/route/1"),
+            "hint with no text": ([("add", "/flow/beats/-", {"id": "h", "kind": "hint", "at_s": 1,
+                                                             "params": {"text": "ht_none"}})],
+                                  "flow", "/flow/beats/0/params/text"),
+        }
+        for name, (patch, id_, where) in cases.items():
+            with self.subTest(fault=name):
+                self.assertIn((id_, where), faults(document(*patch)))
+
+    def test_a_wave_without_params_is_a_fault_not_an_error(self):
+        found = faults(document(("add", "/flow/beats/-", wave())))
+        self.assertEqual(found, {("flow", "/flow/beats/0/params/units"), ("flow", "/flow/beats/0/params/spawn")})
+
+    def test_a_missing_dictionary_names_its_tokens(self):
+        doc = document(("remove", "/texts/Scripting~1Dialog", None))
+        self.assertEqual(faults(doc), {("texts", "/texts")})
+
+    def test_no_stock_data_is_one_setup_check(self):
+        with mock.patch.object(studio_compile, "setup_problem", return_value="not set up"):
+            checks = studio_compile.check(document())
+            result = studio_compile.build(document(), os.path.join(OUT_ROOT, "none"))
+        self.assertEqual([(c.id, c.message) for c in checks if not c.ok], [("setup", "not set up")])
+        self.assertFalse(result.ok)
+        self.assertEqual(result.log, ["FAILED: setup: not set up"])
+
+
+def empty_document(empty, profile, points) -> opdoc.OpDoc:
+    """The probes' `empty` op as a document, its texts read from the example."""
+    texts = {name: {token: dict(t.items()) for token, t in tokens.items()}
+             for name, tokens in load_strings(empty.TABLE).items()}
+    return opdoc.OpDoc.model_validate({
+        "identity": {"name": "empty", "scenario": profile.SCENARIO, "mod_folder": profile.MOD_NAME, "prefix": "od",
+                     "namespace": profile.GUID_NAMESPACE, "menu_order": profile.MENU_ORDER},
+        "map": {"stock": "Geisa"},
+        "points": [{"id": id_, "at": points[id_], "item": item}
+                   for id_, item in (("TOWN_NE", "OD_TownNE"), ("NECK_MID", "OD_NeckMid"))],
+        "forces": {"player": [{"unit": "M1A1HA_Abrams_US", "spawn": "NECK_MID", "item": "OD_P_Abrams"}]},
+        "flow": {"recipe": "hold", "params": {"hold_at": "NECK_MID", "hold_s": 600}},
+        "texts": texts})
+
+
+def tree(folder: str) -> dict[str, bytes]:
+    root = Path(folder)
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@SCRIPT_DATA
+@GAME
+class Builds(unittest.TestCase):
+    """With stock data. The gates are the installed build's: modkit.core.gamebuild says whether it is a verified one."""
+
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ, {paths.ENV_BUILD: OUT_ROOT})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def assertPasses(self, doc: opdoc.OpDoc) -> None:
+        self.assertEqual([c for c in studio_compile.check(doc) if not c.ok], [])
+
+    def test_the_empty_probe_as_a_document_builds_the_same_mod(self):
+        examples = installed_components()["ops"] / "examples" / "probes"
+        if not examples.is_dir():
+            self.skipTest("the installed ops component holds no examples")
+        sys.path.insert(0, str(examples))
+        self.addCleanup(sys.path.remove, str(examples))
+        from probes import empty, profile
+        from probes.geisa import POINTS
+        want, got = os.path.join(OUT_ROOT, "want"), os.path.join(OUT_ROOT, "got")
+        testing.quiet_build(profile.profile(), empty.content(), want)
+        result = studio_compile.build(empty_document(empty, profile, POINTS), got)
+        self.assertTrue(result.ok, "\n".join(result.log))
+        for folder in (profile.MOD_NAME, "dumps"):
+            ours, theirs = tree(os.path.join(got, folder)), tree(os.path.join(want, folder))
+            self.assertTrue(theirs)
+            self.assertEqual(sorted(ours), sorted(theirs))
+            self.assertEqual([name for name in theirs if ours[name] != theirs[name]], [])
+
+    def test_a_new_document_passes_the_gates_on_every_map(self):
+        for map_id in opdoc.stock_maps():
+            with self.subTest(map=map_id):
+                self.assertPasses(opdoc.new("Hold the Neck", map_id))
+
+    def test_waves_hints_zones_and_enemies_pass_the_gates(self):
+        self.assertPasses(document(
+            ("add", "/points/-", {"id": "ENTRY", "at": [756, 400]}),
+            ("add", "/points/-", {"id": "MID", "at": [616, 488]}),
+            ("add", "/forces/enemy/-", {"unit": "T80BV_SOV", "count": 5, "spawn": "MID", "xp": 2}),
+            ("add", "/zones/-", {"id": "CZ", "kind": "command", "side": "player", "points": 2,
+                                 "ring": [[90, 610], [190, 610], [200, 700], [90, 700]]}),
+            ("add", "/texts/Scripting~1Localization/ht_w1", {"US": "Tanks from the east!"}),
+            ("add", "/flow/beats/-", wave(units=[{"unit": "T80BV_SOV", "count": 3},
+                                                 {"unit": "MotRifles_SOV", "count": 2, "transport": "BMP_2_SOV"}],
+                                          spawn="ENTRY", route=["MID", "HOLD"], hint="ht_w1")),
+            ("add", "/flow/beats/-", {**wave(units=[{"unit": "M1_Abrams_US"}], spawn="MID", side="ally"),
+                                      "id": "w2"}),
+            ("add", "/flow/beats/-", {"id": "h1", "kind": "hint", "at_s": 5, "params": {"text": "ht_w1"}})))
+
+    def test_a_deck_with_a_deployment_phase_passes_the_gates(self):
+        self.assertPasses(document(
+            ("add", "/zones/-", DEPLOY),
+            ("add", "/zones/-", {"id": "CE", "kind": "command", "side": "enemy",
+                                 "ring": [[600, 560], [690, 560], [690, 620], [600, 620]]}),
+            ("add", "/points/-", {"id": "ENTRY", "at": [756, 400]}),
+            ("add", "/deck/-", {"unit": "M1A1HA_Abrams_US", "count": 2, "xp": 1}),
+            ("add", "/deck/-", {"unit": "Rifles_US", "count": 2, "transport": "M113A3_US"}),
+            ("add", "/flow/beats/-", wave(units=[{"unit": "T80BV_SOV"}], spawn="ENTRY"))))
+
+    def test_a_cut_of_a_map_passes_the_gates(self):
+        self.assertPasses(document(("replace", "/map/cut", [0, 146, 216, 524]),
+                                   ("replace", "/points/0/at", [108, 335]), map_id="TwinCities"))
+
+    def test_an_unknown_unit_is_found_where_it_is(self):
+        checks = studio_compile.check(document(("replace", "/forces/player/0/unit", "No_Such_Unit")))
+        self.assertIn(("unit-ids", "/forces/player/0/unit"), {(c.id, c.where) for c in checks if not c.ok})
+
+
+if __name__ == "__main__":
+    unittest.main()

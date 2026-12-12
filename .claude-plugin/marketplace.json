@@ -14,6 +14,11 @@
       "name": "warno-ops",
       "source": "./components/ops",
       "description": "Build, gate and playtest custom scripted Operations (scenario mods) for WARNO, with worked examples."
+    },
+    {
+      "name": "warno-studio",
+      "source": "./components/studio",
+      "description": "WARNO Studio: a local web app to edit a scripted Operation as one document, with the toolkit's gates underneath."
     }
   ]
 }
