@@ -9,7 +9,18 @@ still wrong with it is ``modkit.studio.compile.check``'s to say. Positions are m
 * ``hold`` (``HoldParams``): the player holds the point ``hold_at`` for ``hold_s`` seconds and wins; losing every unit
   loses. It shows the dialog token ``intro`` first and the objective tokens ``objective`` and ``objective_label``
   (its ``%1`` is the running clock); left null they are ``<prefix>_intro``, ``<prefix>_obj`` and ``<prefix>_objl``.
-  With cards in ``deck`` it opens with a deployment phase: ``start_points`` command points, ``income`` per tick.
+  With cards in ``deck`` it opens with a deployment phase: ``start_points`` command points, ``income`` per tick, and
+  the Scripting/Localization token ``deploy_hint`` on screen until "Launch battle" (null: none).
+
+**The deck** (``deck``) is the player's whole deck, exported by the Operation itself [[op-exported-deck]]; no stock card
+joins it. ``page`` is the name of the buy menu's page a card sits on (empty: ``DEFAULT_PAGE``), pages in the order the
+cards first name them. The compiler fills each page's platoons, three kinds of card to a platoon, so a page holds 18
+kinds and a deck five pages (the game's own group rules). Cards of one unit, transport and experience are one count,
+whichever page they sit on. A deck needs a player ``deploy`` zone, and no deck means no deployment phase.
+
+**Arrivals** (``arrivals``): where units bought after the launch come in, "land" or "air", from ``start`` to ``end``. Each
+``end`` lies in a player ``deploy`` zone [[arrival-end-in-zone]]. Empty, with a deck: the map's own west-edge entries
+(Geisa has some, TwinCities none).
 
 **The beats** (``flow.beats``). ``at_s`` counts seconds from the start of the hold (with a deployment phase, from
 "Launch battle"). ``BEAT_KINDS`` maps each kind to its parameter model:
@@ -21,7 +32,7 @@ still wrong with it is ``modkit.studio.compile.check``'s to say. Positions are m
 * ``hint`` (``HintParams``): shows the Scripting/Localization token ``text`` as a notice.
 
 **Beyond the design's format 1**, all optional: ``identity.namespace`` and ``identity.menu_order`` (null: derived),
-``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).
+``deck[].page``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).
 """
 from __future__ import annotations
 
@@ -46,6 +57,7 @@ MENU_DICT, DIALOG_DICT, LOC_DICT = "SCENARIO_DEFINITION", "Scripting/Dialog", "S
 DICTIONARIES = (MENU_DICT, DIALOG_DICT, LOC_DICT)
 MENU_SUFFIXES = ("name", "order", "headr", "cname", "recap", "vic", "def")
 CAMP_SUFFIXES = ("cnato", "cdecoy", "cddr", "csov")
+DEFAULT_PAGE = "Battlegroup"     # the deck page of a card that names none
 
 
 class PatchError(ValueError):
@@ -92,6 +104,17 @@ class Card(_Model):
     xp: int = 0
 
 
+class DeckCard(Card):
+    page: str = ""                   # the buy menu's page, by name
+
+
+class Arrival(_Model):
+    id: str
+    kind: Literal["land", "air"]
+    start: Px
+    end: Px
+
+
 class Force(Card):
     spawn: str
     item: str | None = None
@@ -124,7 +147,8 @@ class OpDoc(_Model):
     points: list[PointDef] = []
     zones: list[ZoneDef] = []
     forces: Forces = Forces()
-    deck: list[Card] = []
+    deck: list[DeckCard] = []
+    arrivals: list[Arrival] = []
     flow: Flow = Flow()
     texts: dict[str, dict[str, dict[str, str]]] = {}
 
@@ -139,6 +163,7 @@ class HoldParams(_Model):
     objective_label: str | None = None
     start_points: int = Field(default=3000, ge=0)
     income: int = Field(default=150, ge=0)
+    deploy_hint: str | None = None
 
 
 class WaveUnit(_Model):

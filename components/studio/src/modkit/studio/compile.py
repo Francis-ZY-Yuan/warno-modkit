@@ -8,6 +8,7 @@ a build runs before it writes anything. The packs' read-back (gate 6) only a bui
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import io
 import math
@@ -31,23 +32,23 @@ from modkit.ops import gates
 from modkit.ops.bricks import (
     g_cmp, g_dialog, g_end_game, g_hint, g_seq, g_simul, g_start_timer, g_until, g_wait, g_zone_owner,
 )
-from modkit.ops.forces import formation
+from modkit.ops.forces import DeckPage, Platoon, formation
 from modkit.ops.graph import Node
-from modkit.ops.leveldesign import LD_FILE, ZONE_FILES, LdItem, derived_menu_order
+from modkit.ops.leveldesign import LD_FILE, ZONE_FILES, LdItem, derived_deck_identifier, derived_menu_order
 from modkit.ops.maps import CUT_SHAPE_SOURCES, Cut, StockMap, camera_look_gate
 from modkit.ops.mission import Lane, Leg, Wave, script_frame, wave
 from modkit.ops.models import AssetRule, CampRow, ForceRow
 from modkit.ops.profile import SURVIVORS, SURVIVORS_PLAYER_DECK, Content, ExtraGate, OpProfile, extracted
 from modkit.ops.rekey import ScalarEdit
-from modkit.ops.script import BRICK_DEFAULT, BRICK_FORCE_HIDE, PRODUCTION_DECK, deploy_phase, hold_script
+from modkit.ops.script import BRICK_FORCE_HIDE, deploy_phase, hold_script
 from modkit.ops.shapes import (
-    GE, HINT_S, LE, MAJOR_VICTORY, PACT_ALLIANCE, TRANSPORTER_SHAPE, Beat, Ctx, Minimap, add_card, beat_hint,
-    camp_nodes, objective, setdeck_block,
+    DECK_SHAPE_SOURCES, GE, HINT_S, LE, MAJOR_VICTORY, PACT_ALLIANCE, Beat, Ctx, Minimap, beat_hint, camp_nodes,
+    objective, player_deck, setdeck_block, with_deck,
 )
 from modkit.ops.zones import point_in_polygon, polygon_centroid
 from modkit.studio.opdoc import (
-    BEAT_KINDS, CAMP_SUFFIXES, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card, Force,
-    HintParams, HoldParams, OpDoc, WaveParams, pointer, stock_maps,
+    BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
+    DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, pointer, stock_maps,
 )
 from modkit.studio.stock import setup_problem
 
@@ -73,6 +74,15 @@ SHAPE_SOURCES = {
     **{inner: (f"scenarios/*/{inner}", f"kreide_op/*/{inner}") for inner in ZONE_FILES.values()},
     **CUT_SHAPE_SOURCES,
 }
+# The Operation's own deck [[op-exported-deck]]: of the stock player deck's division and under its name (a token of the
+# game's UNITS list), its page and platoon names in two dictionaries of the Operation's own, appended to the game's
+# lists [[deck-names-from-op-dictionaries]].
+DECK_DIVISION = "Descriptor_Deck_Division_US_3rd_Arm_challenge"
+DECK_NAME = "XIGLNUDIWS"
+PAGE_DICT, PLATOON_DICT = "DECK_COMPANIES", "DECK_PLATOONS"
+DECK_LISTS = {PAGE_DICT: "COMPANIES", PLATOON_DICT: "PLATOONS"}
+GROUP_RULES = gates.DeckRules(pages=5, platoons=6, packs=3)   # a Challenge's; the decks gate reads the game's own
+
 START_DELAY_S = 1.0         # before Main runs
 REFRESH_S = 2.0             # how often bought units join the player's group
 BOARD_S = 60.0              # a wave's riflemen get this long to board
@@ -131,6 +141,48 @@ def _zone_item(doc: OpDoc, zone_id: str) -> str:
     return f"{doc.identity.prefix.upper()}_Zone_{zone_id}"
 
 
+def _deck_layout(doc: OpDoc) -> dict[str, list[list[DeckCard]]]:
+    """Page name -> its platoons, each up to GROUP_RULES.packs cards; a page's cards of one key are one card."""
+    pages: dict[str, dict[tuple, DeckCard]] = {}
+    for card in doc.deck:
+        page, key = pages.setdefault(card.page.strip() or DEFAULT_PAGE, {}), (card.unit, card.transport, card.xp)
+        count = card.count + (page[key].count if key in page else 0)
+        page[key] = card.model_copy(update={"count": count})
+    n = GROUP_RULES.packs
+    return {name: [list(cards.values())[k:k + n] for k in range(0, len(cards), n)] for name, cards in pages.items()}
+
+
+def _deck_pages(doc: OpDoc) -> tuple[DeckPage, ...]:
+    return tuple(DeckPage(_token(doc, f"pg{p + 1}"), tuple(
+        Platoon(_token(doc, f"pl{k + 1}"), tuple(ForceRow(c.unit, c.count, c.transport, xp=c.xp) for c in cards))
+        for k, cards in enumerate(platoons))) for p, platoons in enumerate(_deck_layout(doc).values()))
+
+
+def _deck_texts(doc: OpDoc) -> dict[str, dict[str, Texts]]:
+    """The dictionaries of the deck's page and platoon names."""
+    layout = _deck_layout(doc)
+    most = max(map(len, layout.values()))
+    return {PAGE_DICT: {_token(doc, f"pg{p + 1}"): Texts(US=name) for p, name in enumerate(layout)},
+            PLATOON_DICT: {_token(doc, f"pl{k + 1}"): Texts(US=f"Platoon {k + 1}") for k in range(most)}}
+
+
+def _deck_id(doc: OpDoc) -> str:
+    return derived_deck_identifier(doc.identity.scenario, _namespace(doc), doc.identity.prefix.upper(), "Player")
+
+
+def _arrivals(doc: OpDoc) -> list[LdItem]:
+    """Where bought units come in, with a deck: the document's entries, else the map's own."""
+    on, prefix = _map(doc), doc.identity.prefix.upper()
+    if not doc.deck:
+        return []
+    if not doc.arrivals:
+        return on.player_arrivals(prefix)
+    return [Minimap(on, {}).arrival_item(ranking, f"{prefix}_Entry_{a.id}", Point(*a.start), Point(*a.end), addon)
+            for a in doc.arrivals
+            for ranking, addon in [("ReinforcementLocations", "ReinforcementLocation") if a.kind == "land"
+                                   else ("AerialCorridors", "AerialCorridor")]]
+
+
 # --------------------------------------------------------------------------- the content
 
 def _items(doc: OpDoc) -> tuple[LdItem, ...]:
@@ -157,9 +209,7 @@ def _items(doc: OpDoc) -> tuple[LdItem, ...]:
                                 alliance=1 if z.side == "enemy" else None))
         else:
             items.append(LdItem("CommandPoints", name, *centre, "CommandPoints", polygon=ring, points=z.points))
-    if doc.deck:
-        items += on.player_arrivals(doc.identity.prefix.upper())
-    return tuple(items)
+    return (*items, *_arrivals(doc))
 
 
 def _wave_rows(p: WaveParams) -> tuple[ForceRow, ...]:
@@ -195,7 +245,8 @@ def _script(doc: OpDoc, items: Sequence[LdItem], tpl: ndfbin.NdfBin) -> tuple[li
     p = HoldParams.model_validate(doc.flow.params)
     folder = f"$/GDScript/{doc.identity.prefix.upper()}"
     tokens = dict(zip([row.name for row in CAMP_ROWS], (_token(doc, s) for s in CAMP_SUFFIXES), strict=True))
-    ctx = Ctx(camp_nodes(CAMP_ROWS, tokens), SIDES, "player", items, doc.identity.scenario, _namespace(doc), folder)
+    camp_rows = with_deck(CAMP_ROWS, SIDES["player"], _deck_id(doc)) if doc.deck else CAMP_ROWS
+    ctx = Ctx(camp_nodes(camp_rows, tokens), SIDES, "player", items, doc.identity.scenario, _namespace(doc), folder)
     intro = p.intro or _token(doc, "intro")
     text, label = p.objective or _token(doc, "obj"), p.objective_label or _token(doc, "objl")
     hold_at = ctx.tag(_point_items(doc)[p.hold_at])
@@ -207,7 +258,7 @@ def _script(doc: OpDoc, items: Sequence[LdItem], tpl: ndfbin.NdfBin) -> tuple[li
         parallel = [g_seq([g_wait(b.t), b.build(ctx)]) for b in beats]
         return hold_script(
             tpl, SURVIVORS.objects, folder=folder, camps=list(ctx.camps.values()),
-            setup=[*setdeck_block(ctx.camps, CAMP_ROWS),
+            setup=[*setdeck_block(ctx.camps, camp_rows),
                    *(g_zone_owner(ctx.camp(side), zones) for side, zones in owned.items() if zones)],
             tags=ctx.tags, player_tags=[ctx.tag(it.name) for it in items if it.addon == "Spawn" and not it.camp],
             hold_at=hold_at, hold_s=p.hold_s, intro=intro, objective=(text, label), start_delay_s=START_DELAY_S,
@@ -223,18 +274,16 @@ def _script(doc: OpDoc, items: Sequence[LdItem], tpl: ndfbin.NdfBin) -> tuple[li
                       reussi=g_seq([g_end_game(MAJOR_VICTORY)]),
                       echec=g_seq([g_end_game(MAJOR_VICTORY, PACT_ALLIANCE)]))])
 
-    def cards(ctx: Ctx) -> Node:
-        return g_seq([add_card(ctx, c.unit, c.count, c.transport, c.xp or None) for c in doc.deck])
-
     deploy = deploy_phase(tpl, SURVIVORS.objects, ctx.camp("player"), group, owned["player"], points=p.start_points,
-                          income=p.income, hint=None, refresh_export=f"{folder}/JoueurRefresh", refresh_s=REFRESH_S,
-                          production_type=PRODUCTION_DECK)   # the view added cards show in [[add-unit-to-deck]]
-    load = [Beat(None, "deck", cards)]
+                          income=p.income, hint=p.deploy_hint, refresh_export=f"{folder}/JoueurRefresh",
+                          refresh_s=REFRESH_S)
     if owned["enemy"]:
-        load.append(Beat(None, "zones", lambda ctx: g_seq([g_zone_owner(ctx.camp("enemy"), owned["enemy"])])))
-    return script_frame(tpl, SURVIVORS.objects, ctx, deploy, [*load, Beat(0.0, "hold", hold), *beats],
-                        camp_rows=CAMP_ROWS, folder=folder, start_delay_s=START_DELAY_S,
-                        prod_menu_switch=BRICK_DEFAULT, opening=(g_dialog(intro),))
+        deploy = dataclasses.replace(deploy, setup=(*deploy.setup, g_zone_owner(ctx.camp("enemy"), owned["enemy"])))
+    roots, exports = script_frame(tpl, SURVIVORS.objects, ctx, deploy, [Beat(0.0, "hold", hold), *beats],
+                                  camp_rows=camp_rows, folder=folder, start_delay_s=START_DELAY_S,
+                                  prod_menu_switch=BRICK_FORCE_HIDE, opening=(g_dialog(intro),))
+    return roots, [*exports, player_deck(f"{folder}/PlayerDeck", _deck_id(doc), DECK_NAME, DECK_DIVISION,
+                                         _deck_pages(doc))]
 
 
 def to_content(doc: OpDoc) -> Content:
@@ -246,15 +295,14 @@ def to_content(doc: OpDoc) -> Content:
         order = derived_menu_order(identity.scenario, _namespace(doc))
     return Content(
         identity.name, items, functools.partial(_script, doc, items),
-        {name: {token: Texts.model_validate(texts) for token, texts in tokens.items()}
-         for name, tokens in doc.texts.items()},
+        {**{name: {token: Texts.model_validate(texts) for token, texts in tokens.items()}
+            for name, tokens in doc.texts.items()}, **(_deck_texts(doc) if doc.deck else {})},
         (_token(doc, "name"), _token(doc, "cname")), scenario=identity.scenario, mod_name=identity.mod_folder,
         menu_renames={f"{SURVIVORS.token_prefix}{s}": _token(doc, s) for s in MENU_SUFFIXES},
         scalar_edits=(ScalarEdit("MapConfiguration", "TChallengeMapInfo", "OrderToChainMission",
                                  Value(0x03, SURVIVORS.menu_order), Value(0x03, order)),
                       ScalarEdit("MapConfiguration", "TChallengeMapInfo", "Duration", Value(0x02, 3), Value(0x02, 1))),
-        extra_shapes=(TRANSPORTER_SHAPE,) if any(c.transport for c in doc.deck) else (),
-        prod_menu_switch=BRICK_DEFAULT if doc.deck else BRICK_FORCE_HIDE)
+        list_tokens={"UNITS": (DECK_NAME,)} if doc.deck else {})
 
 
 def to_profile(doc: OpDoc) -> OpProfile:
@@ -262,13 +310,15 @@ def to_profile(doc: OpDoc) -> OpProfile:
     on = _map(doc)
     cut = Cut(on, doc.map.cut) if doc.map.cut is not None else None
     layout = tuple(CUT_SHAPE_SOURCES)     # the playable zone and the AI grid: a cut generates its own
+    shapes = {**SHAPE_SOURCES, "GDScript": (*SHAPE_SOURCES["GDScript"], *(DECK_SHAPE_SOURCES if doc.deck else ()))}
     copies = tuple(dict.fromkeys((*on.copies, *layout)))
     return OpProfile(
         template=SURVIVORS, guid_namespace=_namespace(doc), map_strings={"_3x3_Railway": on.name},
         map_trans={"Railway": on.env_settings}, map_details=on.details,
         map_copies=tuple(c for c in copies if c not in layout) if cut else copies, ground_z=on.ground_z,
-        scalar_edits=(), deck_swap={SURVIVORS_PLAYER_DECK: PLAYER_DECK}, dictionaries=DICTIONARIES,
-        asset_rules=ASSET_RULES, import_rule="trie", shape_sources=SHAPE_SOURCES, player_camp=SIDES["player"],
+        scalar_edits=(), deck_swap={SURVIVORS_PLAYER_DECK: PLAYER_DECK},   # the menu's deck stays a stock one
+        dictionaries=(*DICTIONARIES, *(DECK_LISTS if doc.deck else ())), dictionary_lists=DECK_LISTS if doc.deck else {},
+        asset_rules=ASSET_RULES, import_rule="trie", shape_sources=shapes, player_camp=SIDES["player"],
         enemy_camp=SIDES["enemy"], end_exports=(), build_root=os.path.abspath(paths.build_root()), dumps=True,
         extra_items=(cut.items,) if cut else (),
         extra_gates=(ExtraGate("units", gates.unit_gate), ExtraGate("menu-order", gates.menu_order_gate),
@@ -321,7 +371,7 @@ def _check_places(doc: OpDoc, on: StockMap | None, out: _Findings) -> None:
     def inside(p: Sequence[float]) -> bool:
         return box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]
 
-    for kind, rows in (("points", doc.points), ("zones", doc.zones)):
+    for kind, rows in (("points", doc.points), ("zones", doc.zones), ("arrivals", doc.arrivals)):
         seen = set()
         for k, row in enumerate(rows):
             if not _ID.fullmatch(row.id):
@@ -332,6 +382,12 @@ def _check_places(doc: OpDoc, on: StockMap | None, out: _Findings) -> None:
     for k, p in enumerate(doc.points):
         if not inside(p.at):
             out.add("points", f"{p.id} lies off the map or its cut", "points", k, "at")
+    for k, a in enumerate(doc.arrivals):
+        for field in ("start", "end"):
+            if not inside(getattr(a, field)):
+                out.add("arrivals", f"{a.id}: its {field} lies off the map or its cut", "arrivals", k, field)
+        if a.start == a.end:
+            out.add("arrivals", f"{a.id} starts where it ends", "arrivals", k, "end")
     for k, z in enumerate(doc.zones):
         ring = z.ring[:-1] if len(z.ring) > 1 and z.ring[0] == z.ring[-1] else z.ring
         area = sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(ring, [*ring[1:], *ring[:1]], strict=True))
@@ -381,8 +437,9 @@ def _check_items(doc: OpDoc, out: _Findings) -> None:
     names = [(p.item or _point_items(doc)[p.id], ("points", k)) for k, p in enumerate(doc.points)]
     names += [(n, ("forces", side, row)) for side in ("player", "enemy") for row, _, n in _force_items(doc, side)]
     names += [(_zone_item(doc, z.id), ("zones", k)) for k, z in enumerate(doc.zones)]
-    if doc.deck and (on := stock_maps().get(doc.map.stock)):
-        names += [(it.name, ("identity", "prefix")) for it in on.player_arrivals(doc.identity.prefix.upper())]
+    if doc.map.stock in stock_maps():
+        names += [(it.name, ("arrivals", k) if doc.arrivals else ("identity", "prefix"))
+                  for k, it in enumerate(_arrivals(doc))]
     seen: set[str] = set()
     for name, where in names:
         if name in seen:
@@ -395,11 +452,43 @@ def _check_items(doc: OpDoc, out: _Findings) -> None:
 def _check_deck(doc: OpDoc, out: _Findings) -> None:
     for k, card in enumerate(doc.deck):
         _check_card("deck", card, out, "deck", k)
-    deploys = any(z.kind == "deploy" and z.side == "player" for z in doc.zones)
-    if doc.deck and not deploys:
-        out.add("deck", "a deck needs a player deploy zone to deploy in", "deck")
-    if deploys and not doc.deck:
-        out.add("deck", "the player has a deploy zone but no deck to deploy", "deck")
+    layout, rules = _deck_layout(doc), GROUP_RULES
+    if len(layout) > rules.pages:
+        out.add("deck", f"the deck has {len(layout)} pages; the game allows {rules.pages}", "deck")
+    for name, platoons in layout.items():
+        if len(platoons) > rules.platoons:
+            out.add("deck", f"page {name!r} holds {sum(map(len, platoons))} kinds of card; the most is "
+                            f"{rules.platoons * rules.packs}: move some to another page", "deck")
+    zones = [z for z in doc.zones if z.kind == "deploy" and z.side == "player"]
+    if not doc.deck:
+        if zones:
+            out.add("deck", "the player has a deployment zone but no deck: add cards, or remove the zone", "deck")
+        if doc.arrivals:
+            out.add("arrivals", "arrivals are for bought units, and there is no deck to buy from", "arrivals")
+        return
+    if not zones:
+        out.add("deck", "a deck needs a player deployment zone: add a zone of kind deploy, side player", "zones")
+    if doc.map.stock in stock_maps():
+        _check_arrivals(doc, [[*z.ring, z.ring[0]] for z in zones if z.ring], out)
+
+
+def _check_arrivals(doc: OpDoc, zones: list[list], out: _Findings) -> None:
+    """With a deck, bought units need a land and an air entry, each ending in a player deployment zone."""
+    entries, on = _arrivals(doc), _map(doc)
+    for addon, what in (("ReinforcementLocation", "land"), ("AerialCorridor", "air")):
+        if not any(it.addon == addon for it in entries):
+            own = "" if doc.arrivals else f" ({doc.map.stock} has none of its own)"
+            out.add("arrivals", f"a deck needs an arrival of kind {what}, where bought units come in{own}", "arrivals")
+    for k, it in enumerate(entries if zones else []):
+        x, y = on.world_to_px(it.end)
+        if any(point_in_polygon(x, y, ring) for ring in zones):
+            continue
+        if doc.arrivals:
+            out.add("arrivals", f"{doc.arrivals[k].id}: its end must lie in a player deployment zone, or what comes "
+                                f"that way never arrives", "arrivals", k, "end")
+        else:
+            out.add("arrivals", f"the map's own entry ends at ({x:.0f}, {y:.0f}), outside every player deployment zone: "
+                                f"stretch a zone over it, or give arrivals of your own", "arrivals")
 
 
 def _params[T: (HoldParams, WaveParams, HintParams)](model: type[T], params: dict, out: _Findings,
@@ -429,6 +518,7 @@ def _check_flow(doc: OpDoc, known: set[str], out: _Findings) -> None:
         token(DIALOG_DICT, p.intro, "flow", "params", "intro")
         token(LOC_DICT, p.objective, "flow", "params", "objective")
         token(LOC_DICT, p.objective_label, "flow", "params", "objective_label")
+        token(LOC_DICT, p.deploy_hint, "flow", "params", "deploy_hint")
     seen: set[str] = set()
     for k, beat in enumerate(doc.flow.beats):
         where = ("flow", "beats", k)
@@ -485,7 +575,8 @@ def _check_texts(doc: OpDoc, out: _Findings) -> None:
 
 _PASSED = {"identity": "the identity is well formed", "map": "the map is known", "points": "every point is on the map",
            "zones": "every zone is a ring on the map", "forces": "every starting unit has its place",
-           "items": "every map item has its own name", "deck": "the deck and the deploy zone agree",
+           "items": "every map item has its own name", "deck": "the deck and the deployment zone agree",
+           "arrivals": "bought units have a way in",
            "flow": "the recipe and its beats are complete", "texts": "every needed text has its US text"}
 
 
