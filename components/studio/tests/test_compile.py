@@ -262,9 +262,37 @@ class Builds(unittest.TestCase):
         self.assertPasses(document(("replace", "/map/cut", [0, 146, 216, 524]),
                                    ("replace", "/points/0/at", [108, 335]), map_id="TwinCities"))
 
-    def test_an_unknown_unit_is_found_where_it_is(self):
-        checks = studio_compile.check(document(("replace", "/forces/player/0/unit", "No_Such_Unit")))
-        self.assertIn(("unit-ids", "/forces/player/0/unit"), {(c.id, c.where) for c in checks if not c.ok})
+    def test_unknown_units_and_carriers_are_found_where_they_are(self):
+        """In every place a document names units, the document's other faults notwithstanding (here, the deck's zone)."""
+        doc = document(
+            ("replace", "/forces/player/0/unit", "No_Such_Unit"),
+            ("add", "/forces/enemy/-", {"unit": "No_Such_Unit", "spawn": "HOLD"}),
+            ("replace", "/deck", [{"unit": "No_Such_Unit"}, {"unit": "Rifles_US", "transport": "No_Such_Unit"},
+                                  {"unit": "Rifles_US", "transport": "M1A1HA_Abrams_US"},
+                                  {"unit": "Rifles_US", "transport": "M113A3_US"}]),
+            ("add", "/flow/beats/-", wave(spawn="HOLD", units=[
+                {"unit": "T80BV_SOV"}, {"unit": "No_Such_Unit"},
+                {"unit": "T80BV_SOV", "transport": "BMP_2_SOV"}])),
+            ("add", "/flow/beats/-", {**wave(), "id": "w2"}))
+        found = {(c.id, c.where) for c in studio_compile.check(doc) if c.id in ("unit-ids", "transports") and not c.ok}
+        self.assertEqual(found, {("unit-ids", "/forces/player/0/unit"), ("unit-ids", "/forces/enemy/0/unit"),
+                                 ("unit-ids", "/deck/0/unit"), ("unit-ids", "/deck/1/transport"),
+                                 ("transports", "/deck/2/transport"),
+                                 ("unit-ids", "/flow/beats/0/params/units/1/unit"),
+                                 ("transports", "/flow/beats/0/params/units/2/transport")})
+
+    def test_enemies_and_waves_reach_the_mod(self):
+        """The enemy's starting units stand in its camp, and a wave's riflemen bring a carrier each."""
+        doc = document(("add", "/forces/enemy/-", {"unit": "T80BV_SOV", "count": 5, "spawn": "HOLD"}),
+                       ("add", "/flow/beats/-", wave(spawn="HOLD", units=[
+                           {"unit": "MotRifles_SOV", "count": 2, "transport": "BMP_2_SOV"}])))
+        content = studio_compile.to_content(doc)
+        self.assertEqual([it.camp for it in content.items if it.unit == "T80BV_SOV"],
+                         [studio_compile.CAMP_INDEX["enemy"]] * 5)
+        roots, _ = content.script(decode(read_file(SURVIVORS.gdscript()))[0])
+        made = testing.of(list(walk(roots)), "CreateUnitOnPosition")
+        self.assertEqual([testing.prop(n, "NbUnit").v for n in made], [2, 2])
+        self.assertEqual({testing.last(testing.prop(n, "Camp")) for n in made}, {studio_compile.SIDES["enemy"]})
 
 
 if __name__ == "__main__":

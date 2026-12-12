@@ -48,9 +48,9 @@ from modkit.ops.shapes import (
 from modkit.ops.zones import point_in_polygon, polygon_centroid
 from modkit.studio.opdoc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
-    DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, pointer, stock_maps,
+    DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
 )
-from modkit.studio.stock import setup_problem
+from modkit.studio.stock import setup_problem, unit_ids
 
 # --------------------------------------------------------------------------- what every studio Operation shares
 
@@ -595,36 +595,50 @@ def check_document(doc: OpDoc) -> list[Check]:
 
 # --------------------------------------------------------------------------- the gates
 
-def _named_units(doc: OpDoc) -> Iterable[tuple[str, tuple[str | int, ...]]]:
-    """(unit id, the parts of its pointer) of every unit the document names."""
+def _unit_rows(doc: OpDoc) -> Iterable[tuple[Card | WaveUnit, tuple[str | int, ...]]]:
+    """(row, the parts of its pointer) of every row of units in the document; a wave whose params do not read is left
+    to the document's own checks."""
     rows: list = [(card, ("deck", k)) for k, card in enumerate(doc.deck)]
     rows += [(f, ("forces", side, k)) for side in ("player", "enemy") for k, f in enumerate(getattr(doc.forces, side))]
     for k, beat in enumerate(doc.flow.beats):
-        if beat.kind == "wave":
-            rows += [(u, ("flow", "beats", k, "params", "units", n))
-                     for n, u in enumerate(WaveParams.model_validate(beat.params).units)]
-    for row, where in rows:
-        yield row.unit, (*where, "unit")
-        if row.transport:
-            yield row.transport, (*where, "transport")
+        if beat.kind == "wave" and (p := _params(WaveParams, beat.params, _Findings())):
+            rows += [(u, ("flow", "beats", k, "params", "units", n)) for n, u in enumerate(p.units)]
+    return rows
 
 
 def _check_units(doc: OpDoc) -> list[Check]:
-    known = gates.unit_database()
-    return [Check("unit-ids", False, f"{unit} is not a unit of the game", pointer(*where))
-            for unit, where in _named_units(doc) if unit_path(unit) not in known] \
-        or [Check("unit-ids", True, "every unit exists in the game")]
+    """Every unit the document names is in the game's unit database, and every transport of a deck card or a wave can
+    carry its unit, by the game's own rule for a deck's packs (``gates.deck_load_violations``)."""
+    known, out = set(unit_ids()), _Findings()
+    for row, where in _unit_rows(doc):
+        unknown = [field for field in ("unit", "transport")
+                   if (unit := getattr(row, field)) is not None and unit not in known]
+        for field in unknown:
+            out.add("unit-ids", f"{getattr(row, field)!r} is not a unit of the game", *where, field)
+        if row.transport is not None and not unknown and where[0] != "forces":
+            pack = gates.DeckPack(unit_path(row.unit), unit_path(row.transport), 0, row.count)
+            if gates.deck_load_violations(gates.DeckRead("", None, None, (pack,), ()), gates.stock_carriage()):
+                out.add("transports", f"{row.transport} cannot carry {row.unit}", *where, "transport")
+    return [c for id_, passed in (("unit-ids", "every unit exists in the game"),
+                                  ("transports", "every transport can carry its unit"))
+            for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
 
 
 def check(doc: OpDoc) -> list[Check]:
-    """Everything wrong with `doc`: its own checks, and once those pass, the gates a build runs before it writes
+    """Everything wrong with `doc`: its own checks and its units' (``unit-ids``, ``transports``), and once the document's
+    own pass, the gates a build runs before it writes
     (``modkit.ops.build``: gates 1 to 5), each as one ``Check``. One gate's failure does not stop the next. Without
     stock data the gates are one failing ``setup`` check. ``game-build`` says when the installed build is one the
     toolkit was not verified on; it passes, as the build driver's warning does."""
     out = check_document(doc)
     if problem := setup_problem():
         return [*out, Check("setup", False, problem)]
-    if any(not c.ok for c in out):
+    sound = all(c.ok for c in out)
+    try:
+        out += _check_units(doc)
+    except ops_build.FAILURES as exc:
+        out.append(Check("unit-ids", False, str(exc)))
+    if not sound:
         return [*out, Check("gates", False, "not run: the gates run once the document's own checks pass")]
     out.append(Check("game-build", True, gamebuild.build_warning() or "no warning for the installed game build"))
 
@@ -640,7 +654,6 @@ def check(doc: OpDoc) -> list[Check]:
         return result
 
     try:
-        out += _check_units(doc)
         if os.path.isdir(extracted(f"scenarios/{doc.identity.scenario}")):
             out.append(Check("stock-scenario", False, f"{doc.identity.scenario} is a stock Operation's scenario id",
                              pointer("identity", "scenario")))
