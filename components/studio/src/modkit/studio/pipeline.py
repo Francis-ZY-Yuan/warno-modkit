@@ -37,6 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from modkit.core import crashdump, gamebuild, install, mods, paths
 from modkit.studio import history, workspace
+from modkit.studio.design import ADVICE
 from modkit.studio.playsheet import play_sheet, sheet_markdown
 
 STEPS = ("build", "install", "debrief", "diagnose")
@@ -498,8 +499,9 @@ class Pipeline:
             studio, last = self.studio, self.current(op_id)
             doc, head = studio.load(op_id)
             data, checks = studio.opdoc.to_json(doc), studio.checks(doc)
-            passed, stamp, files, mark = all(c["ok"] for c in checks), None, [], None
-            lines = [f"FAILED: {c['message']}" for c in checks if not c["ok"]]
+            bad = [c for c in checks if not c["ok"] and not c["id"].startswith(ADVICE)]
+            passed, stamp, files, mark = not bad, None, [], None
+            lines = [f"FAILED: {c['message']}" for c in bad]
             if passed:
                 try:
                     done = studio.compiler.build(doc, self._out(op_id))

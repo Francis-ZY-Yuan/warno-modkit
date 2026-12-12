@@ -47,6 +47,7 @@ from modkit.ops.shapes import (
     objective, player_deck, setdeck_block, with_deck,
 )
 from modkit.ops.zones import point_in_polygon, polygon_centroid
+from modkit.studio import design, design_page
 from modkit.studio.opdoc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
     DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
@@ -580,10 +581,13 @@ _PASSED = {"identity": "the identity is well formed", "map": "the map is known",
            "items": "every map item has its own name", "deck": "the deck and the deployment zone agree",
            "arrivals": "bought units have a way in",
            "flow": "the recipe and its beats are complete", "texts": "every needed text has its US text"}
+_CODE_CHECKS = ("identity", "map", "points", "zones")     # what a document says of an Operation written as code
+NO_CODE_BUILD = "an Operation written as code cannot be built here yet: build its package with its own build script"
 
 
 def check_document(doc: OpDoc) -> list[Check]:
-    """The checks that need no stock data: one passing ``Check`` per subject, or one per fault."""
+    """The checks that need no stock data: one passing ``Check`` per subject, or one per fault. With an
+    Operation written as code the recipe's fields are not looked at, and that it cannot be built here is a fault."""
     out, known = _Findings(), {p.id for p in doc.points}
     _check_identity(doc, out)
     _check_places(doc, _check_map(doc, out), out)
@@ -591,8 +595,21 @@ def check_document(doc: OpDoc) -> list[Check]:
     _check_deck(doc, out)
     _check_flow(doc, known, out)
     _check_texts(doc, out)
-    return [c for id_, passed in _PASSED.items()
-            for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
+    code = doc.implementation.kind == "code"
+    found = [c for id_, passed in _PASSED.items() if not code or id_ in _CODE_CHECKS
+             for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
+    return [*found, Check("implementation", False, NO_CODE_BUILD, pointer("implementation", "kind"))] if code else found
+
+
+def check_design(doc: OpDoc) -> list[Check]:
+    """The design's checks: one per fault, each id starting with ``design.ADVICE``, or one that passes."""
+    on = stock_maps().get(doc.map.stock)
+    out = [Check(id_, False, message, pointer(*where))
+           for id_, message, where in design.faults(doc, doc.map.cut or ((0, 0, *on.minimap_px) if on else None))]
+    if on and (problem := design_page.problem(doc)):
+        out.append(Check(f"{design.ADVICE}page", False, f"no authoring page can be made: {problem}"))
+    return out or [Check("design", True, "the design holds together" if design.started(doc)
+                         else "no phase, objective, ending or mark is written down yet")]
 
 
 # --------------------------------------------------------------------------- the gates
@@ -648,11 +665,18 @@ def check(doc: OpDoc) -> list[Check]:
     own pass, the gates a build runs before it writes
     (``modkit.ops.build``: gates 1 to 5), each as one ``Check``. One gate's failure does not stop the next. Without
     stock data the gates are one failing ``setup`` check. ``game-build`` says when the installed build is one the
-    toolkit was not verified on; it passes, as the build driver's warning does."""
+    toolkit was not verified on; it passes, as the build driver's warning does. The design's checks come last; a
+    build does not wait for them."""
+    return [*_check_build(doc), *check_design(doc)]
+
+
+def _check_build(doc: OpDoc) -> list[Check]:
     out = check_document(doc)
     if problem := setup_problem():
         return [*out, Check("setup", False, problem)]
     out += _check_cut(doc, out)
+    if doc.implementation.kind == "code":
+        return out
     sound = all(c.ok for c in out)
     try:
         out += _check_units(doc)

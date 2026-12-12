@@ -127,6 +127,14 @@ class LoopTest(Loop):
         self.edit(*RENAME)
         self.assertTrue(self.state()["changed"])
 
+    def test_advice_on_the_design_does_not_stop_a_build(self):
+        self.checks = [compiler.Check("design-phases", False, "Hold: say when it ends", "/phases/0/ends_when")]
+        step = self.ok(self.post("build"))["trial"]["steps"]["build"]
+        self.assertEqual((step["status"], len(step["checks"])), ("ok", 1))
+        self.checks.append(compiler.Check("deck", False, "no deck"))
+        step = self.ok(self.post("build"))["trial"]["steps"]["build"]
+        self.assertEqual((step["status"], [r["message"] for r in step["log"]]), ("failed", ["no deck"]))
+
     def test_the_compilers_own_game_build_wins(self):
         def build(doc, out_dir):
             self.compile(doc, out_dir)

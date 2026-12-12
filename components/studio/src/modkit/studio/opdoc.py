@@ -31,8 +31,12 @@ whichever page they sit on. A deck needs a player ``deploy`` zone, and no deck m
   the wave appears, or null.
 * ``hint`` (``HintParams``): shows the Scripting/Localization token ``text`` as a notice.
 
+**The design** (``brief``, ``phases``, ``start_phase``, ``objectives``, ``endings``, ``difficulty``, ``economy``,
+``styles``, ``marks``, ``page``, ``implementation``) is ``modkit.studio.design``'s. With ``implementation.kind`` "code"
+the recipe is not used.
+
 **Beyond the design's format 1**, all optional: ``identity.namespace`` and ``identity.menu_order`` (null: derived),
-``deck[].page``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).
+``deck[].page``, ``zones[].label``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).
 """
 from __future__ import annotations
 
@@ -48,6 +52,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from modkit.ops import maps
+from modkit.studio.design import (
+    STYLES, Brief, DifficultyDef, Economy, EndingDef, Implementation, MarkDef, ObjectiveDef, Page, PhaseDef, Styles,
+)
 
 Number = Annotated[int | float, Field(allow_inf_nan=False)]
 Px = tuple[Number, Number]
@@ -95,6 +102,7 @@ class ZoneDef(_Model):
     side: Literal["player", "enemy"]
     ring: list[Px]
     points: int = 1                  # a command zone's value
+    label: str = ""                  # its name on the map
 
 
 class Card(_Model):
@@ -140,7 +148,7 @@ class Flow(_Model):
 
 
 class OpDoc(_Model):
-    """The operation document."""
+    """The operation document: the design (``modkit.studio.design``) and what implements it."""
     format: Literal[1] = 1
     identity: Identity
     map: MapRef
@@ -151,6 +159,18 @@ class OpDoc(_Model):
     arrivals: list[Arrival] = []
     flow: Flow = Flow()
     texts: dict[str, dict[str, dict[str, str]]] = {}
+    # The design: modkit.studio.design
+    brief: Brief = Brief()
+    phases: list[PhaseDef] = []
+    start_phase: str = ""            # empty: the first
+    objectives: list[ObjectiveDef] = []
+    endings: list[EndingDef] = []
+    difficulty: list[DifficultyDef] = []
+    economy: Economy = Economy()
+    styles: Styles = STYLES
+    marks: list[MarkDef] = []
+    page: Page = Page()
+    implementation: Implementation = Implementation()
     game_build: str | None = None    # the game build it was last built for: compile.build sets it
 
 
