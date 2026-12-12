@@ -17,13 +17,13 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import mcp_server, workspace
+from modkit.studio import mcp_server, opdoc, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
 
 NAMES = ["list_operations", "get_operation", "list_maps", "search_units", "search_knowledge", "run_checks",
          "get_checks", "propose_change", "list_proposals", "history", "list_comments", "reply_to_comment",
-         "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics"]
+         "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics", "get_workflow"]
 CHANGES = {"propose_change", "reply_to_comment", "resolve_comment"}
 NOTE = {"text": "Too close.", "tab": "map", "op": None, "head": None, "element_text": "Neck mid",
         "anchor": {"map": [412, 530], "path": "#map", "offset": None, "pointer": "/points/0"}, "viewport": [1200, 800]}
@@ -93,6 +93,15 @@ class FakeStudio(McpCase):
         self.assertEqual([s[:2] for s in self.sent], [
             ("GET", "/api/ops"), ("GET", "/api/maps"), ("GET", "/api/units?q=a+b"),
             ("GET", "/api/ops/a%2Fx/checks"), ("GET", "/api/ops/a/history")])
+
+    def test_the_rules_name_every_field_of_the_document(self):
+        for field in set(opdoc.OpDoc.model_fields) - {"format", "game_build"}:
+            self.assertIn(field, prompt.SYSTEM)
+
+    def test_workflow(self):
+        steps = [{"id": "brief", "state": "empty"}]
+        self.assertEqual(self.ok(self.fake({"head": "h", "steps": steps}), "get_workflow", op="a b"), steps)
+        self.assertEqual(self.sent, [("GET", "/api/ops/a%20b/workflow", None)])
 
     def test_knowledge_needs_no_studio(self):
         server = self.fake()

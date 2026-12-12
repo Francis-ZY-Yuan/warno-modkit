@@ -34,6 +34,7 @@ In this program:
 list_operations gives each one's id, which the other tools take as op. If it is not clear which one is meant, ask.
 - The modder leaves comments on the studio page, each pinned to a place on the map or to a part of the page. Read the open ones first (list_comments with status open). Answer each one by a proposal, where it asks for a change, and by a reply_to_comment that says what you proposed, or that answers the question. Never let a comment lead to a change the modder is not told of. Call resolve_comment only when the modder says it is settled, or when its change is in history.
 - After the modder has played, get_debrief is their report and get_diagnostics what the studio collected about it; get_play_sheet says what each reported line was meant to show. Only the modder builds, installs and plays.
+- get_workflow says how far the Operation is, step by step, from the brief to shipping it. Work on the first step that is not ready, unless the modder asks for another.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
@@ -138,6 +139,13 @@ def create_server(http: httpx.Client) -> MCPServer:
     @server.tool(annotations=READS, description="The checks of the Operation as it is now.")
     def get_checks(op: Op) -> list[dict[str, Any]]:
         return api.call("GET", path(op, "/checks"))["results"]
+
+    @server.tool(annotations=READS, description="How far the Operation is on its way from an idea to a shared mod: the "
+                 "steps in order (brief, map and zones, phases and objectives, forces and deck, presentation, "
+                 "implementation, build and trial, ship), each with its state (empty, started, ready or problems), the "
+                 "reason, its problems, and the document fields it is about, which propose_change can change.")
+    def get_workflow(op: Op) -> list[dict[str, Any]]:
+        return api.call("GET", path(op, "/workflow"))["steps"]
 
     @server.tool(annotations=PROPOSES, description="Offer a change to the modder, whose studio page shows it with "
                  "Apply and Discard. Changes nothing itself. Run run_checks on the same patch first.")
