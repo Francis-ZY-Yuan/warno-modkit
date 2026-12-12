@@ -1,4 +1,4 @@
-"""The routes that show the game's units and the symbols they are drawn with
+"""The routes that show the game's units, the symbols they are drawn with and the cuts a map allows
 (``modkit.studio.server`` includes them)."""
 from __future__ import annotations
 
@@ -33,5 +33,12 @@ def routes(stock: Any) -> APIRouter:
     @router.get("/symbols")
     def symbol_table() -> dict:
         return symbols.table()
+
+    @router.get("/maps/{map_id}/cuts")
+    def cuts(map_id: str) -> dict:
+        try:
+            return {"boxes": stock.cuts(map_id)}
+        except (KeyError, FileNotFoundError):
+            raise HTTPException(404, f"no cuts of {map_id}") from None
 
     return router

@@ -10,14 +10,18 @@ import re
 import tempfile
 import threading
 import zipfile
-from collections.abc import Container
+from collections.abc import Container, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 from modkit.core import edat, gamebuild, paths, tgv, trad
+from modkit.core.gates import CheckError
+from modkit.core.models import Box
 from modkit.ops import LIST_DICS, gates
 from modkit.ops.graph import decode
+from modkit.ops.maps import Cut, StockMap
 from modkit.ops.profile import extracted
+from modkit.ops.zones import area_bbox
 from modkit.studio import symbols
 from modkit.studio.opdoc import stock_maps
 
@@ -59,6 +63,8 @@ def warm() -> None:
     if setup_problem() is None:
         gates.stock_classes()
         gates.stock_decks()
+        for map_id in stock_maps():
+            cuts(map_id)
 
 
 def maps() -> list[dict]:
@@ -72,6 +78,46 @@ def maps() -> list[dict]:
             ring = []
         out.append({"id": map_id, "size": list(on.minimap_px), "playable": ring})
     return out
+
+
+def cuts(map_id: str) -> list[list[float]]:
+    """Every box a document may cut the map to, ``[x0, y0, x1, y1]`` in minimap px, the largest first. A cut's edges lie
+    on edges of the map's AI tiles, and the tiles inside it cover it exactly [[ai-grid-tiles-playable-zone]]: few boxes
+    do, so an editor moves a dragged box onto the nearest of these (``nearest_cut``). Raises KeyError for an unknown
+    map, ``paths.NotConfigured`` or OSError when the extraction lacks it."""
+    return [list(box) for box in _cuts(stock_maps()[map_id])]
+
+
+@functools.cache
+def _cuts(on: StockMap) -> tuple[tuple[float, float, float, float], ...]:
+    areas, entries = on.ia_grid()
+    boxes = [area_bbox(a) for a in areas]
+    xs = gates.seam_edges([e for b in boxes for e in b[0::2]], (), on.grid_seam)
+    ys = gates.seam_edges([e for b in boxes for e in b[1::2]], (), on.grid_seam)
+    tiles = [(xs[b[0]], ys[b[1]], xs[b[2]], ys[b[3]]) for b in boxes]
+    found: dict[tuple, tuple[float, float, float, float]] = {}
+    for k, (x0, y0, _, _) in enumerate(tiles):          # a box starts at a tile's corner and ends at another's
+        inner = [t for t in tiles if t[0] >= x0 and t[1] >= y0]
+        for n, (_, _, x1, y1) in enumerate(tiles):
+            if x1 <= x0 or y1 <= y0 or (x0, y0, x1, y1) in found:
+                continue
+            covered = sum((t[2] - t[0]) * (t[3] - t[1]) for t in inner if t[2] <= x1 and t[3] <= y1)
+            if covered == (x1 - x0) * (y1 - y0):
+                found[x0, y0, x1, y1] = (boxes[k][0], boxes[k][1], boxes[n][2], boxes[n][3])
+    out = []
+    for box in found.values():
+        px = tuple(round(v / on.world_per_px, 3) for v in box)
+        try:                                            # the build's own rule has the last word
+            gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
+        except CheckError:
+            continue
+        out.append(px)
+    return tuple(sorted(out, key=lambda b: ((b[0] - b[2]) * (b[3] - b[1]), b)))
+
+
+def nearest_cut(map_id: str, box: Sequence[float]) -> list[float] | None:
+    """The allowed cut whose edges lie nearest `box`'s: the one whose farthest edge moves least."""
+    return min(cuts(map_id), key=lambda c: max(abs(a - b) for a, b in zip(c, box, strict=True)), default=None)
 
 
 def map_picture(map_id: str, kind: str = "Preview") -> bytes:

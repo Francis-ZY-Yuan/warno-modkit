@@ -15,11 +15,12 @@ from fastapi.testclient import TestClient
 
 from modkit.core import gamebuild, paths
 from modkit.ops import LIST_DICS
-from modkit.ops.maps import GEISA
-from modkit.studio import routes_stock, stock, symbols
+from modkit.ops.maps import GEISA, TWIN_CITIES
+from modkit.studio import opdoc, routes_stock, stock, symbols
 
 PICTURE = paths.skip_unless_extracted(*GEISA.picture("Minimap").split("/"))
 DETAILS = paths.skip_unless_extracted(*GEISA.details.split("/"))
+TWIN = paths.skip_unless_extracted(*TWIN_CITIES.details.split("/"))
 NAMES = paths.skip_unless_extracted(*LIST_DICS["UNITS"].format(lang="US").split("/"))
 GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
 
@@ -107,6 +108,20 @@ class WithStock(unittest.TestCase):
             with self.assertRaises(KeyError):
                 stock.unit_picture("No_Such_Unit")
 
+    @DETAILS
+    @TWIN
+    def test_cuts(self):
+        """Every map has some, each inside it; Twin Strike's is one of them, and the nearest to a box dragged near it."""
+        for map_id, on in opdoc.stock_maps().items():
+            with self.subTest(map=map_id):
+                boxes, (w, h) = stock.cuts(map_id), on.minimap_px
+                self.assertTrue(boxes)
+                self.assertTrue(all(-1 < x0 < x1 < w + 1 and -1 < y0 < y1 < h + 1 for x0, y0, x1, y1 in boxes))
+        near = stock.nearest_cut("TwinCities", [6, 150, 210, 520])
+        self.assertTrue(all(abs(a - b) < 0.5 for a, b in zip(near, (0, 146, 216, 524))), near)
+        with self.assertRaises(KeyError):
+            stock.cuts("Atlantis")
+
 
 class Symbols(unittest.TestCase):
     def test_every_symbol_is_drawn_for_both_sides(self):
@@ -123,7 +138,7 @@ class Symbols(unittest.TestCase):
 class Routes(unittest.TestCase):
     def setUp(self):
         fake = SimpleNamespace(unit=lambda u, lang: {"id": {"A": "A"}[u], "name": lang},
-                               unit_picture=lambda u: {"A": b"png"}[u])
+                               unit_picture=lambda u: {"A": b"png"}[u], cuts=lambda m: {"M": [[0, 0, 1, 1]]}[m])
         app = FastAPI()
         app.include_router(routes_stock.routes(fake))
         self.http = TestClient(app)
@@ -132,10 +147,11 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.http.get("/api/units/A?lang=SC").json(), {"id": "A", "name": "SC"})
         image = self.http.get("/api/units/A/image")
         self.assertEqual((image.content, image.headers["content-type"]), (b"png", "image/png"))
+        self.assertEqual(self.http.get("/api/maps/M/cuts").json(), {"boxes": [[0, 0, 1, 1]]})
         self.assertEqual(self.http.get("/api/symbols").json(), symbols.table())
 
     def test_unknown(self):
-        for path in ("units/B", "units/B/image"):
+        for path in ("units/B", "units/B/image", "maps/N/cuts"):
             with self.subTest(path=path):
                 self.assertEqual(self.http.get(f"/api/{path}").status_code, 404)
 

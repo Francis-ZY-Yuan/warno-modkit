@@ -20,7 +20,7 @@ from modkit.ops.profile import SURVIVORS
 from modkit.ops.script import DEPLOY_INITIAL_PHASE
 from modkit.ops.strings import load as load_strings
 from modkit.studio import compile as studio_compile
-from modkit.studio import opdoc
+from modkit.studio import opdoc, stock
 
 SCRIPT_DATA = paths.skip_unless_extracted("kreide_op", "challenge_Survivors_Definition")
 GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
@@ -249,6 +249,18 @@ class Builds(unittest.TestCase):
         self.assertEqual(decks["joueur"], own)
         (rules,) = testing.of(list(walk(roots)), "TacticalGameRules")
         self.assertEqual(testing.prop(rules, "InitialGamePhase").v, DEPLOY_INITIAL_PHASE)
+
+    def test_every_map_is_cut_where_it_can_be(self):
+        """Each map's largest allowed cut passes the gates; a cut off the tiles is named with the nearest that does."""
+        for map_id in sorted(opdoc.stock_maps()):
+            with self.subTest(map=map_id):
+                x0, y0, x1, y1 = box = stock.cuts(map_id)[0]
+                middle = ("replace", "/points/0/at", [(x0 + x1) / 2, (y0 + y1) / 2])
+                self.assertPasses(document(("replace", "/map/cut", box), middle, map_id=map_id))
+                (found,) = [c for c in studio_compile.check(document(
+                    ("replace", "/map/cut", [x0 + 2, y0, x1, y1]), middle, map_id=map_id)) if c.id == "cut"]
+                self.assertEqual((found.ok, found.where), (False, "/map/cut"))
+                self.assertIn(str(box), found.message)
 
     def test_a_deck_with_its_own_arrivals_on_a_cut_passes_the_gates(self):
         entries = [{"id": id_, "kind": kind, "start": [x, 160], "end": [x, 190]}

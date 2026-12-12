@@ -22,9 +22,10 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from modkit.core import gamebuild, ndfbin, paths, trad
+from modkit.core.gates import CheckError
 from modkit.core.gates import check as require
 from modkit.core.glossary import stock_dictionaries
-from modkit.core.models import LANGS, Point, Texts
+from modkit.core.models import LANGS, Box, Point, Texts
 from modkit.core.names import unit_path
 from modkit.core.ndfbin import Value
 from modkit.ops import build as ops_build
@@ -50,7 +51,7 @@ from modkit.studio.opdoc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
     DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
 )
-from modkit.studio.stock import setup_problem, unit_ids
+from modkit.studio.stock import nearest_cut, setup_problem, unit_ids
 
 # --------------------------------------------------------------------------- what every studio Operation shares
 
@@ -625,6 +626,23 @@ def _check_units(doc: OpDoc) -> list[Check]:
             for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
 
 
+def _check_cut(doc: OpDoc, found: Sequence[Check]) -> list[Check]:
+    """Whether the map can be cut where the document cuts it; nothing for a whole map, or a cut already `found` wrong."""
+    if doc.map.cut is None or any(not c.ok and c.id == "map" for c in found):
+        return []
+    on, where = _map(doc), pointer("map", "cut")
+    try:
+        areas, entries = on.ia_grid()
+        gates.check_grid_subset(areas, entries, Cut(on, Box(*doc.map.cut)).box(areas), seam=on.grid_seam)
+    except CheckError:
+        near = nearest_cut(doc.map.stock, doc.map.cut)
+        return [Check("cut", False, "the map cannot be cut there: a cut runs along the edges of the map's AI tiles, "
+                      "and whole tiles fill it" + (f". The nearest that does is {near}" if near else ""), where)]
+    except ops_build.FAILURES as exc:
+        return [Check("cut", False, str(exc), where)]
+    return [Check("cut", True, "the cut follows the map's AI tiles")]
+
+
 def check(doc: OpDoc) -> list[Check]:
     """Everything wrong with `doc`: its own checks and its units' (``unit-ids``, ``transports``), and once the document's
     own pass, the gates a build runs before it writes
@@ -634,6 +652,7 @@ def check(doc: OpDoc) -> list[Check]:
     out = check_document(doc)
     if problem := setup_problem():
         return [*out, Check("setup", False, problem)]
+    out += _check_cut(doc, out)
     sound = all(c.ok for c in out)
     try:
         out += _check_units(doc)
