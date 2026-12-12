@@ -62,6 +62,38 @@ the whole Operation; a small one forgets the document halfway. Keys are kept in 
 configuration folder (or in `MODKIT_STUDIO_HOME`) as plain text, and the page never shows them again. A key can also
 come from the environment: `MODKIT_STUDIO_KEY_<NAME>`.
 
+## Use Claude Desktop, Claude Code or another agent
+
+An agent you already have can work on your Operations through MCP. It reads them, looks things up, runs the checks and
+proposes; each proposal appears on the studio page with Apply and Discard, marked `ai:mcp`, and only you can apply it.
+The studio has no sign-in with a Claude subscription, because Anthropic does not let other apps offer that login without
+its approval; with a subscription, let your own Claude app drive the studio this way.
+
+Keep the studio running, and use the full path to the Python of your checkout's `.venv`:
+
+- **Claude Desktop:** Settings, Developer, Edit Config. Add this to `claude_desktop_config.json`, then quit and reopen
+  the app.
+
+  ```json
+  {
+    "mcpServers": {
+      "warno-studio": {
+        "command": "<checkout>\\.venv\\Scripts\\python.exe",
+        "args": ["-m", "modkit.studio.mcp_server"]
+      }
+    }
+  }
+  ```
+
+- **Claude Code:**
+
+  ```
+  claude mcp add --transport stdio warno-studio -- "<checkout>/.venv/Scripts/python.exe" -m modkit.studio.mcp_server
+  ```
+
+Other MCP hosts take the same command and arguments. If you start the studio with `--port N`, add `"--port", "N"` to the
+arguments. What the agent reads goes to the service behind it.
+
 ## Build and play
 
 Build runs every gate and writes the mod folder; it does not install it, and the studio never starts the game. You play
