@@ -1,10 +1,12 @@
 """The studio's parts together: the real server, document, compiler, history and AI layer, over HTTP."""
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import stub_ai
 from fastapi.testclient import TestClient
 
 from modkit.core import paths
@@ -55,3 +57,41 @@ class EditAndBuildTest(RealStudio):
         mod = Path(done["out_dir"]) / self.made["doc"]["identity"]["mod_folder"]
         self.assertTrue((mod / "Config.ini").is_file())
         self.assertEqual(len(list((mod / "Scenarios").glob("*.dat"))), 3)
+
+
+class AiTest(RealStudio):
+    """A chat through the real provider adapter and tool loop, with only the model itself scripted."""
+
+    def setUp(self):
+        super().setUp()
+        self.stub = stub_ai.StubAi()
+        self.addCleanup(self.stub.close)
+        self.ok(self.http.put("/api/ai/providers", json=[
+            {"id": "stub", "kind": "openai", "model": "scripted", "base_url": self.stub.url, "api_key": "K"}]))
+
+    def ask(self):
+        said = {"provider": "stub", "messages": [{"role": "user", "content": "Attack from the north-east."}]}
+        return self.ok(self.http.post(f"{self.op}/ai/chat", json=said))["proposal"]
+
+    def test_a_proposal_is_checked_shown_and_applied(self):
+        proposal = self.ask()
+        self.assertEqual((proposal["patch"], proposal["summary"]), (stub_ai.PATCH, stub_ai.SUMMARY))
+        # The model called run_checks first, and got back the real checks of the patched document.
+        results = [m for m in self.stub.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertEqual(json.loads(results[0]["content"]), proposal["checks"])
+        self.assertGreater(len(proposal["checks"]), 5)
+        self.assertEqual([c for c in proposal["checks"] if not c["ok"] and c["id"] != "setup"], [])
+        self.assertEqual(self.ok(self.http.get(self.op)), self.made)
+
+        done = self.ok(self.http.post(f"{self.op}/ai/proposals/{proposal['id']}/apply"))
+        self.assertEqual([b["id"] for b in done["doc"]["flow"]["beats"]], ["wave1"])
+        newest = self.ok(self.http.get(f"{self.op}/history"))[0]
+        self.assertEqual((newest["sha"], newest["message"], newest["author"]),
+                         (done["head"], stub_ai.SUMMARY, "ai:stub"))
+
+    def test_a_proposal_for_an_earlier_version_is_refused(self):
+        proposal = self.ask()
+        now = self.patch({"op": "replace", "path": "/points/0/at", "value": [400, 500]})
+        refused = self.http.post(f"{self.op}/ai/proposals/{proposal['id']}/apply")
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(self.ok(self.http.get(self.op))["head"], now["head"])
