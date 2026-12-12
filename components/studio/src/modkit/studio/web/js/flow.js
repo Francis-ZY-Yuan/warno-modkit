@@ -29,9 +29,10 @@ export function drawFlow(el) {
     const on = !ghost && state.sel?.type === 'beat' && state.sel.id === b.id;
     const cls = ghost ? 'ghost' : `${b.kind === 'wave' ? 'wave' : ''}${on ? ' on' : ''}`;
     return button(text, () => { if (!ghost) select({ type: 'beat', id: b.id }); }, cls,
-      { style: `left:${left}px;top:${20 + lane * 24}px`, title: `${clock(b.at_s)} · ${b.kind}`, 'data-key': `flow-${ghost}-${b.id}`,
+      { style: `left:${left}px;top:${20 + lane * 24}px`, title: `${b.kind} at ${clock(b.at_s)}`, 'data-key': `flow-${ghost}-${b.id}`,
         'data-ptr': !ghost && pointer('flow', 'beats', state.doc.flow.beats.indexOf(b)) });
   });
-  refresh(el, h('h5', {}, 'Flow, minutes:seconds'),
-    h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks));
+  refresh(el, h('h5', {}, 'Flow (minutes:seconds)'),
+    h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks,
+      !beats.length && h('p', {}, 'No waves or messages yet. Ask the AI to add one.')));
 }

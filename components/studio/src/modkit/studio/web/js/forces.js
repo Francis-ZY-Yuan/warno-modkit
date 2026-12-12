@@ -6,9 +6,9 @@ import { put, pointer } from './patch.js';
 import { unitField } from './combo.js';
 
 const TABLES = [
-  { list: 'forces/player', title: 'Player forces', where: "the player's forces", spawn: true, none: 'No units.' },
-  { list: 'forces/enemy', title: 'Enemy forces', where: "the enemy's forces", spawn: true, none: 'No units.' },
-  { list: 'deck', title: 'Player deck', where: 'the deck', none: 'Empty: the Operation has no deployment phase.' },
+  { list: 'forces/player', title: 'Player forces', where: "the player's forces", spawn: true, none: 'The player starts with no units on the map. Add one below, or give the player a deck.' },
+  { list: 'forces/enemy', title: 'Enemy forces', where: "the enemy's forces", spawn: true, none: 'No enemy stands on the map at the start. Add a unit below, or let waves bring them in.' },
+  { list: 'deck', title: 'Player deck', where: 'the deck', none: 'No cards, so the Operation starts without a deployment phase. Add one below to give the player a deck.' },
 ];
 
 const rowsOf = (doc, list) => list.split('/').reduce((node, key) => node[key], doc);

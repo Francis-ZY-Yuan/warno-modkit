@@ -6,6 +6,8 @@ import { applied } from './patch.js';
 import { chosenProvider } from './bar.js';
 import { showRight } from './layout.js';
 
+const IDEAS = ['Add an enemy tank wave from the north after five minutes.', 'Give the player a small armoured deck.'];
+
 let log, input, send, clear;
 let shown = 0;   // entries at the last draw: a new one scrolls into view
 
@@ -70,7 +72,7 @@ function card({ proposal, outcome, head }) {
   return h('div', { class: outcome ? 'prop done' : 'prop' },
     h('b', {}, 'Proposed change'), h('div', {}, proposal.summary),
     h('div', {}, 'Checks: ', bad.length
-      ? [h('span', { class: 'bad' }, `${bad.length} would fail`), bad.map(c => h('div', { class: 'bad' }, c.message))]
+      ? [h('span', { class: 'bad' }, `${bad.length} would fail`), h('div', { class: 'fails', tabindex: '0' }, bad.map(c => h('div', {}, c.message)))]
       : h('span', { class: 'ok' }, 'all pass')),
     outcome ? h('div', { class: 'dim' }, outcome) : [
       stale && h('div', { class: 'dim' }, 'The Operation has changed since this was proposed. Ask again.'),
@@ -95,10 +97,11 @@ export function drawAi(el) {
   clear.hidden = state.asking || !state.chat.length;
   input.placeholder = ai ? 'Ask for a change' : 'Set up an AI first (top right)';
   refresh(log,
-    !state.chat.length && h('p', { class: 'dim' }, 'Describe a change. The AI proposes it, and nothing changes until you apply it.'),
+    !state.chat.length && [h('p', { class: 'dim' }, 'Describe a change. The AI proposes it, and nothing changes until you apply it.'),
+      ai && h('div', { class: 'ideas' }, IDEAS.map(text => button(text, () => draftMessage(text))))],
     state.chat.map(m => [m.content && h('div', { class: `msg ${m.role}` }, m.content), m.proposal && card(m)]),
     state.asking && h('p', { class: 'dim' }, 'Working…'));
   const entries = state.chat.length + Number(state.asking);
-  if (entries !== shown) log.scrollTop = log.scrollHeight;
+  if (entries !== shown && log.lastElementChild) log.scrollTop = log.lastElementChild.offsetTop - log.offsetTop;   // its start, not its end
   shown = entries;
 }

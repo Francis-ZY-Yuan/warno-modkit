@@ -3,7 +3,8 @@
 import { $, h, button, refresh } from './dom.js';
 import { state, update } from './store.js';
 
-const NARROW = 1100;   // below: the left panel starts as a rail, and the tabs get a row of their own
+const TWO_ROWS = 1400; // below: the tabs get a row of their own
+const NARROW = 1100;   // below: the left panel starts as a rail
 const STACK = 1000;    // below: the checks go under the flow
 const DRAWER = 900;    // below: the right panel lies over the map
 const KEY = 'studio.layout';
@@ -32,6 +33,7 @@ const limit = px => Math.round(Math.max(70, Math.min(px, $('editor').clientHeigh
 
 export function applyLayout() {
   const at = document.body.classList;
+  at.toggle('two-rows', width() < TWO_ROWS);
   at.toggle('narrow', width() < NARROW);
   at.toggle('stack', width() < STACK);
   at.toggle('drawer', isDrawer());

@@ -4,7 +4,7 @@ import { h, s, button, refresh } from './dom.js';
 import { state, update, select, edit } from './store.js';
 import { freeId, removeItem, setMember, uses } from './doc.js';
 import { pointer } from './patch.js';
-import { middle, overlay } from './shapes.js';
+import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 
 const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
@@ -35,9 +35,9 @@ export function fromClient([x, y]) {
 function fit() {
   const [w, t] = size();
   const box = svg.getBoundingClientRect();
-  view.k = Math.min(box.width / w, box.height / t) * 0.97;
-  view.x = (box.width - w * view.k) / 2;
-  view.y = (box.height - t * view.k) / 2;
+  view.k = Math.max(0.05, Math.min((box.width - MARGIN.x - 12) / w, (box.height - MARGIN.y - 12) / t));
+  view.x = (box.width + MARGIN.x - 12 - w * view.k) / 2;
+  view.y = (box.height + MARGIN.y - 12 - t * view.k) / 2;
 }
 
 function zoom(factor, at) {
@@ -179,6 +179,8 @@ function resized() {
 function setUp(el) {
   svg = s('svg', { onpointerdown: down, onpointermove: move, onpointerup: up, onpointercancel: cancel, 'aria-label': 'Map' });
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), spot(e)); }, { passive: false });
+  svg.addEventListener('pointermove', track);
+  svg.addEventListener('pointerleave', track);
   hint = h('div', { class: 'hint' });
   tools = h('div', { class: 'tools' });
   el.append(svg, tools, hint);
@@ -187,6 +189,18 @@ function setUp(el) {
 }
 
 let broken = null;   // the picture address that could not be read
+let under = null;    // the map position under the pointer
+
+const said = () => (tool ? `Click the map to place the ${tool}. Esc cancels.`
+  : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
+    : draft ? `x ${draft.at[0]}, y ${draft.at[1]}` : under ? `x ${under[0]}, y ${under[1]}` : '');
+
+function track(e) {
+  if (!state.doc) return;
+  const at = e.type === 'pointerleave' ? null : fromClient([e.clientX, e.clientY]).map(Math.round);
+  under = at && at.every((v, i) => v >= 0 && v <= size()[i]) ? at : null;
+  hint.textContent = said();
+}
 
 export function drawMap(el) {
   if (!svg) setUp(el);
@@ -202,10 +216,9 @@ export function drawMap(el) {
   }
   picture.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
   picture.nextSibling?.remove();
-  svg.append(overlay({ toScreen, draft, playable: stockMap()?.playable }));
+  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, playable: stockMap()?.playable })));
   svg.setAttribute('class', tool ? 'adding' : drag && !drag.holds ? 'panning' : '');
-  hint.textContent = tool ? `Click the map to place the ${tool}. Esc cancels.`
-    : draft ? draft.at.join(', ') : broken === href ? 'The map picture could not be read.' : '';
+  hint.textContent = said();
 
   const adder = name => button(`Add ${name}`, () => { tool = tool === name ? null : name; update(); },
     tool === name ? 'on' : '', { 'data-key': `add-${name}` });

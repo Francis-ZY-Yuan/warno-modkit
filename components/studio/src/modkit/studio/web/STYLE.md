@@ -1,0 +1,67 @@
+# The studio's look
+
+A staff map table. The work lies on an olive drab table; the map is a sheet with its coordinates in the margin; what
+asks the modder to decide is a slip of pale paper laid on top; a yellow grease pencil marks what is selected,
+proposed or noted. Everything else stays quiet.
+
+`theme.css` holds the tokens and nothing else. `style.css` holds every rule and uses the tokens. Add a colour or a
+type size in `theme.css` or not at all. Both are plain CSS: no build step, and nothing fetched from elsewhere.
+
+## Tokens
+
+| Token | For |
+| --- | --- |
+| `--well` | The darkest ground: fields, the map's surround, the flow's track, the top bar |
+| `--table` | The page |
+| `--panel`, `--raised` | A strip or a list item; a button, a menu, the selected item |
+| `--line`, `--edge` | A divider; the border of something you can press or type in |
+| `--ink`, `--ink-dim` | Text; labels and help |
+| `--paper`, `--paper-well`, `--paper-line`, `--paper-ink`, `--paper-dim`, `--paper-ok/-bad/-caution` | The same roles on paper |
+| `--mark`, `--mark-ink`, `--mark-wash` | The grease pencil, the text on it, and a tint of it for a selected row |
+| `--friend`, `--foe`, each with `-fill` and `-deep` | The player and the enemy: the line, the fill, the dark ground of a unit box |
+| `--arrival` | Units on their way in |
+| `--ok`, `--bad`, `--caution` | Passed; failed or missing; works, but look at it |
+| `--face` | Names, headings, controls, column heads, figures |
+| `--text` | Sentences, and everything the modder types |
+| `--size-s` to `--size-xxl` | 12, 13, 16, 20 and 30 px. 13 is the default; 30 is for the start screen's title |
+| `--gap-2`, `--gap-4`, `--gap-5` | 8, 20 and 32 px |
+| `--round`, `--lift` | The one corner radius; the one shadow, only for what lies on top of the table |
+| `--map-light` | The filter that makes the stock map picture light enough to plan on. Use it on every map picture |
+| `--strip`, `--left`, `--right` | Layout. `js/layout.js` sets `--strip` |
+
+## Components
+
+| Class | What it is |
+| --- | --- |
+| `button`, `.go`, `.on`, `.bare` | A control; the one main action of a panel; a switched-on toggle; a quiet action in a row or a heading |
+| `.paper` | A slip. Inside it the fields, buttons, `.dim`, `.ok`, `.bad` and `.caution` take their paper colours by themselves. `dialog`, an open `.prop` and the comment note are paper without the class |
+| `.page`, `h2`, `h3` | A tab's sheet, its title, its sections |
+| `h5` | A panel's heading |
+| `.row`, `.pair`, `.btns` | A label and its field; two fields side by side; a line of buttons |
+| `table`, `td.num`, `td.act`, `td.key`, `tr.on` | A ledger: the fields show their border on hover. A number; the remove button; a token; the selected row |
+| `.add`, `.combo` | The dashed "add one" field under a table; a search field with its list |
+| `.beat`, `.layer` | An entry and a switch in the left column |
+| `.prop`, `.prop.done`, `.msg`, `.ideas` | A proposal, open or settled; a message; the examples in an empty conversation |
+| `.oplist`, `.thumb`, `.newop` | The start screen's list, a map picture in it, the slip for a new Operation |
+| `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
+| `svg .frame .grid .tickmark .gridnum` | The map's margin, drawn by `sheetFrame` in `js/shapes.js` |
+| `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
+
+Body classes from `js/layout.js`: `two-rows` (below 1400 px), `narrow` (1100), `stack` (1000), `drawer` (900),
+`left-shut`, `right-shut`. A `.page` narrower than 700 px has its own rules in a container query. `.long` and `.short`
+are two wordings of one label; below 900 px the top bar shows the short one.
+
+## Do
+
+- Use one `.go` in a panel: the thing the modder came to do.
+- Write sentence case and whole sentences. An empty place says what goes there and how to add it.
+- Say a state in words as well as in colour.
+- Give a control a `data-key`: it keeps the focus over a redraw, and comments are pinned to it.
+- Check 818, 1280 and 1920 px wide.
+
+## Do not
+
+- Use `--mark` for decoration, or blue and red for anything but the two sides.
+- Put paper on paper, or use it for something that asks nothing.
+- Add a second radius, a second shadow, a gradient, capitals for a label, or a monospace face outside `pre`.
+- Rename or remove an id, a `data-*` attribute or a wrapper without need: comments and tests find elements by them.

@@ -32,7 +32,7 @@ export function drawBar(el) {
       status?.configured && !status.verified && h('span', { class: 'chip', title: status.message },
         h('span', { class: 'long' }, `Game build ${status.game_build} not verified`),
         h('span', { class: 'short' }, `${status.game_build} unverified`)),
-      ai && h('label', {}, h('span', { class: 'long' }, 'AI: '), choice('provider', ai.id,
+      ai && h('label', {}, h('span', { class: 'long' }, 'AI '), choice('provider', ai.id,
         state.providers.map(p => [p.id, p.configured ? p.id : `${p.id} (not set up)`]), pick)),
       button('Comment', toggle, state.commenting ? 'on' : '', { 'data-key': 'comment', 'data-comment-free': true,
         'aria-pressed': String(state.commenting), title: 'Pin comments to the app (C)' }),

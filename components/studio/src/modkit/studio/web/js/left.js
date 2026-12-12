@@ -15,8 +15,8 @@ export function drawLeft(el) {
   if (!open) { refresh(el, fold, h('span', { class: 'side' }, 'Phases and layers')); return; }
   refresh(el, fold,
     h('h5', {}, 'Phases and beats'),
-    entry('Mission', `recipe: ${doc.flow.recipe}`, sel?.type === 'flow', { type: 'flow' }, 'mission', '/flow'),
-    beatsInOrder(doc).map(b => entry(b.label || b.id, `${clock(b.at_s)} · ${b.kind}`,
+    entry('Mission', `${doc.flow.recipe} recipe`, sel?.type === 'flow', { type: 'flow' }, 'mission', '/flow'),
+    beatsInOrder(doc).map(b => entry(b.label || b.id, `${b.kind} at ${clock(b.at_s)}`,
       sel?.type === 'beat' && sel.id === b.id, { type: 'beat', id: b.id }, `beat-${b.id}`, pointer('flow', 'beats', doc.flow.beats.indexOf(b)))),
     h('h5', {}, 'Layers'),
     Object.entries(layers).map(([name, on]) => h('label', { class: 'layer' },

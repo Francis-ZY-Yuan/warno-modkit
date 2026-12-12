@@ -30,7 +30,7 @@ function restore(sha) {
 export function drawHistory(el) {
   load();
   const list = have.opId === state.opId ? have.list : [];
-  refresh(el, h('h3', {}, 'History'), h('table', {},
+  refresh(el, h('h2', {}, 'History'), h('table', {},
     h('tr', {}, ['Change', 'By', 'When', ''].map(t => h('th', {}, t))),
     list.map(c => h('tr', {}, [c.message, c.author, when(c.time)].map(t => h('td', {}, t)),
       h('td', {}, c.sha === state.head ? h('span', { class: 'ok' }, 'Current') : button('Restore', () => restore(c.sha)))))));

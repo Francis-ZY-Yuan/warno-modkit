@@ -9,7 +9,7 @@ const askToFix = bad => () => draftMessage(`Fix these failing checks:\n${bad.map
 export function drawChecks(el) {
   const { checks, checking, doc, saving, status } = state;
   const warming = checking && status?.checks_ready === false;
-  const title = warming ? 'Checks warming up…' : checking || saving ? 'Checking the change…' : 'Checks, run on every change';
+  const title = warming ? 'Checks warming up…' : checking || saving ? 'Checking the change…' : 'Checks';
   if (!checks) {
     refresh(el, h('h5', {}, warming ? title : 'Checks'), h('p', { class: 'dim' }, warming
       ? 'The first check reads the stock game files, which takes about half a minute. You can edit meanwhile.'
@@ -18,8 +18,8 @@ export function drawChecks(el) {
   }
   const bad = checks.filter(c => !c.ok);
   refresh(el, h('h5', {}, title),
-    h('div', { class: 'sum' }, h('span', { class: 'ok' }, `● ${checks.length - bad.length} pass`),
-      bad.length > 0 && [h('span', { class: 'bad' }, `● ${bad.length} fail`), button('Fix with AI', askToFix(bad), 'go')]),
+    h('div', { class: 'sum' }, h('span', { class: 'ok' }, `${checks.length - bad.length} pass`),
+      bad.length > 0 && [h('span', { class: 'bad' }, `${bad.length} fail`), button('Fix with AI', askToFix(bad), 'go')]),
     bad.map(c => {
       const there = locate(doc, c.where);
       return button(c.message, () => select(there.sel, there.tab), 'check', { disabled: !there, title: c.id, 'data-ptr': c.where });

@@ -7,6 +7,33 @@ import { refersTo, same, SIDES } from './doc.js';
 
 export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
 
+// The sheet's margin: a frame with the document's own coordinates along the top and the left side. They stay in view
+// when the sheet is larger than the window.
+export const MARGIN = { x: 34, y: 22 };
+export function sheetFrame([w, t], toScreen, k, box) {
+  const [x0, y0] = toScreen([0, 0]);
+  const [x1, y1] = toScreen([w, t]);
+  const step = [8, 16, 32, 64, 128, 256, 512].find(n => n * k >= 56) ?? 1024;
+  const top = Math.max(y0, MARGIN.y);
+  const left = Math.max(x0, MARGIN.x);
+  const lines = [];
+  for (let v = 0; v <= w; v += step) {
+    const x = x0 + v * k;
+    if (x < left - 1 || x > box.width) continue;
+    lines.push(s('line', { x1: x, x2: x, y1: Math.max(y0, 0), y2: Math.min(y1, box.height), class: 'grid' }),
+      s('line', { x1: x, x2: x, y1: top - 5, y2: top, class: 'tickmark' }),
+      s('text', { x, y: top - 8, 'text-anchor': 'middle', class: 'gridnum' }, String(v)));
+  }
+  for (let v = 0; v <= t; v += step) {
+    const y = y0 + v * k;
+    if (y < top - 1 || y > box.height) continue;
+    lines.push(s('line', { x1: Math.max(x0, 0), x2: Math.min(x1, box.width), y1: y, y2: y, class: 'grid' }),
+      s('line', { x1: left - 5, x2: left, y1: y, y2: y, class: 'tickmark' }),
+      s('text', { x: left - 8, y: y + 4, 'text-anchor': 'end', class: 'gridnum' }, String(v)));
+  }
+  return s('g', {}, s('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: 'frame' }), lines);
+}
+
 // `draft` is a point or corner being dragged: it stands in for the document's own position.
 export function overlay({ toScreen, draft, playable }) {
   const { doc, layers, sel, preview } = state;

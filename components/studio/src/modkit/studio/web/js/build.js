@@ -13,8 +13,8 @@ async function build() {
 
 export function drawBuild(el) {
   const { building, buildResult: r } = state;
-  refresh(el, h('h3', {}, 'Build'),
-    h('p', { class: 'dim' }, 'Makes the mod from the Operation as it is now. You start the game yourself.'),
+  refresh(el, h('h2', {}, 'Build'),
+    h('p', { class: 'dim' }, 'Makes the mod folder from the Operation as it is now. The studio does not install it or start the game: playing it is up to you.'),
     button(building ? 'Building…' : 'Build the mod', build, 'go', { disabled: building, 'data-key': 'build' }),
     r && [h('p', { class: r.ok ? 'ok' : 'bad' }, r.ok ? `Built in ${r.out_dir}` : 'The build failed.'), h('pre', {}, r.log.join('\n'))]);
 }
