@@ -30,7 +30,7 @@ outside the checkout.
 
 | By hand | Through the AI (or in `operation.json`) |
 | --- | --- |
-| points and zones on the map; starting forces; the deck and its pages; every text, in any language; the Operation's name | the recipe and its settings, waves and hints, arrivals, a cut of the map |
+| the playable area, points and zones on the map; starting forces; the deck and its pages; every text, in any language; the Operation's name | the recipe and its settings, waves and hints, arrivals |
 
 Every change is saved at once and is a commit: History shows who made it and restores any version. Deleting an
 Operation moves its folder to `.deleted` in the workspace.

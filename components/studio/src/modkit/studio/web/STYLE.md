@@ -54,6 +54,8 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
 | `#version`, `#agent` | The three game builds (`js/version.js`) and the agent's connection (`js/agent.js`), each with its slip |
 | `svg .frame .grid .tickmark .gridnum` | The map's margin, drawn by `sheetFrame` in `js/shapes.js` |
+| `svg .handle`, `.reach` | What a finger can drag on the map: a small mark over a 26 px square. `handle()` in `js/shapes.js` |
+| `svg .cut .unplayed .pulled` | The playable area, the ground outside it, and the box as the modder drags it |
 | `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
 
 Body classes from `js/layout.js`: `two-rows` (below 1400 px), `narrow` (1100), `stack` (1000), `drawer` (900),

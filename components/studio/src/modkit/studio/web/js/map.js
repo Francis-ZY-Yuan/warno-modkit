@@ -1,20 +1,20 @@
 // The map view: the stock picture with the shapes of shapes.js over it, and the gestures that edit them.
 import * as api from './api.js';
-import { h, s, button, refresh } from './dom.js';
-import { state, update, select, edit } from './store.js';
-import { freeId, removeItem, setMember, uses } from './doc.js';
-import { pointer } from './patch.js';
+import { h, s, button, refresh, toast } from './dom.js';
+import { state, update, select, edit, fail } from './store.js';
+import { freeId, removeItem, same, setMember, uses } from './doc.js';
+import { pointer, put } from './patch.js';
+import { boxOf, cutLimits, cutsNow, gripAt, moveBox, nearest, readCuts, resizeBox, ringOn, sized, stockMap, wholeArea, within } from './boxes.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 
 const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
-let draft = null;                    // {type, id, corner, insert, at}: where the thing being dragged is now
+let draft = null;                    // what is being dragged, where it is now: {type: 'point', id, at}, {type: 'zone', id, ring} or {type: 'cut', box, snap}, each with the words for it in `said`
 let tool = null;                     // 'point' or 'zone': the next click adds one
 let svg, hint, tools;
 
-export const fitMap = () => { view.k = 0; view.own = false; draft = null; drag = null; tool = null; };
+export const fitMap = () => { view.k = 0; view.own = false; draft = null; outcome = null; drag = null; tool = null; };
 
-const stockMap = () => state.maps.find(m => m.id === state.doc.map.stock);
 const size = () => stockMap()?.size ?? [1000, 1000];
 const toScreen = ([x, y]) => [x * view.k + view.x, y * view.k + view.y];
 const onMap = at => size().map((most, i) => Math.round(Math.min(most, Math.max(0, at[i]))));
@@ -53,14 +53,35 @@ function zoom(factor, at) {
 
 // ---- edits
 
-function commit({ type, id, corner, insert, at }) {
-  const message = type === 'point' ? `Move point ${id}`
-    : insert ? `Add a corner to zone ${id}` : `Move corner ${corner + 1} of zone ${id}`;
-  edit(message, doc => {
-    if (type === 'point') return setMember(doc, 'points', id, 'at', at);
-    const i = doc.zones.findIndex(z => z.id === id);
-    return i < 0 ? null : [{ op: insert ? 'add' : 'replace', path: pointer('zones', i, 'ring', corner), value: at }];
-  });
+function commit({ type, id, at, ring, box }, { hit, corner, grip }) {
+  if (type === 'cut') { settleCut(box); return; }
+  const message = type === 'point' ? `Move point ${id}` : hit === 'mid' ? `Add a corner to zone ${id}`
+    : hit === 'corner' ? `Move corner ${corner + 1} of zone ${id}` : `${grip ? 'Resize' : 'Move'} zone ${id}`;
+  const [key, value] = type === 'point' ? ['at', at] : ['ring', ring];
+  edit(message, doc => (same(doc[`${type}s`].find(x => x.id === id)?.[key], value) ? null : setMember(doc, `${type}s`, id, key, value)));
+}
+
+// null: the whole map.
+export function setCut(box) {
+  edit(box ? `Set the playable area to ${sized(box)}` : 'Play on the whole map', doc => [put(doc.map, 'cut', box, 'map')]);
+}
+
+let outcome = null;   // {cut, text}: what the last drag of the playable area came to
+// Only some boxes can be cut out of a map, so the one the modder let go of gives way to the nearest of them.
+async function settleCut(box) {
+  const { opId } = state;
+  const mine = draft;
+  const boxes = await readCuts().catch(fail);
+  if (draft === mine) draft = null;
+  if (state.opId !== opId) return;
+  update();
+  const to = boxes && nearest(boxes, box);
+  if (!to) { if (boxes) toast(cutLimits()); return; }
+  const off = Math.max(...to.map((v, i) => Math.abs(v - box[i])));
+  outcome = { cut: to, text: same(to, state.doc.map.cut) ? 'The playable area stays as it was: no other area this map allows is nearer.'
+    : off > 2 ? `Set to ${sized(to)}, the nearest area this map allows.` : `Set to ${sized(to)}.` };
+  if (same(to, state.doc.map.cut)) update();
+  else setCut(to);
 }
 
 function addAt(type, at) {
@@ -71,6 +92,18 @@ function addAt(type, at) {
       ring: [[-r, -r], [r, -r], [r, r], [-r, r]].map(([dx, dy]) => onMap([at[0] + dx, at[1] + dy])) };
   edit(`Add ${type} ${id}`, () => [{ op: 'add', path: `/${type}s/-`, value }]);
   select({ type, id });
+}
+
+// A corner on the longest side, in its middle: from then on each corner of the zone moves by itself.
+export function addCorner(id) {
+  edit(`Add a corner to zone ${id}`, doc => {
+    const ring = doc.zones.find(z => z.id === id)?.ring;
+    if (!ring) return null;
+    const ends = i => [ring[i], ring[(i + 1) % ring.length]];
+    const long = i => { const [a, b] = ends(i); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    const at = ring.reduce((best, _, i) => (long(i) > long(best) ? i : best), 0);
+    return setMember(doc, 'zones', id, 'ring', ring.toSpliced(at + 1, 0, onMap(middle(ends(at)))));
+  });
 }
 
 export function removeCorner(id, corner) {
@@ -90,34 +123,61 @@ export function removeItemAsked(type, id) {
 
 // ---- gestures
 
-function down(e) {
-  if (e.button > 1) return;
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // commits a half-typed field
-  svg.setPointerCapture(e.pointerId);
-  const { hit, id } = e.target.dataset;
-  const corner = Number(e.target.dataset.corner);
-  const at = spot(e);
-  const holds = !state.commenting && !tool && e.button === 0 && Boolean(hit) && hit !== 'zone';
-  drag = { from: at, last: at, moved: false, hit, id, corner, holds };
-  if (!holds) return;
-  const { points, zones } = state.doc;
-  const ring = zones.find(z => z.id === id)?.ring;
-  const [x, y] = toScreen(hit === 'point' ? points.find(p => p.id === id).at
-    : hit === 'corner' ? ring[corner] : middle([ring[corner - 1], ring[corner % ring.length]]));
-  drag.offset = [x - at[0], y - at[1]];
+// What the pointer took hold of, as a function from how far it went, in map px, to the draft.
+function holding({ hit, id, grip }, corner) {
+  const { points, zones, map } = state.doc;
+  const go = (at, by) => onMap([at[0] + by[0], at[1] + by[1]]);
+  const placed = at => `x ${at[0]}, y ${at[1]}`;
+  const whole = (box, by) => within(box, by.map(Math.round), size());
+  if (hit === 'point') {
+    const from = points.find(p => p.id === id).at;
+    return by => { const at = go(from, by); return { type: 'point', id, at, said: placed(at) }; };
+  }
+  if (hit === 'cut') {
+    const from = map.cut ?? wholeArea();
+    return by => {
+      const box = grip ? resizeBox(from, grip, go(gripAt(from, grip), by)) : moveBox(from, whole(from, by));
+      const snap = cutsNow() && nearest(cutsNow(), box);
+      return { type: 'cut', box, snap, said: snap ? `Nearest area this map allows: ${sized(snap)}. ${cutLimits()}` : `${sized(box)}. ${cutLimits()}` };
+    };
+  }
+  const { ring } = zones.find(z => z.id === id);
+  const box = boxOf(ring);
+  const zone = (to, at) => ({ type: 'zone', id, ring: to, said: at ? placed(at) : `${id}: ${sized(boxOf(to))}` });
+  if (grip) return by => zone(ringOn(ring, resizeBox(box, grip, go(gripAt(box, grip), by))));
+  if (hit === 'zone') return by => { const d = whole(box, by); return zone(ring.map(([x, y]) => [x + d[0], y + d[1]])); };
+  if (hit === 'corner') return by => { const at = go(ring[corner], by); return zone(ring.with(corner, at), at); };
+  const from = middle([ring[corner - 1], ring[corner % ring.length]]);
+  return by => { const at = go(from, by); return zone(ring.toSpliced(corner, 0, at), at); };
 }
 
-const heldAt = at => ({
-  type: drag.hit === 'point' ? 'point' : 'zone', id: drag.id, corner: drag.corner, insert: drag.hit === 'mid',
-  at: toMap([at[0] + drag.offset[0], at[1] + drag.offset[1]]),
-});
+function down(e) {
+  if (e.button > 1 || !e.isPrimary) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // commits a half-typed field
+  svg.setPointerCapture(e.pointerId);
+  const { hit, id, grip } = e.target.dataset;
+  const corner = e.target.dataset.corner === undefined ? undefined : Number(e.target.dataset.corner);
+  const at = spot(e);
+  // A zone moves only once it is selected: before that, a drag over it moves the map.
+  const holds = !state.commenting && !tool && e.button === 0 && Boolean(hit)
+    && (hit !== 'zone' || grip || (state.sel?.type === 'zone' && state.sel.id === id));
+  drag = { from: at, last: at, moved: false, hit, id, corner, grip, holds };
+  if (!holds) return;
+  drag.start = fromClient([e.clientX, e.clientY]);
+  drag.draft = holding(drag, corner);
+}
+
+const heldAt = e => {
+  const now = fromClient([e.clientX, e.clientY]);
+  return drag.draft([now[0] - drag.start[0], now[1] - drag.start[1]]);
+};
 
 function move(e) {
-  if (!drag) return;
+  if (!drag || !e.isPrimary) return;
   const at = spot(e);
   if (!drag.moved && Math.hypot(at[0] - drag.from[0], at[1] - drag.from[1]) < 4) return;
   drag.moved = true;
-  if (drag.holds) draft = heldAt(at);
+  if (drag.holds) draft = heldAt(e);
   else {
     view.x += at[0] - drag.last[0];
     view.y += at[1] - drag.last[1];
@@ -128,13 +188,17 @@ function move(e) {
 }
 
 function up(e) {
-  if (!drag) return;
+  if (!drag || !e.isPrimary) return;
   const { hit, id, corner, moved, holds } = drag;
   if (state.commenting) { /* the click was for a comment */ }
   else if (holds) {
-    select(hit === 'point' ? { type: 'point', id } : { type: 'zone', id, corner });
-    if (moved || hit === 'mid') commit(heldAt(spot(e)));
+    select(hit === 'point' ? { type: 'point', id } : hit === 'cut' ? { type: 'cut' } : { type: 'zone', id, corner });
     draft = null;
+    if (moved || hit === 'mid') {
+      const done = heldAt(e);
+      if (hit === 'cut') draft = done;   // shown until its place is known
+      commit(done, drag);
+    }
   } else if (!moved && tool) {
     addAt(tool, toMap(spot(e)));
     tool = null;
@@ -193,7 +257,8 @@ let under = null;    // the map position under the pointer
 
 const said = () => (tool ? `Click the map to place the ${tool}. Esc cancels.`
   : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
-    : draft ? `x ${draft.at[0]}, y ${draft.at[1]}` : under ? `x ${under[0]}, y ${under[1]}` : '');
+    : draft ? draft.said : [state.sel?.type === 'cut' && aboutCut(), under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
+const aboutCut = () => `${outcome && same(outcome.cut, state.doc.map.cut) ? outcome.text : 'Drag a handle to resize the playable area, its edge to move it.'} ${cutLimits()}`;
 
 function track(e) {
   if (!state.doc) return;
@@ -202,8 +267,13 @@ function track(e) {
   hint.textContent = said();
 }
 
+let asked = null;   // the map whose cuts were asked for
 export function drawMap(el) {
   if (!svg) setUp(el);
+  if (asked !== state.doc.map.stock) {
+    asked = state.doc.map.stock;
+    readCuts().catch(() => {});   // a drag asks again, and says what is wrong
+  }
   if (!view.k) fit();
   const { doc } = state;
   const href = api.pictureUrl(doc.map.stock);
@@ -216,13 +286,17 @@ export function drawMap(el) {
   }
   picture.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
   picture.nextSibling?.remove();
-  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, playable: stockMap()?.playable })));
+  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, playable: stockMap()?.playable, area: state.doc.map.cut ?? wholeArea(), size: size() })));
   svg.setAttribute('class', tool ? 'adding' : drag && !drag.holds ? 'panning' : '');
   hint.textContent = said();
 
   const adder = name => button(`Add ${name}`, () => { tool = tool === name ? null : name; update(); },
     tool === name ? 'on' : '', { 'data-key': `add-${name}` });
+  const onCut = state.sel?.type === 'cut';
   refresh(tools, adder('point'), adder('zone'),
+    button('Playable area', () => update({ sel: onCut ? null : { type: 'cut' }, layers: { ...state.layers, 'Playable area': true } }),
+      onCut ? 'on' : '', { 'data-key': 'edit-cut' }),
+    onCut && doc.map.cut && button('Whole map', () => setCut(null), '', { 'data-key': 'whole-map' }),
     button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': 'Zoom in' }),
     button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': 'Zoom out' }),
     button('Fit', () => { view.k = 0; view.own = false; update(); }, '', { 'data-key': 'zoom-fit' }));

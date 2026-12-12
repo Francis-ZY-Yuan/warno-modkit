@@ -163,7 +163,14 @@ svg .grid{stroke:var(--ink);stroke-opacity:.13;pointer-events:none}
 svg .tickmark{stroke:var(--ink);stroke-width:1.5;pointer-events:none}
 svg .gridnum{font-size:11px;fill:var(--ink-dim);stroke:var(--well)}
 svg .playable{fill:none;stroke:#fff;stroke-opacity:.8;stroke-width:1.5;stroke-dasharray:2 4;pointer-events:none}
-svg .cut{fill:none;stroke:var(--mark);stroke-width:1.5;pointer-events:none}
+svg .cut{fill:none;stroke:var(--mark);stroke-width:1.5;pointer-events:none} svg .cut.sel{stroke-width:3} svg .cut.whole:not(.sel){stroke-opacity:.6}
+svg .unplayed{fill:var(--well);fill-opacity:.55;pointer-events:none}
+svg .pulled{fill:none;stroke:#fff;stroke-dasharray:4 4;pointer-events:none}
+svg .edge{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:move}
+svg .reach{fill:transparent} svg .handle>:not(.reach){pointer-events:none}
+svg .cutgrip{fill:var(--mark);stroke:var(--mark-ink);stroke-width:1.5}
+svg .handle.n,svg .handle.s{cursor:ns-resize} svg .handle.e,svg .handle.w{cursor:ew-resize}
+svg .handle.nw,svg .handle.se{cursor:nwse-resize} svg .handle.ne,svg .handle.sw{cursor:nesw-resize}
 svg .player{stroke:var(--friend);fill:var(--friend-fill)} svg .enemy{stroke:var(--foe);fill:var(--foe-fill)}
 svg .head{stroke:none;pointer-events:none}
 svg .head.player{fill:var(--friend)} svg .head.enemy{fill:var(--foe)} svg .head.arrival{fill:var(--arrival)} svg .head.proposed{fill:var(--mark)}
@@ -173,11 +180,11 @@ svg .route.proposed{stroke:var(--mark);stroke-dasharray:6 4}
 svg .zone{stroke-width:2;fill-opacity:.22;cursor:pointer}
 svg .zone.deploy{stroke-dasharray:9 3}
 svg .zone.ref{stroke-width:5}
-svg .zone.sel{stroke:var(--mark);stroke-width:3}
+svg .zone.sel{stroke:var(--mark);stroke-width:3;cursor:move}
 svg .point{fill:#fff;stroke:#10140e;stroke-width:1.5;cursor:move}
 svg .point.sel{fill:var(--mark)} svg .point.ref{stroke:var(--mark);stroke-width:4}
-svg .corner{fill:#fff;stroke:var(--mark);stroke-width:2;cursor:move} svg .corner.sel{fill:var(--mark)}
-svg .mid{fill:var(--well);fill-opacity:.8;stroke:var(--mark);stroke-width:1.5;cursor:copy}
+svg .corner{fill:#fff;stroke:var(--mark);stroke-width:2} svg .corner.sel{fill:var(--mark)}
+svg .mid{fill:var(--well);fill-opacity:.8;stroke:var(--mark);stroke-width:1.5} svg [data-hit=mid]{cursor:copy} svg [data-hit=corner]{cursor:move}
 svg .unit{stroke-width:1.5;fill-opacity:.95;pointer-events:none} svg .unit.player{fill:var(--friend-deep)} svg .unit.enemy{fill:var(--foe-deep)}
 svg .ghost{stroke:var(--mark);stroke-width:2.5;stroke-dasharray:6 4;fill:var(--mark);fill-opacity:.12;pointer-events:none}
 svg .ghost.gone{stroke:var(--bad);fill:none}

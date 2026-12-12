@@ -24,6 +24,9 @@ MAP = {"id": "DemoValley", "size": [768, 1024],
        "playable": [[LEFT, TOP], [RIGHT, TOP], [RIGHT, BOTTOM], [LEFT, BOTTOM]]}
 UNITS = [{"id": f"Demo_{kind}_{n}", "label": f"Demo {kind.lower()} {n}"}
          for kind in ("Tank", "Rifles", "Truck", "Scout", "Gun") for n in (1, 2, 3)]
+CUTS = sorted(([x0, y0, x1, y1] for x0 in range(LEFT, RIGHT, 108) for x1 in range(x0 + 108, RIGHT + 1, 108)
+               for y0 in range(TOP, BOTTOM, 120) for y1 in range(y0 + 120, BOTTOM + 1, 120)),
+              key=lambda b: (b[0] - b[2]) * (b[3] - b[1]))
 
 # Windows may take the type of .js from the registry, and a browser refuses a module served as text/plain.
 mimetypes.add_type("text/javascript", ".js")
@@ -189,6 +192,10 @@ def create_mock() -> FastAPI:
     @app.get("/api/units")
     def units(q: str = "", limit: int = 50):
         return [u for u in UNITS if q.lower() in f"{u['id']} {u['label']}".lower()][:limit]
+
+    @app.get("/api/maps/{map_id}/cuts")
+    def cuts(map_id: str):
+        return {"boxes": CUTS}
 
     @app.get("/api/ops")
     def list_ops():

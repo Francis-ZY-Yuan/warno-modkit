@@ -32,6 +32,35 @@ class TestWebFiles(unittest.TestCase):
             self.assertNotRegex(path.read_text("utf-8"), r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", path.name)
 
 
+class TestMapAndForces(unittest.TestCase):
+    """The map's boxes against the routes they read (Contract 3)."""
+
+    def setUp(self):
+        self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
+
+    def test_its_calls_are_routes_of_the_server_and_the_mock(self):
+        calls = re.findall(r"call\('GET', [`'](/(?:maps|units)[^`'?]*)", self.js["api"])
+        self.assertEqual(len(calls), 3)
+        for app in (create_app(), mock_api.create_mock()):
+            served = {re.sub(r"\{\w+\}", "{}", path) for path in app.openapi()["paths"]}
+            for path in calls:
+                self.assertIn("/api" + re.sub(r"\$\{\w+\(\w+\)\}", "{}", path), served)
+
+    def test_a_dragged_area_gives_way_to_one_the_map_allows(self):
+        settle = re.search(r"async function settleCut\(.+?\n\}", self.js["map"], re.S).group(0)
+        self.assertIn("nearest(boxes, box)", settle)
+        self.assertNotIn("setCut(box)", settle)
+        self.assertRegex(self.js["map"], r"put\(doc\.map, 'cut', box, 'map'\)")
+        self.assertIn("top === 'map' && a === 'cut'", self.js["doc"])   # its failed check leads to it
+
+    def test_every_handle_has_its_cursor(self):
+        grips = re.findall(r"'(\w+)'", re.search(r"GRIPS = \[(.+?)\]", self.js["boxes"]).group(1))
+        self.assertEqual(set(grips), {"n", "e", "s", "w", "nw", "ne", "se", "sw"})
+        style = (mock_api.WEB / "style.css").read_text("utf-8")
+        for grip in grips:
+            self.assertRegex(style, rf"\.handle\.{grip}\b[^}}]*cursor:\w+-resize")
+
+
 class TestBuildTab(unittest.TestCase):
     """The Build tab against the server's side of the trial loop (Contract 4)."""
 
@@ -79,6 +108,10 @@ class TestMock(unittest.TestCase):
         self.assertIn("js/main.js", self.http.get("/").text)
         self.assertTrue(self.http.get("/js/main.js").headers["content-type"].startswith("text/javascript"))
         self.assertTrue(self.http.get("/api/maps/DemoValley/picture").content.startswith(b"\x89PNG"))
+
+    def test_a_map_has_cuts(self):
+        boxes = self.http.get("/api/maps/DemoValley/cuts").json()["boxes"]
+        self.assertTrue(all(x0 < x1 and y0 < y1 for x0, y0, x1, y1 in boxes))
 
     def test_patch_history_and_restore(self):
         made = self.http.post("/api/ops", json={"name": "Patch Test", "map": "DemoValley"}).json()

@@ -4,7 +4,8 @@ import * as api from './api.js';
 import { state, select, edit, change } from './store.js';
 import { pointer } from './patch.js';
 import { clock, rename, setMember, uses, SIDES } from './doc.js';
-import { removeCorner, removeItemAsked } from './map.js';
+import { addCorner, removeCorner, removeItemAsked, setCut } from './map.js';
+import { boxOf, cutLimits, isBox, sized, wholeArea } from './boxes.js';
 
 function renamer(type, item) {
   return field(`id-${item.id}`, item.id, typed => {
@@ -62,23 +63,40 @@ const PANELS = {
       row('Kind', choice(`kind-${z.id}`, z.kind, ['deploy', 'command'], set('kind'))),
       row('Side', choice(`side-${z.id}`, z.side, SIDES, set('side'))),
       row('Points', number(`points-${z.id}`, z.points ?? 0, set('points'))),
+      row('Size', sized(boxOf(z.ring))),
       row('Corners', `${z.ring.length}${corner != null ? `, corner ${corner + 1} selected` : ''}`),
       h('div', { class: 'btns' },
         corner != null && button('Delete corner', () => removeCorner(z.id, corner), '', { disabled: z.ring.length <= 3 }),
+        isBox(z.ring) && button('Add a corner', () => addCorner(z.id)),
         button('Delete zone', () => removeItemAsked('zone', z.id))),
       usedBy(z.id)];
+  },
+  cut(box) {
+    const at = box ?? wholeArea();
+    return [h('h5', {}, 'Playable area'),
+      row('Area', box ? 'A part of the map' : 'The whole map'), row('Size', sized(at)),
+      row('Top left', `x ${Math.round(at[0])}, y ${Math.round(at[1])}`),
+      h('p', { class: 'dim' }, 'Drag its handles on the map. Only some areas can be cut out of a map, so it takes the nearest of those. Zones and points left outside stay where they are, and the checks name them.'),
+      cutLimits() && h('p', { class: 'caution' }, cutLimits()),
+      box && h('div', { class: 'btns' }, button('Play on the whole map', () => setCut(null)))];
   },
   beat: b => [h('h5', {}, 'Beat'), row('Name', b.id), row('Label', b.label), row('Kind', b.kind),
     row('Starts at', clock(b.at_s)), settings(b.params)],
   flow: flow => [h('h5', {}, 'Mission'), row('Recipe', flow.recipe), settings(flow.params)],
   operation: ({ identity, map, zones, points }) => [h('h5', {}, 'Operation'),
     row('Name', field('op-name', identity.name, renameOp)), row('Scenario', identity.scenario), row('Map', map.stock),
+    row('Playable area', map.cut ? sized(map.cut) : 'The whole map'),
     row('On the map', `${counted(zones, 'zone')}, ${counted(points, 'point')}`),
     h('p', { class: 'dim' }, 'Select a zone or a point to edit it.')],
 };
 
 export function drawInspector(el) {
   const { sel, doc } = state;
+  if (sel?.type === 'cut') {
+    el.dataset.ptr = '/map/cut';
+    refresh(el, PANELS.cut(doc.map.cut));
+    return;
+  }
   const list = { point: doc.points, zone: doc.zones, beat: doc.flow.beats }[sel?.type];
   const item = sel?.type === 'flow' ? doc.flow : list?.find(x => x.id === sel.id);
   el.dataset.ptr = !item ? '' : sel.type === 'flow' ? '/flow'

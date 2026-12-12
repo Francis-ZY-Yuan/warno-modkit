@@ -1,9 +1,11 @@
 // What is drawn over the map picture. Document positions are minimap px; shapes are drawn in screen px, so lines and
-// handles keep their size at every zoom. Elements the mouse can take hold of carry data-hit, data-id and data-corner.
+// handles keep their size at every zoom. Elements the pointer can take hold of carry data-hit, and data-id, data-corner
+// and data-grip where they have one.
 import { s } from './dom.js';
 import { state } from './store.js';
 import { pointer } from './patch.js';
 import { refersTo, same, SIDES } from './doc.js';
+import { boxOf, gripAt, GRIPS, isBox, sized } from './boxes.js';
 
 export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
 
@@ -34,15 +36,31 @@ export function sheetFrame([w, t], toScreen, k, box) {
   return s('g', {}, s('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: 'frame' }), lines);
 }
 
-// `draft` is a point or corner being dragged: it stands in for the document's own position.
-export function overlay({ toScreen, draft, playable }) {
+// A handle: what is seen, over a larger square to take hold of, large enough for a finger.
+const handle = ([x, y], shape, hit, title) => s('g', { class: `handle ${hit['data-grip'] ?? ''}`, ...hit },
+  s('rect', { x: x - 13, y: y - 13, width: 26, height: 26, class: 'reach', ...hit }), shape, title && s('title', {}, title));
+const square = ([x, y], cls, r = 5) => s('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, class: cls });
+
+// `draft` is what is being dragged (map.js): it stands in for the document's own position. `area` is the box that is
+// played on: the document's cut, or the whole map's.
+export function overlay({ toScreen, draft, playable, area, size: sheetSize }) {
   const { doc, layers, sel, preview } = state;
   const beat = sel?.type === 'beat' ? doc.flow.beats.find(b => b.id === sel.id) : sel?.type === 'flow' ? doc.flow : null;
   const path = ring => ring.map(p => toScreen(p).join()).join(' ');
   const drafted = (type, id) => draft?.type === type && draft.id === id;
   const chosen = (type, id) => sel?.type === type && sel.id === id;
   const pointAt = p => (drafted('point', p.id) ? draft.at : p.at);
-  const ringOf = z => (drafted('zone', z.id) ? z.ring.toSpliced(draft.corner, draft.insert ? 0 : 1, draft.at) : z.ring);
+  const ringOf = z => (drafted('zone', z.id) ? draft.ring : z.ring);
+
+  const rect = ([x0, y0, x1, y1]) => {
+    const [[x, y], [right, bottom]] = [toScreen([x0, y0]), toScreen([x1, y1])];
+    return { x, y, width: right - x, height: bottom - y };
+  };
+  // A side too short on the screen has no handle between its corners.
+  const gripsOf = box => {
+    const { width, height } = rect(box);
+    return GRIPS.filter(grip => grip.length === 2 || ('ns'.includes(grip) ? width : height) >= 60);
+  };
 
   function zone(z) {
     const ring = ringOf(z);
@@ -57,14 +75,22 @@ export function overlay({ toScreen, draft, playable }) {
     const z = doc.zones.find(it => chosen('zone', it.id));
     if (!z) return [];
     const ring = ringOf(z);
+    const hit = (name, rest) => ({ 'data-hit': name, 'data-id': z.id, ...rest });
+    if (isBox(ring)) {   // its corners and sides resize it; with another corner it becomes a free shape
+      const box = boxOf(ring);
+      return gripsOf(box).map(grip => {
+        const at = gripAt(box, grip);
+        const corner = ring.findIndex(p => same(p, at));
+        return handle(toScreen(at), square(toScreen(at), corner >= 0 && sel.corner === corner ? 'corner sel' : 'corner'),
+          hit('zone', { 'data-grip': grip, ...(corner >= 0 && { 'data-corner': corner }) }));
+      });
+    }
     const mids = draft ? [] : ring.map((p, i) => {
       const [cx, cy] = toScreen(middle([p, ring[(i + 1) % ring.length]]));
-      return s('circle', { cx, cy, r: 5, class: 'mid', 'data-hit': 'mid', 'data-id': z.id, 'data-corner': i + 1 }, s('title', {}, 'Add a corner'));
+      return handle([cx, cy], s('circle', { cx, cy, r: 5, class: 'mid' }), hit('mid', { 'data-corner': i + 1 }), 'Add a corner');
     });
-    return [...mids, ...ring.map((p, i) => {
-      const [x, y] = toScreen(p);
-      return s('rect', { x: x - 5, y: y - 5, width: 10, height: 10, class: sel.corner === i ? 'corner sel' : 'corner', 'data-hit': 'corner', 'data-id': z.id, 'data-corner': i });
-    })];
+    return [...mids, ...ring.map((p, i) =>
+      handle(toScreen(p), square(toScreen(p), sel.corner === i ? 'corner sel' : 'corner'), hit('corner', { 'data-corner': i })))];
   }
 
   function point(p) {
@@ -109,12 +135,26 @@ export function overlay({ toScreen, draft, playable }) {
     return arrows(stops.map(p => (of === doc ? pointAt(p) : p.at)), cls);
   }
 
-  function cut([x0, y0, x1, y1]) {
-    const [x, y] = toScreen([x0, y0]);
-    const [right, bottom] = toScreen([x1, y1]);
-    return s('g', {}, s('rect', { x, y, width: right - x, height: bottom - y, class: 'cut' }),
-      s('text', { x: x + 6, y: y + 16 }, 'Map cut'));
+  const pulled = draft?.type === 'cut' ? draft : null;   // the box as it is dragged, and where it would come to lie
+  const played = pulled ? pulled.snap ?? pulled.box : area;
+
+  function cut() {
+    const r = rect(played);
+    const cutNow = pulled || doc.map.cut;
+    const sheet = rect([0, 0, ...sheetSize]);
+    const frame = ({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}Z`;
+    return s('g', { 'data-ptr': pointer('map', 'cut') },
+      cutNow && s('path', { d: frame(sheet) + frame(r), 'fill-rule': 'evenodd', class: 'unplayed' }),
+      s('rect', { ...r, class: `cut${sel?.type === 'cut' ? ' sel' : ''}${cutNow ? '' : ' whole'}` }),
+      pulled && s('rect', { ...rect(pulled.box), class: 'pulled' }),
+      s('rect', { ...r, class: 'edge', 'data-hit': 'cut' }),
+      s('text', cutNow && r.y > MARGIN.y + 24 ? { x: r.x, y: r.y - 12 } : { x: r.x + 12, y: r.y + 20 }, cutNow ? `Playable area, ${sized(played)}` : 'Playable area: the whole map'));
   }
+
+  const cutHandles = () => gripsOf(pulled ? pulled.box : area).map(grip => {
+    const at = toScreen(gripAt(pulled ? pulled.box : area, grip));
+    return handle(at, square(at, 'cutgrip', sel?.type === 'cut' ? 6 : 4), { 'data-hit': 'cut', 'data-grip': grip }, 'Resize the playable area');
+  });
 
   // What a proposal adds, moves or removes, over what is there now.
   function ghosts(next) {
@@ -148,11 +188,12 @@ export function overlay({ toScreen, draft, playable }) {
 
   return s('g', {},
     layers['Playable area'] && playable?.length > 0 && s('polygon', { points: path(playable), class: 'playable' }),
-    layers['Playable area'] && doc.map.cut && cut(doc.map.cut),
+    layers['Playable area'] && cut(),
     layers.Zones && doc.zones.map(zone),
     sel?.type === 'beat' && route(doc, beat, beat?.params.side === 'ally' ? 'player' : 'enemy'),
     layers.Arrivals && doc.arrivals?.map(a => arrival(a, 'arrival')),
     layers.Units && doc.points.map(units),
+    layers['Playable area'] && cutHandles(),
     layers.Zones && handles(),
     layers.Points && doc.points.map(point),
     preview && ghosts(preview.doc));
