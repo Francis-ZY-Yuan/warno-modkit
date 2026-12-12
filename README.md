@@ -53,6 +53,11 @@ Systems ([NOTICE](NOTICE)).
 
 `warno-ops` depends on `warno-core`; installing it brings both.
 
+**WARNO Studio** is for making an Operation without writing Python: you edit the map, the forces, the deck and the texts
+in your browser, and an AI of your choice, cloud or local, can propose changes that you apply or discard. It needs no
+Claude Code. [Its README](components/studio/README.md) says how to start it and add an AI. In development: no Operation
+built with it has been played yet.
+
 ### Skills
 
 | Skill | Plugin | Use it to |
@@ -210,8 +215,8 @@ If pip cannot fetch setuptools, install `setuptools>=69` once and add `--no-buil
 - **Tests:** one run configuration per component. Run > Edit Configurations > + > Python, switch the target from
   script to module, and set:
   - module: `unittest`
-  - parameters: `discover -s components/core/tests -t components/core/tests` (and `components/ops/...` for the
-    second)
+  - parameters: `discover -s components/core/tests -t components/core/tests` (and `components/ops/...`,
+    `components/studio/...` for the others)
   - working directory: the repository root
   - interpreter: the project's `.venv`
 - **Imports:** if the editor doesn't resolve `modkit.*` or the examples' packages, mark each `components/<name>/src`
