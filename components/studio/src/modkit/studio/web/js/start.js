@@ -1,7 +1,6 @@
 // The start screen: the Operations in the workspace, and a new one.
 import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
-import { forgetChat } from './chats.js';
 import { state, update, fail } from './store.js';
 
 async function create(event) {
@@ -10,7 +9,6 @@ async function create(event) {
   elements.create.disabled = true;
   try {
     const made = await api.createOp(elements.title.value.trim(), elements.map.value);
-    forgetChat(made.id);   // an earlier Operation may have had this id
     elements.title.value = '';
     location.hash = encodeURIComponent(made.id);
   } catch (error) { fail(error); } finally { elements.create.disabled = false; }
@@ -27,7 +25,6 @@ async function deleted(o) {
   if (!confirm(`Delete ${o.name}? Its folder, history included, moves to .deleted in the workspace folder.`)) return;
   try {
     await api.deleteOp(o.id);
-    forgetChat(o.id);
   } catch (error) { fail(error); }
   update({ ops: await api.ops() });
 }

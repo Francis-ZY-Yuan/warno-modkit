@@ -10,6 +10,7 @@ import math
 import mimetypes
 import struct
 import sys
+import uuid
 import zlib
 from pathlib import Path
 
@@ -125,6 +126,7 @@ def check(doc: dict) -> list[dict]:
     return out
 
 
+TIME = "2030-01-01T00:00:00Z"
 GAME = "000003"   # the installed game build: newer than the ones the mock's kit is verified on
 
 PROPOSAL = {
@@ -261,25 +263,80 @@ def create_mock() -> FastAPI:
             after = patched(op.doc, PROPOSAL["patch"])
         except (KeyError, IndexError):
             return {"reply": "The mock AI only knows how to change Demo Ridge.", "proposal": None}
-        pid = f"p{len(op.proposals) + 1}"
-        op.proposals[pid] = {"author": f"ai:{body['provider']}", "head": op.head, "open": True}
+        pid = uuid.uuid4().hex
+        op.proposals[pid] = {"id": pid, **PROPOSAL, "head": op.head, "author": f"ai:{body['provider']}",
+                             "checks": check(after)}
         return {"reply": "A second wave could cross at the ford, south-east of the bridge.",
-                "proposal": {"id": pid, **PROPOSAL, "checks": check(after)}}
+                "proposal": op.proposals[pid]}
+
+    @app.get("/api/ops/{op_id}/ai/proposals")
+    def waiting(op_id: str):
+        return list(ops[op_id].proposals.values())
+
+    @app.post("/api/ops/{op_id}/ai/proposals")
+    def propose(op_id: str, body: dict = Body()):
+        op = ops[op_id]
+        try:
+            after = patched(op.doc, body["patch"])
+        except (KeyError, IndexError) as wrong:
+            return error(f"The change does not fit the document: {wrong}")
+        pid = uuid.uuid4().hex
+        op.proposals[pid] = {"id": pid, "patch": body["patch"], "summary": body["summary"], "head": op.head,
+                             "author": body["author"], "checks": check(after)}
+        return op.proposals[pid]
 
     @app.post("/api/ops/{op_id}/ai/proposals/{pid}/apply")
     def apply(op_id: str, pid: str):
         proposal = ops[op_id].proposals.get(pid)
-        if not proposal or not proposal["open"]:
+        if not proposal:
             return error("That proposal is gone.", 404)
         if proposal["head"] != ops[op_id].head:
             return error("The Operation has changed since this proposal was made; ask the AI again.", 409)
-        proposal["open"] = False
-        return change(ops[op_id], PROPOSAL["patch"], PROPOSAL["summary"], proposal["author"])
+        del ops[op_id].proposals[pid]
+        return change(ops[op_id], proposal["patch"], proposal["summary"], proposal["author"])
 
     @app.delete("/api/ops/{op_id}/ai/proposals/{pid}")
     def discard(op_id: str, pid: str):
-        ops[op_id].proposals[pid]["open"] = False
+        ops[op_id].proposals.pop(pid, None)
         return {}
+
+    comments: list[dict] = []
+
+    def comment(comment_id: str) -> dict:
+        return next(c for c in comments if c["id"] == comment_id)
+
+    @app.get("/api/comments")
+    def get_comments():
+        return {"file": "mock/comments.jsonl", "comments": comments}
+
+    @app.post("/api/comments")
+    def add_comment(body: dict = Body()):
+        n = 1 + max((c["n"] for c in comments if c["op"] == body["op"]), default=0)
+        comments.append({**body, "id": uuid.uuid4().hex, "n": n, "time": TIME, "status": "open", "replies": []})
+        return comments[-1]
+
+    @app.patch("/api/comments/{comment_id}")
+    def change_comment(comment_id: str, body: dict = Body()):
+        comment(comment_id).update(body)
+        return comment(comment_id)
+
+    @app.post("/api/comments/{comment_id}/replies")
+    def reply(comment_id: str, body: dict = Body()):
+        comment(comment_id)["replies"].append({**body, "time": TIME})
+        return comment(comment_id)
+
+    @app.delete("/api/comments/{comment_id}")
+    def delete_comment(comment_id: str):
+        comments.remove(comment(comment_id))
+        return {}
+
+    @app.get("/api/agent/status")
+    def agent_status():
+        return {"last_seen": None, "name": None}
+
+    @app.get("/api/agent/command")
+    def agent_command():
+        return {"command": "python", "args": ["-m", "modkit.studio.mcp_server"]}
 
     app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

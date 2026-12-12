@@ -34,17 +34,20 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | Class | What it is |
 | --- | --- |
 | `button`, `.go`, `.on`, `.bare` | A control; the one main action of a panel; a switched-on toggle; a quiet action in a row or a heading |
-| `.paper` | A slip. Inside it the fields, buttons, `.dim`, `.ok`, `.bad` and `.caution` take their paper colours by themselves. `dialog`, an open `.prop`, the version popover and the comment note are paper without the class |
+| `.paper` | A slip. Inside it the fields, buttons, `.dim`, `.ok`, `.bad` and `.caution` take their paper colours by themselves. `dialog`, an open `.prop` and the comment note are paper without the class |
 | `.page`, `h2`, `h3` | A tab's sheet, its title, its sections |
 | `h5` | A panel's heading |
 | `.row`, `.pair`, `.btns` | A label and its field; two fields side by side; a line of buttons |
 | `table`, `td.num`, `td.act`, `td.key`, `tr.on` | A ledger: the fields show their border on hover. A number; the remove button; a token; the selected row |
 | `.add`, `.combo` | The dashed "add one" field under a table; a search field with its list |
 | `.beat`, `.layer` | An entry and a switch in the left column |
-| `.prop`, `.prop.done`, `.msg`, `.ideas` | A proposal, open or settled; a message; the examples in an empty conversation |
+| `.prop`, `.prop.done` | A proposal, open or settled |
+| `.count` | How many wait for the modder, in a heading or on a button |
+| `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |
+| `.one`, `.thread`, `.said`, `.said.ai` | A comment in the list; its thread, and who said what |
 | `.oplist`, `.thumb`, `.newop` | The start screen's list, a map picture in it, the slip for a new Operation |
 | `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
-| `#version`, `#version-about` | The three game builds in the top bar, and what they mean (`js/version.js`) |
+| `#version`, `#agent` | The three game builds (`js/version.js`) and the agent's connection (`js/agent.js`), each with its slip |
 | `svg .frame .grid .tickmark .gridnum` | The map's margin, drawn by `sheetFrame` in `js/shapes.js` |
 | `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
 
@@ -58,6 +61,7 @@ are two wordings of one label; below 900 px the top bar shows the short one.
 - Write sentence case and whole sentences. An empty place says what goes there and how to add it.
 - Say a state in words as well as in colour.
 - Give a control a `data-key`: it keeps the focus over a redraw, and comments are pinned to it.
+- Put news from the server in the state with `updateQuietly`: it redraws the bar, the proposals and the comments, and no field.
 - Check 818, 1280 and 1920 px wide.
 
 ## Do not

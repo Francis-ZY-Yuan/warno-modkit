@@ -66,8 +66,8 @@ export function choice(key, value, options, commit, props = {}) {
 export const button = (text, onclick, cls, props) => h('button', { type: 'button', class: cls, onclick, ...props }, text);
 export const row = (name, ...value) => h('div', { class: 'row' }, h('span', {}, name), h('span', {}, ...value));
 
-export function toast(text) {
-  const el = h('div', { class: 'toast' }, text);
+export function toast(text, good) {
+  const el = h('div', { class: good ? 'toast good' : 'toast' }, text);
   $('toasts').append(el);
   setTimeout(() => el.remove(), 8000);
 }

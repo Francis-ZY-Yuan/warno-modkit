@@ -34,5 +34,5 @@ export function drawFlow(el) {
   });
   refresh(el, h('h5', {}, 'Flow (minutes:seconds)'),
     h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks,
-      !beats.length && h('p', {}, 'No waves or messages yet. Ask the AI to add one.')));
+      !beats.length && h('p', {}, 'No waves or messages yet. Ask your AI to add one.')));
 }

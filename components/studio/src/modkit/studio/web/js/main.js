@@ -2,7 +2,6 @@
 import * as api from './api.js';
 import { $ } from './dom.js';
 import { state, update, fresh, onDraw, fail, runChecks, settled } from './store.js';
-import { savedChat } from './chats.js';
 import { applyLayout, setUpGrip } from './layout.js';
 import { drawBar } from './bar.js';
 import { drawStart } from './start.js';
@@ -13,10 +12,11 @@ import { drawForces } from './forces.js';
 import { drawTexts } from './texts.js';
 import { drawFlow } from './flow.js';
 import { drawChecks } from './checks.js';
-import { drawAi } from './ai.js';
+import { drawProposals } from './proposals.js';
+import { keepLooking, loadCommand, look } from './agent.js';
 import { drawHistory } from './history.js';
 import { drawBuild } from './build.js';
-import { drawComments } from './comments.js';
+import { drawComments, drawTalk } from './comments.js';
 
 const PAGES = { map: drawMap, forces: drawForces, texts: drawTexts, history: drawHistory, build: drawBuild };
 
@@ -36,16 +36,23 @@ function draw() {
   drawInspector($('inspector'));
   drawFlow($('flow'));
   drawChecks($('checks'));
-  drawAi($('ai'));
+  drawProposals($('proposals'));
+  drawTalk($('talk'));
 }
 
-onDraw(() => { draw(); drawComments(); });
+function drawNews() {
+  drawBar($('bar'));
+  if (state.doc) { drawProposals($('proposals')); drawTalk($('talk')); }
+  drawComments();
+}
+
+onDraw(() => { draw(); drawComments(); }, drawNews);
 
 // The address names the open Operation, so a reload or the back button lands where it should.
 async function route() {
   const id = decodeURIComponent(location.hash.slice(1));
   if (id === (state.opId ?? '')) return;
-  update({ ...fresh(), opId: id || null, chat: id ? savedChat(id) : [] });
+  update({ ...fresh(), opId: id || null });
   if (!id) { update({ ops: await api.ops() }); return; }
   try {
     await settled();   // edits still on their way, perhaps to this Operation
@@ -53,6 +60,7 @@ async function route() {
     if (state.opId !== id) return;
     fitMap();
     update({ doc, head });
+    look();
     runChecks();
   } catch (error) {
     fail(error);
@@ -67,5 +75,6 @@ const load = async (key, request) => {
 addEventListener('hashchange', () => route().catch(fail));
 addEventListener('resize', () => update());
 setUpGrip($('grip'));
-await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), load('providers', api.providers)]);
+await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), loadCommand()]);
 route().catch(fail);
+keepLooking();

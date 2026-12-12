@@ -1,9 +1,8 @@
 // Three game builds side by side: the one installed here, the one this kit was played clean on, and the one the open
 // Operation was last built on. They should agree; a press says what it means when they do not.
-import { h, refresh } from './dom.js';
+import { h } from './dom.js';
 import { state } from './store.js';
-
-let about = null;
+import { slip } from './popover.js';
 
 // What the server knows. One from before these fields says only which build is installed and whether it is verified.
 function facts() {
@@ -46,23 +45,11 @@ function opPart({ game, op }) {
   return { ...part, level: 'caution', says: `This Operation was built for ${op.build}, but your game is ${game}. Build it again before you play it.` };
 }
 
-function place() {
-  const anchor = document.getElementById('version')?.getBoundingClientRect();
-  if (!anchor) return;
-  about.style.left = `${Math.max(8, Math.min(anchor.right - about.offsetWidth, innerWidth - about.offsetWidth - 8))}px`;
-  about.style.top = `${anchor.bottom + 6}px`;
-}
-
 export function versionControl() {
   if (!state.status) return null;
   const known = facts();
   const parts = [gamePart(known), kitPart(known), known.op && opPart(known)].filter(Boolean);
-  if (!about) {
-    about = h('div', { id: 'version-about', popover: 'auto', ontoggle: e => { if (e.newState === 'open') place(); } });
-    document.body.append(about);
-    addEventListener('resize', () => about.hidePopover());
-  }
-  refresh(about, h('dl', {}, parts.map(p => h('div', {}, h('dt', {}, p.name, h('span', { class: p.level }, p.value)), h('dd', {}, p.says)))));
+  slip('version-about', 'version', h('dl', {}, parts.map(p => h('div', {}, h('dt', {}, p.name, h('span', { class: p.level }, p.value)), h('dd', {}, p.says)))));
   return h('button', { type: 'button', id: 'version', popovertarget: 'version-about', 'data-key': 'version', title: 'What these game builds mean',
     'aria-label': `Game builds. ${parts.map(p => `${p.name}: ${p.value}`).join('. ')}` },
   parts.map(p => h('span', { class: p.level }, p.name, h('strong', {}, p.value))));

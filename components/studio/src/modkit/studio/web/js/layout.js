@@ -27,7 +27,6 @@ export const leftOpen = () => saved[leftKey()] ?? width() >= NARROW;
 export const rightOpen = () => saved[rightKey()] ?? !isDrawer();
 export const toggleLeft = () => keep(leftKey(), !leftOpen());
 export const toggleRight = () => keep(rightKey(), !rightOpen());
-export const showRight = () => { if (!rightOpen()) toggleRight(); };
 
 const limit = px => Math.round(Math.max(70, Math.min(px, $('editor').clientHeight * 0.7)));
 
@@ -43,9 +42,9 @@ export function applyLayout() {
   const tall = saved[stripKey()] ?? (width() < STACK ? 200 : 148);
   document.body.style.setProperty('--strip', `${limit(tall)}px`);
   refresh($('righthead'), button(rightOpen() ? '»' : '«', toggleRight, 'bare fold', { 'data-key': 'fold-right',
-    'aria-expanded': String(rightOpen()), 'aria-label': `${rightOpen() ? 'Hide' : 'Show'} the inspector and the AI`,
-    title: `${rightOpen() ? 'Hide' : 'Show'} the inspector and the AI` }),
-  !rightOpen() && h('span', { class: 'side' }, 'Inspector and AI'));
+    'aria-expanded': String(rightOpen()), 'aria-label': `${rightOpen() ? 'Hide' : 'Show'} the inspector, proposals and comments`,
+    title: `${rightOpen() ? 'Hide' : 'Show'} the inspector, proposals and comments` }),
+  !rightOpen() && h('span', { class: 'side' }, 'Inspector and proposals'));
 }
 
 // The bar above the flow: drag it, or use the arrow keys; a double click puts the height back.

@@ -2,27 +2,30 @@
 import * as api from './api.js';
 import { toast } from './dom.js';
 import { applied } from './patch.js';
-import { saveChat } from './chats.js';
 
 export const fresh = () => ({
   doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
-  chat: [], asking: false, preview: null, buildResult: null, building: false,
+  waiting: undefined, settled: [], preview: null, buildResult: null, building: false,
 });
 
+// `waiting`, `agent` and `talk` (the comments) are what the server last said: undefined before it answered, null when it
+// has no such route.
 export const state = {
-  ...fresh(), status: null, maps: [], ops: [], providers: [], provider: null, saving: 0, commenting: false,
+  ...fresh(), status: null, maps: [], ops: [], agent: undefined, talk: undefined, saving: 0, commenting: false,
   layers: { Zones: true, Points: true, Units: true, Arrivals: true, 'Playable area': true },
 };
 
 let draw = () => {};
+let drawQuietly = () => {};
+let quiet = false;
 let due = false;
 let pressed = false;
-export const onDraw = fn => { draw = fn; };
+export const onDraw = (all, some) => { draw = all; drawQuietly = some; };
 
 function redraw() {
-  if (!due || pressed) return;
-  due = false;
-  draw();
+  if (pressed) return;
+  if (due) { due = quiet = false; draw(); }
+  else if (quiet) { quiet = false; drawQuietly(); }
 }
 
 // Leaving a field saves it, and the press that left it may be on a button: no redraw until the button has had its
@@ -35,10 +38,16 @@ addEventListener('blur', e => { if (e.target === window) release(); });
 
 export function update(changes = {}) {
   Object.assign(state, changes);
-  if (changes.chat && changes.opId === undefined && state.opId) saveChat(state.opId, state.chat);
   if (due) return;
   due = true;
   setTimeout(redraw);   // after the focus has reached the next field
+}
+
+// News from the server redraws only the views that show it, never a field the modder may be typing in.
+export function updateQuietly(changes) {
+  Object.assign(state, changes);
+  quiet = true;
+  setTimeout(redraw);
 }
 
 export const select = (sel, tab) => update(tab ? { sel, tab } : { sel });
