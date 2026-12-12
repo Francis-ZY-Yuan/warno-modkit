@@ -3,6 +3,7 @@ import { h, button, choice, refresh } from './dom.js';
 import { state, update } from './store.js';
 import { isDrawer, rightOpen, toggleRight } from './layout.js';
 import { toggle } from './comments.js';
+import { versionControl } from './version.js';
 import { openProviders } from './providers.js';
 
 export const TABS = { map: 'Map', forces: 'Deck and forces', texts: 'Texts', history: 'History', build: 'Build' };
@@ -18,7 +19,7 @@ function pick(id) {
 }
 
 export function drawBar(el) {
-  const { doc, status } = state;
+  const { doc } = state;
   const ai = chosenProvider();
   refresh(el,
     doc && button('‹ Operations', () => { location.hash = ''; }, 'bare'),
@@ -28,10 +29,8 @@ export function drawBar(el) {
       button(name, () => update({ tab: id }), state.tab === id ? 'tab on' : 'tab',
         { 'data-key': `tab-${id}`, 'aria-current': state.tab === id && 'page' }))),
     state.saving > 0 && h('span', { class: 'dim' }, 'Saving…'),
+    versionControl(),
     h('span', { class: 'end' },
-      status?.configured && !status.verified && h('span', { class: 'chip', title: status.message },
-        h('span', { class: 'long' }, `Game build ${status.game_build} not verified`),
-        h('span', { class: 'short' }, `${status.game_build} unverified`)),
       ai && h('label', {}, h('span', { class: 'long' }, 'AI '), choice('provider', ai.id,
         state.providers.map(p => [p.id, p.configured ? p.id : `${p.id} (not set up)`]), pick)),
       button('Comment', toggle, state.commenting ? 'on' : '', { 'data-key': 'comment', 'data-comment-free': true,

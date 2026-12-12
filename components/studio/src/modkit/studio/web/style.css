@@ -29,7 +29,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 :focus-visible{outline:2px solid var(--mark);outline-offset:1px}
 
 /* ---- paper: the slips that ask for a decision */
-.paper,dialog,.prop:not(.done),#comments .note{background:var(--paper);color:var(--paper-ink);color-scheme:light;border:0;border-radius:var(--round);scrollbar-color:var(--paper-line) transparent;
+.paper,dialog,.prop:not(.done),#version-about,#comments .note{background:var(--paper);color:var(--paper-ink);color-scheme:light;border:0;border-radius:var(--round);scrollbar-color:var(--paper-line) transparent;
   .dim,th,label,.row>span:first-child{color:var(--paper-dim)}
   .ok{color:var(--paper-ok)} .bad{color:var(--paper-bad)} .caution{color:var(--paper-caution)}
   button{background:transparent;border-color:var(--paper-dim);color:var(--paper-ink)}
@@ -52,10 +52,21 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #bar .tab:hover{color:var(--ink);background:var(--table)}
 #bar .tab.on{background:var(--table);border-color:var(--line);color:var(--ink);font-weight:600}
 #bar .tab:focus-visible{outline-offset:-3px}
-#bar .end{display:flex;margin-left:auto;gap:6px;align-items:center}
+#bar .end{display:flex;gap:6px;align-items:center}
 #bar label{color:var(--ink-dim)} #bar select{color:var(--ink)}
 
-.chip{color:var(--caution);border:1px solid currentColor;border-radius:var(--round);padding:3px 8px}
+/* ---- the three game builds */
+#version{display:flex;padding:0;margin-left:auto;background:none;border-color:var(--line);overflow:hidden;line-height:1.2}
+#version:hover{border-color:var(--edge);background:var(--panel)}
+#version span{display:flex;gap:5px;align-items:baseline;padding:5px 9px;color:var(--ink-dim);font-size:var(--size-s)}
+#version span+span{border-left:1px solid var(--line)}
+#version strong{color:var(--ink);font-weight:600;font-size:var(--size-m)}
+#version .caution strong{color:var(--caution)} #version .bad strong{color:var(--bad)}
+#version .caution{box-shadow:inset 0 -2px var(--caution)} #version .bad{box-shadow:inset 0 -2px var(--bad)}
+#version-about{position:fixed;inset:auto;margin:0;width:min(400px,calc(100vw - 16px));padding:16px 18px;box-shadow:var(--lift)}
+#version-about dl{margin:0;display:grid;gap:14px}
+#version-about dt{font:600 14px var(--face);display:flex;justify-content:space-between;gap:12px}
+#version-about dd{margin:3px 0 0}
 
 /* ---- the start screen: a drawer of sheets, and the slip for a new one */
 #start{flex:1;overflow:auto;padding:var(--gap-5) var(--gap-4)}
@@ -109,6 +120,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .two-rows #bar:has(.tabs)::after{content:"";width:100%;order:1}   /* the tabs start a row of their own */
 .two-rows #bar .tabs{order:2;margin-left:0}
 .narrow #bar .tab{padding-left:9px;padding-right:9px}
+.two-rows #bar:has(.tabs) #version{order:3}
 .narrow #bar select{max-width:120px}
 .drawer #bar .short{display:inline} .drawer #bar .long{display:none}
 .drawer #editor{grid-template-columns:var(--left) minmax(0,1fr)}

@@ -1,14 +1,22 @@
 // Build: make the mod folder. The modder plays it; the studio never starts the game.
 import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
-import { state, update, fail } from './store.js';
+import { state, update, fail, runChecks } from './store.js';
 
 async function build() {
   const { opId } = state;
   let buildResult = null;
   update({ building: true, buildResult });
   try { buildResult = await api.build(opId); } catch (error) { fail(error); }
-  if (state.opId === opId) update({ building: false, buildResult });
+  if (state.opId !== opId) return;
+  update({ building: false, buildResult });
+  if (!buildResult?.ok || state.saving) return;
+  // The server records a build that worked in the document, which is a new version of it.
+  const now = await api.getOp(opId).catch(fail);
+  if (now && state.opId === opId && !state.saving && now.head !== state.head) {
+    update({ doc: now.doc, head: now.head });
+    runChecks();
+  }
 }
 
 export function drawBuild(el) {

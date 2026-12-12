@@ -125,6 +125,8 @@ def check(doc: dict) -> list[dict]:
     return out
 
 
+GAME = "000003"   # the installed game build: newer than the ones the mock's kit is verified on
+
 PROPOSAL = {
     "summary": "One new point, a wider crossing zone, one flank wave and its message.",
     "patch": [
@@ -170,8 +172,9 @@ def create_mock() -> FastAPI:
 
     @app.get("/api/status")
     def status():
-        return {"configured": True, "game_build": "000000", "verified": False, "checks_ready": True,
-                "message": "Invented data: this is the mock server."}
+        return {"configured": True, "game_build": GAME, "verified": False, "checks_ready": True,
+                "message": "Invented data: this is the mock server.", "verified_builds": ["000001", "000002"],
+                "install": {"found": True, "build": GAME}}
 
     @app.get("/api/maps")
     def maps():
@@ -223,6 +226,8 @@ def create_mock() -> FastAPI:
 
     @app.post("/api/ops/{op_id}/build")
     def build(op_id: str):
+        op = ops[op_id]
+        op.commit({**op.doc, "game_build": GAME}, f"Built for game version {GAME}", "hand")
         return {"ok": True, "out_dir": f"mock/{op_id}", "log": ["The mock server builds nothing."]}
 
     @app.get("/api/ops/{op_id}/history")

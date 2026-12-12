@@ -34,7 +34,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | Class | What it is |
 | --- | --- |
 | `button`, `.go`, `.on`, `.bare` | A control; the one main action of a panel; a switched-on toggle; a quiet action in a row or a heading |
-| `.paper` | A slip. Inside it the fields, buttons, `.dim`, `.ok`, `.bad` and `.caution` take their paper colours by themselves. `dialog`, an open `.prop` and the comment note are paper without the class |
+| `.paper` | A slip. Inside it the fields, buttons, `.dim`, `.ok`, `.bad` and `.caution` take their paper colours by themselves. `dialog`, an open `.prop`, the version popover and the comment note are paper without the class |
 | `.page`, `h2`, `h3` | A tab's sheet, its title, its sections |
 | `h5` | A panel's heading |
 | `.row`, `.pair`, `.btns` | A label and its field; two fields side by side; a line of buttons |
@@ -44,6 +44,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.prop`, `.prop.done`, `.msg`, `.ideas` | A proposal, open or settled; a message; the examples in an empty conversation |
 | `.oplist`, `.thumb`, `.newop` | The start screen's list, a map picture in it, the slip for a new Operation |
 | `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
+| `#version`, `#version-about` | The three game builds in the top bar, and what they mean (`js/version.js`) |
 | `svg .frame .grid .tickmark .gridnum` | The map's margin, drawn by `sheetFrame` in `js/shapes.js` |
 | `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
 
