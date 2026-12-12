@@ -35,37 +35,27 @@ outside the checkout.
 Every change is saved at once and is a commit: History shows who made it and restores any version. Deleting an
 Operation moves its folder to `.deleted` in the workspace.
 
-The AI is optional. It reads the Operation, looks up units and the toolkit's knowledge records, runs the checks on its
-idea, and then **proposes** a change. Show on map draws it dashed; nothing changes until you press Apply, and a proposal
-made for an earlier version is refused. What you write to it and the Operation go to the provider you choose.
+The AI is optional, and it is one you [connect](#connect-an-ai). It only **proposes** a change. Show on map draws it
+dashed; nothing changes until you press Apply, and a proposal made for an earlier version is refused.
 
 ## Comment on the app
 
 Press Comment in the top bar, or the `c` key, and click anything: a point on the map, a row of the deck, a button. Type a
 note and press Enter. The notes stay pinned where you put them, can be edited, resolved or deleted, and are kept in
-`comments.jsonl` in the workspace folder, one JSON object per line: give that path to an assistant, and it can read what
-you said about what. The list of comments has a Copy path button. Press `c` again to go back to editing.
+`comments.jsonl` in the workspace folder, one JSON object per line. An agent you [connected](#connect-an-ai) reads them
+and replies; to any other assistant, give that path (the list of comments has a Copy path button). Press `c` again to go back to editing.
 
-## Add an AI
+## Connect an AI
 
-Press AI settings (top right), then Add. Any server that speaks one of two formats will do:
+The studio has no chat window. You talk to an agent in its own program (Claude Desktop, Claude Code, or any other that
+speaks MCP), and it reaches the studio through the MCP server here:
 
-| | Type | Model | Address | Key |
-| --- | --- | --- | --- | --- |
-| Anthropic | Anthropic | a model's id | leave empty | your API key |
-| OpenAI | OpenAI-compatible | a model's id | leave empty | your API key |
-| Another service | OpenAI-compatible | its model's id | its address, usually ending in `/v1` | your API key |
-| Ollama, on your computer | OpenAI-compatible | a model you pulled | `http://127.0.0.1:11434/v1` | none |
+- It reads your Operations, looks up maps, units and the toolkit's knowledge records, and runs the checks on its ideas.
+- It **proposes** changes. Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
+- It reads the comments you pin on the page, replies under them, and can mark them resolved.
+- It reads what came of a build and of your play: the play sheet, your debrief and what the studio collected. It cannot
+  build or install, and it never starts the game.
 
-For Ollama, pull a model that supports tool calls (`ollama pull <model>`) and give it a context window large enough for
-the whole Operation; a small one forgets the document halfway. Keys are kept in `providers.json` in your user
-configuration folder (or in `MODKIT_STUDIO_HOME`) as plain text, and the page never shows them again. A key can also
-come from the environment: `MODKIT_STUDIO_KEY_<NAME>`.
-
-## Use Claude Desktop, Claude Code or another agent
-
-An agent you already have can work on your Operations through MCP. It reads them, looks things up, runs the checks and
-proposes; each proposal appears on the studio page with Apply and Discard, marked `ai:mcp`, and only you can apply it.
 The studio has no sign-in with a Claude subscription, because Anthropic does not let other apps offer that login without
 its approval; with a subscription, let your own Claude app drive the studio this way.
 
@@ -136,5 +126,6 @@ compile.build(doc, "build/studio/hold-the-neck")
 ## Develop
 
 `tests/mock_api.py` serves the page with invented data, for work on the UI without a game install. `tests/stub_ai.py` is
-a scripted AI on your own computer, for the whole AI path without a key. The page is plain JavaScript modules: no build
+a scripted AI on your own computer, for the built-in AI path without a key. That path (`modkit.studio.ai`: adapters for
+the Anthropic and OpenAI-compatible APIs, and their routes) is not surfaced in the page; MCP is how an AI is connected. The page is plain JavaScript modules: no build
 step.
