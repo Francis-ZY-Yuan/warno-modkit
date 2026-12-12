@@ -103,7 +103,7 @@ class Records(unittest.TestCase):
 
     def test_public_and_repr_hide_the_key(self):
         self.assertEqual(ANTHROPIC.public(), {"id": "claude", "kind": "anthropic", "model": "m-1", "base_url": "",
-                                              "configured": True})
+                                              "configured": True, "has_key": True})
         self.assertNotIn(KEY, repr(ANTHROPIC))
 
     def test_merge(self):

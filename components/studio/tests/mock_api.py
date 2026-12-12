@@ -156,7 +156,8 @@ def create_mock() -> FastAPI:
     app = FastAPI()
     ops = {"demo-ridge": Op(demo_doc())}
     image = picture(*MAP["size"])
-    providers = [{"id": "demo-ai", "kind": "anthropic", "model": "demo-model", "base_url": None, "configured": True}]
+    providers = [{"id": "demo-ai", "kind": "anthropic", "model": "demo-model", "base_url": None, "configured": True,
+                  "has_key": True}]
 
     def error(text: str, code: int = 422) -> JSONResponse:
         return JSONResponse({"error": text}, code)
@@ -202,6 +203,16 @@ def create_mock() -> FastAPI:
             return error(f"There is no Operation {op_id}.", 404)
         return {"id": op_id, "doc": ops[op_id].doc, "head": ops[op_id].head}
 
+    @app.delete("/api/ops/{op_id}")
+    def delete_op(op_id: str):
+        del ops[op_id]
+        return {}
+
+    @app.post("/api/ops/{op_id}/rename")
+    def rename_op(op_id: str, body: dict = Body()):
+        step = {"op": "replace", "path": "/identity/name", "value": body["name"]}
+        return change(ops[op_id], [step], f"Rename to {body['name']}", "hand")
+
     @app.post("/api/ops/{op_id}/patch")
     def patch_op(op_id: str, body: dict = Body()):
         return change(ops[op_id], body["patch"], body["message"], body["author"])
@@ -230,9 +241,12 @@ def create_mock() -> FastAPI:
 
     @app.put("/api/ai/providers")
     def put_providers(body: list[dict] = Body()):
-        had = {p["id"] for p in providers if p["configured"]}
+        had = {p["id"] for p in providers if p["has_key"]}
+
+        def has_key(p: dict) -> bool:
+            return bool(p["api_key"]) if p.get("api_key") is not None else p["id"] in had
         providers[:] = [{**{k: p.get(k) for k in ("id", "kind", "model", "base_url")},
-                         "configured": bool(p.get("api_key")) or p["id"] in had} for p in body]
+                         "configured": has_key(p), "has_key": has_key(p)} for p in body]
         return providers
 
     @app.post("/api/ops/{op_id}/ai/chat")

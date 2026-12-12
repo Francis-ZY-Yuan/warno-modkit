@@ -68,7 +68,7 @@ class TestMock(unittest.TestCase):
     def test_a_key_is_never_returned(self):
         sent = {"id": "x", "kind": "openai", "model": "m", "base_url": None, "api_key": "k"}
         got = self.http.put("/api/ai/providers", json=[sent]).json()
-        self.assertEqual(got, [{"id": "x", "kind": "openai", "model": "m", "base_url": None, "configured": True}])
+        self.assertEqual(got, [{"id": "x", "kind": "openai", "model": "m", "base_url": None, "configured": True, "has_key": True}])
 
 
 if __name__ == "__main__":

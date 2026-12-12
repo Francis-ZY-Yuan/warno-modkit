@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { $ } from './dom.js';
 import { state, update, fresh, onDraw, fail, runChecks, settled } from './store.js';
+import { savedChat } from './chats.js';
 import { drawBar } from './bar.js';
 import { drawStart } from './start.js';
 import { drawLeft } from './left.js';
@@ -39,7 +40,7 @@ onDraw(() => {
 async function route() {
   const id = decodeURIComponent(location.hash.slice(1));
   if (id === (state.opId ?? '')) return;
-  update({ ...fresh(), opId: id || null });
+  update({ ...fresh(), opId: id || null, chat: id ? savedChat(id) : [] });
   if (!id) { update({ ops: await api.ops() }); return; }
   try {
     await settled();   // edits still on their way, perhaps to this Operation

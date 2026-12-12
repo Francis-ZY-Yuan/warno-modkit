@@ -13,7 +13,8 @@ async function call(method, path, body) {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const why = data?.error ?? data?.detail;
-    throw new Error(typeof why === 'string' ? why : why ? JSON.stringify(why) : `${method} ${path}: ${res.status}`);
+    const text = typeof why === 'string' ? why : why ? JSON.stringify(why) : `${method} ${path}: ${res.status}`;
+    throw Object.assign(new Error(text), { status: res.status });
   }
   return data;
 }
@@ -27,6 +28,8 @@ export const units = (q, limit = 30) => call('GET', `/units?q=${encodeURICompone
 export const ops = () => call('GET', '/ops');
 export const createOp = (name, map) => call('POST', '/ops', { name, map });
 export const getOp = id => call('GET', op(id));
+export const renameOp = (id, name) => call('POST', `${op(id)}/rename`, { name });
+export const deleteOp = id => call('DELETE', op(id));
 export const patch = (id, steps, message) => call('POST', `${op(id)}/patch`, { patch: steps, message, author: 'hand' });
 export const checks = id => call('GET', `${op(id)}/checks`);
 export const build = id => call('POST', `${op(id)}/build`);

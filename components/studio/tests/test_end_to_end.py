@@ -45,6 +45,14 @@ class EditAndBuildTest(RealStudio):
         self.assertEqual(back["doc"], self.made["doc"])
         self.assertEqual(len(self.ok(self.http.get(f"{self.op}/history"))), 3)
 
+    def test_a_rename_reaches_the_texts_that_held_the_old_name(self):
+        self.patch({"op": "replace", "path": "/texts/SCENARIO_DEFINITION/ht_recap/US", "value": "My own words."})
+        doc = self.ok(self.http.post(f"{self.op}/rename", json={"name": "Last Stand"}))["doc"]
+        menu = doc["texts"]["SCENARIO_DEFINITION"]
+        self.assertEqual((doc["identity"]["name"], menu["ht_name"]["US"], menu["ht_recap"]["US"]),
+                         ("Last Stand", "Last Stand", "My own words."))
+        self.assertEqual(doc["identity"]["scenario"], self.made["doc"]["identity"]["scenario"])
+
     @unittest.skipIf(stock.setup_problem(), "no stock data configured")
     def test_checks_pass_and_the_build_writes_a_mod(self):
         self.patch({"op": "add", "path": "/zones/-", "value": {

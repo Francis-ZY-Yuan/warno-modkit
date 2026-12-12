@@ -5,7 +5,7 @@ import { state, update, change, fail } from './store.js';
 import { applied } from './patch.js';
 import { chosenProvider } from './bar.js';
 
-let log, input, send;
+let log, input, send, clear;
 let shown = 0;   // entries at the last draw: a new one scrolls into view
 
 export function draftMessage(text) {
@@ -40,12 +40,14 @@ const settle = (pid, outcome) => update({
 
 function apply(pid) {
   settle(pid, 'Applying…');
-  change(opId => api.applyProposal(opId, pid)).then(ok => settle(pid, ok ? 'Applied' : null));
+  let gone = false;   // applied or discarded in another tab, or the studio was restarted since
+  change(opId => api.applyProposal(opId, pid).catch(error => { gone = error.status === 404; throw error; }))
+    .then(ok => settle(pid, ok ? 'Applied' : gone ? 'No longer available. Ask again.' : null));
 }
 
 async function discard(pid) {
   try {
-    await api.discardProposal(state.opId, pid);
+    await api.discardProposal(state.opId, pid).catch(error => { if (error.status !== 404) throw error; });
     settle(pid, 'Discarded');
   } catch (error) { fail(error); }
 }
@@ -79,13 +81,15 @@ function setUp(el) {
   input = h('textarea', { 'aria-label': 'Message to the AI',
     onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); } } });
   send = button('Send', ask, 'go');
-  el.append(h('h5', {}, 'AI'), log, h('div', { class: 'ask' }, input, send));
+  clear = button('Clear', () => update({ chat: [], preview: null }), 'bare', { title: 'Forget this conversation' });
+  el.append(h('h5', {}, 'AI', clear), log, h('div', { class: 'ask' }, input, send));
 }
 
 export function drawAi(el) {
   if (!log) setUp(el);
   const ai = chosenProvider();
   send.disabled = state.asking || !ai;
+  clear.hidden = state.asking || !state.chat.length;
   input.placeholder = ai ? 'Ask for a change' : 'Set up an AI first (top right)';
   refresh(log,
     !state.chat.length && h('p', { class: 'dim' }, 'Describe a change. The AI proposes it, and nothing changes until you apply it.'),

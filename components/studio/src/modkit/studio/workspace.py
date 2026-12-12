@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import stat
+import time
 import unicodedata
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from modkit.studio import history
 
 ENV_HOME = "MODKIT_STUDIO_HOME"
 DOC_NAME = "operation.json"
+DELETED = ".deleted"   # not an Operation id, so never listed
 CHECKOUT_MARK = "modkit.repo.toml"   # the file at the top of every checkout of a modkit repository
 _OP_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _RESERVED = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]")   # names Windows gives no folder
@@ -106,6 +108,23 @@ def _remove(folder: Path) -> None:
         os.chmod(path, stat.S_IWRITE)
         fn(path)
     shutil.rmtree(folder, onexc=writable)
+
+
+def delete(op_id: str) -> None:
+    """Take an Operation out of the workspace. Its folder, history included, moves to ``.deleted`` in the root, where
+    the modder can still find it; nothing is erased."""
+    folder = op_dir(op_id)
+    bin_ = folder.parent / DELETED
+    bin_.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while (to := bin_ / (f"{op_id}-{stamp}" + (f"-{n}" if n > 1 else ""))).exists():
+        n += 1
+    try:
+        folder.rename(to)
+    except OSError as exc:   # on Windows, a program that has a file of it open
+        raise WorkspaceError(f"{op_id} could not be deleted; is one of its files open in another program? "
+                             f"({exc.strerror})") from exc
 
 
 def create(name: str, map_id: str, opdoc=None) -> str:

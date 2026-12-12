@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { toast } from './dom.js';
 import { applied } from './patch.js';
+import { saveChat } from './chats.js';
 
 export const fresh = () => ({
   doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
@@ -34,6 +35,7 @@ addEventListener('blur', e => { if (e.target === window) release(); });
 
 export function update(changes = {}) {
   Object.assign(state, changes);
+  if (changes.chat && changes.opId === undefined && state.opId) saveChat(state.opId, state.chat);
   if (due) return;
   due = true;
   setTimeout(redraw);   // after the focus has reached the next field

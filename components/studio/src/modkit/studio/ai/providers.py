@@ -88,7 +88,7 @@ class Provider(BaseModel):
     def public(self) -> dict:
         """The record as the UI may see it: never the key."""
         return {"id": self.id, "kind": self.kind, "model": self.model, "base_url": self.base_url,
-                "configured": self.configured}
+                "configured": self.configured, "has_key": bool(self.api_key)}
 
 
 def _is_local(host: str) -> bool:

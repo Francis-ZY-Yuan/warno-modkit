@@ -1,6 +1,7 @@
 // The inspector: what is selected, editable where the first version allows it.
 import { h, button, choice, field, refresh, row, toast } from './dom.js';
-import { state, select, edit } from './store.js';
+import * as api from './api.js';
+import { state, select, edit, change } from './store.js';
 import { clock, rename, setMember, uses, SIDES } from './doc.js';
 import { removeCorner, removeItemAsked } from './map.js';
 
@@ -27,6 +28,13 @@ function usedBy(id) {
   return [h('h5', {}, 'Used by'), found.length
     ? found.map(u => button(u.what, () => select(u.sel, u.tab), 'beat'))
     : h('p', { class: 'dim' }, 'Nothing yet')];
+}
+
+function renameOp(typed) {
+  const name = typed.trim();
+  if (!name) return false;
+  change(opId => api.renameOp(opId, name));   // the server also renames the menu texts that read as the old name
+  return true;
 }
 
 const counted = (list, name) => `${list.length} ${name}${list.length === 1 ? '' : 's'}`;
@@ -63,7 +71,7 @@ const PANELS = {
     row('Starts at', clock(b.at_s)), settings(b.params)],
   flow: flow => [h('h5', {}, 'Mission'), row('Recipe', flow.recipe), settings(flow.params)],
   operation: ({ identity, map, zones, points }) => [h('h5', {}, 'Operation'),
-    row('Name', identity.name), row('Scenario', identity.scenario), row('Map', map.stock),
+    row('Name', field('op-name', identity.name, renameOp)), row('Scenario', identity.scenario), row('Map', map.stock),
     row('On the map', `${counted(zones, 'zone')}, ${counted(points, 'point')}`),
     h('p', { class: 'dim' }, 'Select a zone or a point to edit it.')],
 };

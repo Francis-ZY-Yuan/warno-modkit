@@ -163,6 +163,25 @@ class OpsTest(ServerCase):
         self.assertEqual(len(self.http.get("/api/ops/op/history").json()), 3)
         self.refused(self.http.post("/api/ops/op/restore", json={"sha": "deadbeef"}), 422)
 
+    def test_rename(self):
+        self.new()
+        done = self.http.post("/api/ops/op/rename", json={"name": "  A new \n name "}).json()
+        self.assertEqual(done["doc"]["identity"]["name"], "A new name")
+        self.assertEqual(self.http.get("/api/ops").json(), [{"id": "op", "name": "A new name"}])
+        self.assertEqual(self.http.get("/api/ops/op/history").json()[0]["message"], "Rename to A new name")
+        self.refused(self.http.post("/api/ops/op/rename", json={"name": "  "}), 422)
+        self.refused(self.http.post("/api/ops/none/rename", json={"name": "x"}), 404)
+
+    def test_delete_keeps_the_folder_aside(self):
+        self.new()
+        self.assertEqual(self.http.delete("/api/ops/op").json(), {})
+        self.refused(self.http.get("/api/ops/op"), 404)
+        self.refused(self.http.delete("/api/ops/op"), 404)
+        self.assertEqual(self.http.get("/api/ops").json(), [])
+        kept, = (self.tmp / "ops" / workspace.DELETED).iterdir()
+        self.assertTrue((kept / workspace.DOC_NAME).is_file() and (kept / ".git").is_dir())
+        self.assertEqual(self.new()["id"], "op")
+
     def test_build(self):
         self.new()
         done = self.http.post("/api/ops/op/build").json()
@@ -200,7 +219,8 @@ class AiTest(ServerCase):
                               json={"provider": provider, "messages": [{"role": "user", "content": "rename it"}]})
 
     def test_providers_never_show_a_key(self):
-        shown = {"id": "cloud", "kind": "openai", "model": "m", "base_url": "https://ai.example", "configured": True}
+        shown = {"id": "cloud", "kind": "openai", "model": "m", "base_url": "https://ai.example", "configured": True,
+                 "has_key": True}
         self.assertEqual(self.http.get("/api/ai/providers").json(), [shown])
         body = [{"id": "cloud", "kind": "openai", "model": "m2", "base_url": "https://ai.example"},
                 {"id": "new", "kind": "anthropic", "model": "y", "base_url": "", "api_key": "K2"}]
@@ -210,6 +230,11 @@ class AiTest(ServerCase):
         self.assertNotIn("K1", done.text)
         self.assertNotIn("K2", done.text)
         self.assertEqual([p.api_key for p in providers.load()], ["K1", "K2"])
+
+    def test_an_empty_key_clears_the_saved_one(self):
+        body = [{"id": "cloud", "kind": "openai", "model": "m", "base_url": "https://ai.example", "api_key": ""}]
+        done = self.http.put("/api/ai/providers", json=body).json()[0]
+        self.assertEqual((done["configured"], done["has_key"]), (False, False))
 
     def test_bad_providers_are_refused_without_quoting_a_key(self):
         good = {"id": "a", "kind": "openai", "model": "m", "api_key": "K3"}

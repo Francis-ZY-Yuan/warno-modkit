@@ -56,9 +56,29 @@ export function overlay({ toScreen, draft, playable }) {
       s('text', { x: left + 18, y: y - 15, 'text-anchor': 'middle' }, `×${count}`));
   });
 
+  // Where a wave drives: from its spawn along its route, which left empty is the point the mission holds.
+  function route(of, b, cls) {
+    const { spawn, route: legs } = b?.params ?? {};
+    const stops = [spawn, ...(legs?.length ? legs : [of.flow.params.hold_at])].map(id => of.points.find(p => p.id === id));
+    if (b?.kind !== 'wave' || stops.length < 2 || stops.includes(undefined)) return null;
+    const at = stops.map(p => toScreen(of === doc ? pointAt(p) : p.at));
+    const heads = at.slice(1).map(([x, y], i) => {
+      const turn = Math.atan2(y - at[i][1], x - at[i][0]) * 180 / Math.PI;
+      return s('path', { d: 'M-12 -6L0 0L-12 6Z', transform: `translate(${x} ${y}) rotate(${turn}) translate(-9 0)`, class: `head ${cls}` });
+    });
+    return s('g', {}, s('polyline', { points: at.map(p => p.join()).join(' '), class: `route ${cls}` }), heads);
+  }
+
+  function cut([x0, y0, x1, y1]) {
+    const [x, y] = toScreen([x0, y0]);
+    const [right, bottom] = toScreen([x1, y1]);
+    return s('g', {}, s('rect', { x, y, width: right - x, height: bottom - y, class: 'cut' }),
+      s('text', { x: x + 6, y: y + 16 }, 'Map cut'));
+  }
+
   // What a proposal adds, moves or removes, over what is there now.
   function ghosts(next) {
-    const out = [];
+    const out = next.flow.beats.filter(b => !doc.flow.beats.some(now => same(now, b))).map(b => route(next, b, 'proposed'));
     for (const p of next.points) {
       const now = doc.points.find(it => it.id === p.id);
       if (now && same(now.at, p.at)) continue;
@@ -87,7 +107,9 @@ export function overlay({ toScreen, draft, playable }) {
 
   return s('g', {},
     layers['Playable area'] && playable?.length > 0 && s('polygon', { points: path(playable), class: 'playable' }),
+    layers['Playable area'] && doc.map.cut && cut(doc.map.cut),
     layers.Zones && doc.zones.map(zone),
+    sel?.type === 'beat' && route(doc, beat, beat?.params.side === 'ally' ? 'player' : 'enemy'),
     layers.Units && doc.points.map(units),
     layers.Zones && handles(),
     layers.Points && doc.points.map(point),

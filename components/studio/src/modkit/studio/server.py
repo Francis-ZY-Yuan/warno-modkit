@@ -33,6 +33,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
 from modkit.studio import history, workspace
+from modkit.studio.opdoc import pointer
 
 HOST = "127.0.0.1"
 LOCAL_NAMES = [HOST, "localhost"]
@@ -48,6 +49,10 @@ mimetypes.add_type("image/svg+xml", ".svg")
 class NewOp(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     map: str
+
+
+class Rename(BaseModel):
+    name: str = Field(min_length=1, max_length=200, pattern=r"\S")
 
 
 class Patch(BaseModel):
@@ -187,6 +192,26 @@ class Studio:
                 raise HTTPException(422, str(exc)) from exc
             doc, head = self.load(op_id)
         return {"doc": self.opdoc.to_json(doc), "head": head, "checks": None}
+
+    def rename(self, op_id: str, name: str) -> dict:
+        """A new name for the Operation, and for each text that still reads as the old one (a new document's menu texts
+        do). Its id, folder and scenario stay: saved games and the build output go by them."""
+        name = " ".join(name.split())
+        with self.locks[op_id]:
+            doc = self.opdoc.to_json(self.load(op_id)[0])
+            old = doc["identity"]["name"]
+            steps = [{"op": "replace", "path": "/identity/name", "value": name}]
+            for dictionary, tokens in doc.get("texts", {}).items():
+                for token, languages in tokens.items():
+                    steps += [{"op": "replace", "path": pointer("texts", dictionary, token, language), "value": name}
+                              for language, text in languages.items() if text == old]
+            return self.change(op_id, steps, f"Rename to {name}", history.HAND)
+
+    def delete(self, op_id: str) -> dict:
+        with self.locks[op_id]:
+            workspace.delete(op_id)
+            self.proposals.pop(op_id, None)   # a later Operation may get the same id
+        return {}
 
     # The AI: its providers, and its proposals
 
@@ -335,6 +360,14 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     @app.get("/api/ops/{op_id}")
     def get_op(op_id: str):
         return studio.view(op_id)
+
+    @app.delete("/api/ops/{op_id}")
+    def delete_op(op_id: str):
+        return studio.delete(op_id)
+
+    @app.post("/api/ops/{op_id}/rename")
+    def rename_op(op_id: str, body: Rename):
+        return studio.rename(op_id, body.name)
 
     @app.post("/api/ops/{op_id}/patch")
     def patch_op(op_id: str, body: Patch):
