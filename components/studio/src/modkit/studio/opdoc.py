@@ -151,6 +151,7 @@ class OpDoc(_Model):
     arrivals: list[Arrival] = []
     flow: Flow = Flow()
     texts: dict[str, dict[str, dict[str, str]]] = {}
+    game_build: str | None = None    # the game build it was last built for: compile.build sets it
 
 
 # --------------------------------------------------------------------------- recipe and beat parameters

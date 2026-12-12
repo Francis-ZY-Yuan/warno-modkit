@@ -105,6 +105,7 @@ class BuildResult:
     ok: bool
     out_dir: str
     log: list[str]
+    game_build: str | None = None    # the game build a good build is for
 
 
 # --------------------------------------------------------------------------- names
@@ -681,7 +682,8 @@ _BUILDING = threading.Lock()   # the build driver reports on stdout, which is th
 def build(doc: OpDoc, out_dir: str | os.PathLike[str]) -> BuildResult:
     """``modkit.ops.build`` of the document into `out_dir`, every gate included; a bad document gives a failed result,
     not an exception. A rebuild clears its previous output only under ``paths.build_root()``, and is refused
-    elsewhere."""
+    elsewhere. A good build leaves the installed game's build number in ``doc.game_build`` (and in the result): the
+    caller saves the document."""
     out_dir = os.path.abspath(out_dir)
     bad = [c for c in check_document(doc) if not c.ok]
     if problem := setup_problem():
@@ -692,4 +694,6 @@ def build(doc: OpDoc, out_dir: str | os.PathLike[str]) -> BuildResult:
     log = io.StringIO()
     with _BUILDING, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         code = ops_build.run(lambda: to_profile(doc), lambda: to_content(doc), out_dir)
-    return BuildResult(code == 0, out_dir, log.getvalue().splitlines())
+    if code == 0:
+        doc.game_build = gamebuild.installed_build()
+    return BuildResult(code == 0, out_dir, log.getvalue().splitlines(), doc.game_build if code == 0 else None)

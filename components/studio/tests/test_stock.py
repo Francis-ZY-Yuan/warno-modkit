@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modkit.core import paths
+from modkit.core import gamebuild, paths
 from modkit.ops import LIST_DICS
 from modkit.ops.maps import GEISA
 from modkit.studio import routes_stock, stock, symbols
@@ -36,6 +36,8 @@ class WithoutStock(unittest.TestCase):
         self.assertEqual((status["configured"], status["game_build"], status["verified"]), (False, None, False))
         self.assertIn("warno-setup", status["message"])
         self.assertNotIn("no-such-folder", status["message"])
+        self.assertEqual(status["install"], {"found": False, "build": None})
+        self.assertEqual(status["verified_builds"], list(gamebuild.VERIFIED_BUILDS))
 
     def test_maps_have_their_size_and_no_ring(self):
         self.assertIn({"id": "Geisa", "size": [768, 1024], "playable": []}, stock.maps())

@@ -25,14 +25,14 @@ class PatchError(Exception):
 
 
 def apply_patch(doc, patch):
-    """Enough of RFC 6902 for the tests: replace one value."""
+    """Enough of RFC 6902 for the tests: add or replace one value."""
     doc = copy.deepcopy(doc)
     for step in patch:
         *parents, last = step["path"].strip("/").split("/")
         target = doc
         for key in parents:
             target = target.get(key, {})
-        if step["op"] != "replace" or last not in target:
+        if step["op"] != "add" and (step["op"] != "replace" or last not in target):
             raise PatchError(f"cannot {step['op']} {step['path']}")
         target[last] = step["value"]
     return doc
@@ -190,6 +190,24 @@ class OpsTest(ServerCase):
             done = self.http.post("/api/ops/op/build").json()
         self.assertFalse(done["ok"])
         self.assertIn("gate 3", done["log"][0])
+
+    def test_a_good_build_marks_the_document_with_the_game_build(self):
+        head = self.new()["head"]
+        self.app.state.studio.proposals["op"]["p"] = {"head": head}
+
+        def build(ok, game_build):
+            done = types.SimpleNamespace(ok=ok, out_dir="out", log=[], game_build=game_build)
+            with mock.patch.object(COMPILE, "build", return_value=done):
+                self.http.post("/api/ops/op/build")
+            return self.http.get("/api/ops/op").json()
+
+        self.assertEqual(build(False, None)["head"], head)
+        first = build(True, "123")
+        self.assertEqual(first["doc"]["game_build"], "123")
+        self.assertNotEqual(first["head"], head)
+        self.assertEqual(self.app.state.studio.proposals["op"]["p"]["head"], first["head"])
+        self.assertEqual(build(True, "123")["head"], first["head"], "the same build again is no new version")
+        self.assertEqual(build(True, "124")["doc"]["game_build"], "124")
 
 
 class CommentsTest(ServerCase):

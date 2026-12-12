@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from modkit.core import paths
+from modkit.core import gamebuild, paths
 from modkit.core.components import installed_components
 from modkit.ops import testing
 from modkit.ops.files import read_file
@@ -237,6 +237,7 @@ class Builds(unittest.TestCase):
         self.assertPasses(doc)
         result = studio_compile.build(doc, os.path.join(OUT_ROOT, "deck"))
         self.assertTrue(result.ok, "\n".join(result.log))
+        self.assertEqual((result.game_build, doc.game_build), (gamebuild.installed_build(),) * 2)
         tpl, _, _ = decode(read_file(SURVIVORS.gdscript()))
         content = studio_compile.to_content(doc)
         roots, exports = content.script(tpl)

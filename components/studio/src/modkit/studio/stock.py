@@ -38,11 +38,19 @@ def setup_problem() -> str | None:
 
 
 def status() -> dict:
-    """``{configured, game_build, verified, message}``: whether the extraction and the install are there, and whether
-    the toolkit was verified on the installed build."""
+    """``{configured, game_build, verified, message, verified_builds, install: {found, build}}``: whether the extraction
+    and the install are there, the installed build, and the builds the toolkit was verified on."""
     problem, build = setup_problem(), gamebuild.installed_build()
     return {"configured": problem is None, "game_build": build, "verified": build in gamebuild.VERIFIED_BUILDS,
-            "message": problem or gamebuild.build_warning() or "ready"}
+            "message": problem or gamebuild.build_warning() or "ready",
+            "verified_builds": list(gamebuild.VERIFIED_BUILDS), "install": {"found": _install_found(), "build": build}}
+
+
+def _install_found() -> bool:
+    try:
+        return paths.game_dir().is_dir()
+    except paths.NotConfigured:
+        return False
 
 
 def warm() -> None:

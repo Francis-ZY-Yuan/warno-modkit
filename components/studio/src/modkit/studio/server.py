@@ -185,6 +185,19 @@ class Studio:
             head = history.commit(path.parent, message or "Edit", author)
         return {"doc": self.opdoc.to_json(doc), "head": head, "checks": None}
 
+    def built_for(self, op_id: str, game_build: str | None) -> None:
+        """Record in the document the game build a good build was for. Nothing else in it changes, so a proposal waiting
+        on the version before stays good."""
+        with self.locks[op_id]:
+            doc, before = self.load(op_id)
+            if game_build is None or self.opdoc.to_json(doc).get("game_build") == game_build:
+                return
+            step = {"op": "add", "path": pointer("game_build"), "value": game_build}
+            head = self.change(op_id, [step], f"Built for game build {game_build}", history.HAND)["head"]
+            for proposal in self.proposals[op_id].values():
+                if proposal["head"] == before:
+                    proposal["head"] = head
+
     def restore(self, op_id: str, sha: str) -> dict:
         folder = workspace.op_dir(op_id)
         with self.locks[op_id]:
@@ -396,6 +409,8 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
             done = studio.compiler.build(doc, out_dir)
         except Exception as exc:   # a document that does not build is an answer, not a server fault
             return {"ok": False, "out_dir": str(out_dir), "log": [f"{type(exc).__name__}: {exc}"]}
+        if done.ok:
+            studio.built_for(op_id, getattr(done, "game_build", None))
         return {"ok": done.ok, "out_dir": str(done.out_dir), "log": list(done.log)}
 
     @app.get("/api/ops/{op_id}/history")
