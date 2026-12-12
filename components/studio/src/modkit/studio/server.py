@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import comments, history, proposals, workspace
+from modkit.studio import agent_status, comments, history, proposals, workspace
 from modkit.studio import routes_pipeline
 from modkit.studio.opdoc import pointer
 
@@ -286,6 +286,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
                     Lazy("modkit.studio.stock", stock), ai or Ai())
     app = FastAPI(title="WARNO Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.studio = studio
+    agent_status.install(app)
 
     @app.middleware("http")
     async def own_pages_only(request: Request, call_next):
