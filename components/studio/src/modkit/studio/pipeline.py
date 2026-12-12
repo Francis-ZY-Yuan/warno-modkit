@@ -483,6 +483,16 @@ class Pipeline:
 
     # The steps
 
+    def _stamp(self, op_id: str, head: str, game_build: str | None) -> str:
+        """Record the game build in the document that was built at `head`; the version the trial is of. That is the one
+        with the stamp, unless the document was edited while it was built: then it stays `head`, and the trial shows as
+        changed since."""
+        with self.studio.locks[op_id]:
+            folder = workspace.op_dir(op_id)
+            as_built = history.head(folder) == head and not history.edited(folder, workspace.DOC_NAME)
+            self.studio.built_for(op_id, game_build)
+            return history.head(folder) if as_built else head
+
     def build(self, op_id: str) -> dict:
         with self._step(op_id, "build"):
             studio, last = self.studio, self.current(op_id)
@@ -499,6 +509,7 @@ class Pipeline:
             if passed:
                 mod = self._out(op_id) / data["identity"]["mod_folder"]
                 files, mark = [rel for rel, _ in install.mod_files(mod)], fingerprint(mod)
+                head = self._stamp(op_id, head, stamp)
             game = stamp or gamebuild.installed_build()
             used = last and (last["steps"]["debrief"] or (last["steps"]["install"] or {}).get("status") == "ok")
             n = 1 if last is None else last["n"] + 1 if used else last["n"]

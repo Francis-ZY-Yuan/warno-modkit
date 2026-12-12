@@ -134,6 +134,29 @@ class LoopTest(Loop):
         self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc: [], build=build)
         self.assertEqual(self.ok(self.post("build"))["trial"]["game_build"], "212")
 
+    def test_a_good_build_marks_the_document(self):
+        during = []
+
+        def build(doc, out_dir):
+            self.compile(doc, out_dir)
+            for patch in during:
+                self.edit(*patch)
+            return types.SimpleNamespace(ok=passed, log=[], game_build="212")
+        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc: [], build=build)
+
+        def marked():
+            return self.ok(self.http.get(self.op))["doc"].get("game_build")
+        passed = False
+        self.ok(self.post("build"))
+        self.assertIsNone(marked())
+        passed = True
+        state = self.ok(self.post("build"))
+        self.assertEqual((marked(), state["changed"]), ("212", False))
+        again = self.ok(self.post("build"))
+        self.assertFalse(again["changed"])
+        during.append(RENAME)   # edited while it was built: the trial is not of the document as it is now
+        self.assertTrue(self.ok(self.post("build"))["changed"])
+
     def test_failed_builds_share_a_trial(self):
         self.checks = [compiler.Check("zones", False, "zone Z is open", "/zones/0")]
         for _ in range(2):
