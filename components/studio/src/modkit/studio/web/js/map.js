@@ -10,15 +10,20 @@ import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
 import { arrivalOf, removeArrival, setArrival } from './arrivals.js';
 import { planLayer } from './markshapes.js';
+import { placeAt } from './places.js';
 import { drawPalette, drawPhases, toolHint } from './plan.js';
 
 const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
 let draft = null;                    // what is being dragged, where it is now: {type: 'point', id, at}, {type: 'zone', id, ring} or {type: 'mark', mark}, each with the words for it in `said`
-let tool = null;                     // 'point' or 'zone': the next click adds one; or a mark to make: {kind, style, symbol, unit} of plan.js
+let tool = null;                     // 'point' or 'zone': the next click adds one; {place}: it says where that place is; or a mark to make: {kind, style, symbol, unit} of plan.js
 let planning = false;                // the palette is open
 let wide = false;                    // fitted to the whole sheet, not to the playable area
 let svg, hint, tools, kit, phases, list;
+
+// The next click on the map says where the place `name` is; null: none.
+export const placeNext = name => { tool = name ? { place: name } : null; update(); };
+export const placing = () => tool?.place;
 
 export const fitMap = () => { view.k = 0; view.own = false; wide = false; stock = []; asked = null; draft = null; offer = null; drag = null; tool = null; };
 
@@ -225,9 +230,11 @@ function up(e) {
     draft = null;
     if (moved || hit === 'mid' || part?.startsWith('mid')) commit(heldAt(e), drag);
   } else if (!moved && tool) {
-    if (tool.kind) addMark(newMark(state.doc, tool, toMap(spot(e))));
-    else addAt(tool, toMap(spot(e)));
-    tool = null;
+    const [made, at] = [tool, toMap(spot(e))];
+    tool = null;   // before the edit: an answered place may ask for the next
+    if (made.place) placeAt(made.place, at);
+    else if (made.kind) addMark(newMark(state.doc, made, at));
+    else addAt(made, at);
   } else if (!moved && choosing()) {
     const box = boxAt(areas(), toMap(spot(e)), state.doc.map.cut);
     if (box) chooseArea(box);
@@ -323,7 +330,7 @@ function setUp(el) {
 let broken = null;   // the picture address that could not be read
 let under = null;    // the map position under the pointer
 
-const said = () => (tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? `Click the map to place the ${tool}. Esc cancels.`
+const said = () => (tool?.place ? `Click where ${tool.place} is. Esc cancels.` : tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? `Click the map to place the ${tool}. Esc cancels.`
   : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
     : draft ? draft.said : [state.sel?.type === 'cut' ? aboutCut() : under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
 const aboutCut = () => (!cutsNow() ? 'Reading which areas this map allows…' : offer ? (sameBox(offer, state.doc.map.cut) ? `${sized(offer)}, the area now.` : `Click for ${sized(offer)}.`)

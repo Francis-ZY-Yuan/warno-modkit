@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.studio import design, design_page, pipeline, playsheet, stock, symbols, workflow
+from modkit.studio import design, design_page, pipeline, places, playsheet, stock, symbols, workflow
 from modkit.studio.opdoc import OpDoc
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
@@ -472,6 +472,23 @@ def create_mock() -> FastAPI:
     def discard(op_id: str, pid: str):
         ops[op_id].proposals.pop(pid, None)
         return {}
+
+    questions = [{"id": "q1", "name": "Mill Farm", "why": "The second wave stops there.", "author": "ai:mock"}]
+    gone: set[str] = set()
+
+    @app.get("/api/ops/{op_id}/places")
+    def get_places(op_id: str):
+        doc = OpDoc.model_validate(ops[op_id].doc)
+
+        def status(name: str) -> str:
+            return "placed" if places.find(doc, name) else "not_here" if places.key(name) in gone else "open"
+        return {"questions": [{**q, "status": status(q["name"]), "at": None} for q in questions],
+                "unplaced": [n for n in ("Old Quarry",) if status(n) == "open"]}
+
+    @app.post("/api/ops/{op_id}/places/not-here")
+    def not_here(op_id: str, body: places.Dismissed):
+        gone.add(places.key(body.name))
+        return get_places(op_id)
 
     comments: list[dict] = []
 

@@ -1,9 +1,10 @@
-// The left column: the beats in time order, and the map's layers.
+// The left column: the places by name, the beats in time order, and the map's layers.
 import { h, button, refresh } from './dom.js';
 import { state, update, select } from './store.js';
 import { pointer } from './patch.js';
 import { leftOpen, toggleLeft } from './layout.js';
 import { beatsInOrder, clock } from './doc.js';
+import { placeList } from './places.js';
 
 export function drawLeft(el) {
   const { doc, sel, layers } = state;
@@ -11,9 +12,9 @@ export function drawLeft(el) {
     button([name, h('small', {}, small)], () => select(target), on ? 'beat on' : 'beat', { 'data-key': key, 'data-ptr': ptr });
   const open = leftOpen();
   const fold = button(open ? '«' : '»', toggleLeft, 'bare fold', { 'data-key': 'fold-left', 'aria-expanded': String(open),
-    'aria-label': `${open ? 'Hide' : 'Show'} phases and layers`, title: `${open ? 'Hide' : 'Show'} phases and layers` });
-  if (!open) { refresh(el, fold, h('span', { class: 'side' }, 'Phases and layers')); return; }
-  refresh(el, fold,
+    'aria-label': `${open ? 'Hide' : 'Show'} places and layers`, title: `${open ? 'Hide' : 'Show'} places and layers` });
+  if (!open) { refresh(el, fold, h('span', { class: 'side' }, 'Places and layers')); return; }
+  refresh(el, fold, placeList(),
     doc.implementation?.kind !== 'code' && [h('h5', {}, 'Mission and beats'),
     entry('Mission', `${doc.flow.recipe} recipe`, sel?.type === 'flow', { type: 'flow' }, 'mission', '/flow'),
     beatsInOrder(doc).map(b => entry(b.label || b.id, `${b.kind} at ${clock(b.at_s)}`,

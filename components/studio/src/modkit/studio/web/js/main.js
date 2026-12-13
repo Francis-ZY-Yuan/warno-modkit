@@ -19,6 +19,7 @@ import { drawFlow } from './flow.js';
 import { drawChecks } from './checks.js';
 import { drawProposals } from './proposals.js';
 import { keepLooking, loadCommand, look } from './agent.js';
+import { drawQuestions } from './places.js';
 import { drawHistory } from './history.js';
 import { drawAgentLine, drawBuild } from './build.js';
 import { loadLoop, watchLoop } from './pipeline.js';
@@ -44,6 +45,7 @@ function draw() {
   drawInspector($('inspector'));
   drawFlow($('flow'));
   drawChecks($('checks'));
+  drawQuestions($('questions'));
   drawProposals($('proposals'));
   drawTalk($('talk'));
 }
@@ -51,7 +53,7 @@ function draw() {
 function drawNews() {
   drawBar($('bar'));
   drawRoute($('route'));
-  if (state.doc) { drawProposals($('proposals')); drawTalk($('talk')); drawAgentLine(); }
+  if (state.doc) { drawLeft($('left')); drawQuestions($('questions')); drawProposals($('proposals')); drawTalk($('talk')); drawAgentLine(); }
   drawComments();
 }
 

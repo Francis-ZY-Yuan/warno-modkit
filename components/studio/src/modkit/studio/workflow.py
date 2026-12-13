@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from modkit.core import workshop
-from modkit.studio import opdoc
+from modkit.studio import opdoc, places
 
 ITEM = "workshop/item.toml"       # in the Operation's folder, as warno-ship keeps it
 _OUTCOMES = {"menu": "the game did not reach its menu", "load": "it did not load", "stopped": "it stopped before its end",
@@ -161,6 +161,9 @@ def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
     for id_, title, pointers, ids, look in _STEPS:
         problems = [{k: c[k] for k in ("id", "message", "where")} for c in checks if not c["ok"] and c["id"] in ids]
         state, reason = look(doc)
+        if id_ == "map" and (names := places.unplaced(folder.name, doc)):
+            state = "started" if state == "ready" else state
+            reason = f"Named in the design, with no place on the map: {', '.join(names)}"
         # What is not written yet is said as that, not as a fault.
         if problems and state == "ready":
             more = len(problems) - 1

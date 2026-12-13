@@ -52,6 +52,8 @@ export const restore = (id, sha) => call('POST', `${op(id)}/restore`, { sha });
 export const proposals = id => call('GET', `${op(id)}/ai/proposals`);
 export const applyProposal = (id, pid) => call('POST', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}/apply`);
 export const discardProposal = (id, pid) => call('DELETE', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}`);
+export const places = id => call('GET', `${op(id)}/places`);
+export const notHere = (id, name) => call('POST', `${op(id)}/places/not-here`, { name });
 export const comments = () => call('GET', '/comments');
 export const addComment = comment => call('POST', '/comments', comment);
 export const changeComment = (id, to) => call('PATCH', `/comments/${encodeURIComponent(id)}`, to);

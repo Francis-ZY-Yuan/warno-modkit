@@ -121,6 +121,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #centre{grid-area:1/2;position:relative;container-type:inline-size;min-height:0;overflow:hidden}
 #right{grid-area:1/3;position:relative;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #inspector{padding:12px;overflow:auto;flex:0 1 auto;max-height:42%;border-bottom:1px solid var(--line)}
+#questions{flex:none;max-height:45%;overflow:auto;padding:12px 12px 0} #questions .btns{flex-wrap:wrap}
 #proposals{flex:1 1 auto;min-height:90px;overflow:auto;padding:12px}
 #talk{flex:0 1 auto;min-height:70px;max-height:34%;overflow:auto;padding:12px;border-top:1px solid var(--line)}
 #strip{grid-area:2/1/3/-1;position:relative;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(400px,40%));min-height:0}
@@ -133,7 +134,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .page{position:absolute;inset:0;overflow:auto;padding:20px}
 @media (max-height:940px){   /* too low for three lists that scroll by themselves: the panel scrolls as one */
   #right{display:block;overflow:auto}
-  #right>:is(#inspector,#proposals,#talk){max-height:none;min-height:0;overflow:visible}
+  #right>:is(#inspector,#questions,#proposals,#talk){max-height:none;min-height:0;overflow:visible}
   #proposals{border-bottom:1px solid var(--line)} #talk{border-top:0}
 }
 .fold{position:absolute;top:6px;right:4px;z-index:1;font-size:18px;line-height:20px}
@@ -142,7 +143,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .off-map{--left:0px} .off-map #left{display:none}
 .right-shut:not(.drawer){--right:34px}
 .left-shut #left .fold,.right-shut #right .fold{right:3px}
-.right-shut :is(#inspector,#proposals,#talk){display:none}
+.right-shut :is(#inspector,#questions,#proposals,#talk){display:none}
 .stack #strip{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 .stack #flow{max-height:calc(var(--strip)*.6);padding-bottom:6px}
 .stack #checks{border-left:0;border-top:1px solid var(--line)}
@@ -157,6 +158,10 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 /* ---- left column */
 .beat{display:block;width:100%;text-align:left;padding:6px 9px;margin-bottom:4px;background:var(--panel);border:1px solid transparent;border-left:3px solid var(--edge);overflow-wrap:anywhere}
 .beat small{display:block;color:var(--ink-dim);font-family:var(--text)}
+.lost{padding:8px 9px;margin-bottom:6px;background:var(--panel);border-left:3px solid var(--caution);overflow-wrap:anywhere}
+.lost small{display:block;color:var(--caution);margin-bottom:6px}
+.lost .btns{flex-wrap:wrap}
+#left .add input{width:100%}
 .beat.on,.beat.on:hover:not(:disabled){background:var(--raised);border-color:transparent;border-left-color:var(--mark);color:var(--ink)}
 .layer{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
 

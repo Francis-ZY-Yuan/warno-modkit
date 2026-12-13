@@ -8,6 +8,7 @@ export const fresh = () => ({
   workflow: undefined,   // the steps and how far each is: route.js
   phase: undefined,   // the one the map shows; null: all; undefined: the start phase (marks.js)
   waiting: undefined, settled: [], preview: null,
+  places: undefined,   // the names with no point, and the agent's questions: places.js
   loop: undefined, stepping: null, step: null, trouble: null, viewing: null,   // the Build tab: pipeline.js
 });
 

@@ -25,10 +25,10 @@ export async function look() {
   asking = true;
   const { opId, doc, talk: had } = state;
   const open = opId && doc;
-  const [agent, talk, waiting] = await Promise.all([ask(api.agentStatus, null), ask(api.comments, null), open && ask(() => api.proposals(opId), null)]);
+  const [agent, talk, waiting, places] = await Promise.all([ask(api.agentStatus, null), ask(api.comments, null), open && ask(() => api.proposals(opId), null), open && ask(() => api.places(opId), null)]);
   asking = false;
   const found = { agent: agent && heard(agent), talk: state.talk === had ? talk : undefined,   // not when a comment was saved meanwhile
-    ...(open && state.opId === opId ? { waiting } : {}) };
+    ...(open && state.opId === opId ? { waiting, places } : {}) };
   const changes = Object.fromEntries(Object.entries(found).filter(([k, v]) => v !== undefined && !same(v, state[k])));
   if (Object.keys(changes).length) updateQuietly(changes);
 }

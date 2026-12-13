@@ -61,8 +61,11 @@ forces, deck, flow and texts are not in that mod: remove what a new document sta
 checks need may stay, the texts reworded as the mission's), and write who fights in an order of battle, a section of \
 page.sections: {heading, oob: [{title, tag, style, groups: [{name, when, note, units: [[count, name, unit id], ...]}]}]}, one \
 entry per side, style a key of styles.
-- When you settle where a place the modder named lies, give it a point with that name as its label, and tell the modder which \
-place you took for each and which you were unsure of: they can see the map, and correct it with a comment.
+- Never guess where a place is that the modder named ("Town NE", "the Shoulder", "Neck Mid"), however clear the map looks to \
+you: the map has many villages, and a wrong one spoils the mission. Before you place anything, look which of the names have \
+a point with that label in the document, and ask for all the others at once with ask_for_places; wait_for_modder says where \
+the modder put them, and the document then has the points. What you place yourself, such as a waypoint between two of them, \
+is yours to choose from the picture.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
 """
 
@@ -98,6 +101,12 @@ class CodeFile(BaseModel):
         if self.edits and self.text is not None:
             raise ValueError("give text or edits, not both")
         return self
+
+
+class PlaceAsked(BaseModel):
+    name: str = Field(min_length=1, max_length=60, description="The place's name, as the modder wrote it.")
+    why: str = Field(default="", max_length=400, description="What they need to know to point at it, in a few words: what "
+                     "happens there.")
 
 
 class StudioApi:
@@ -167,6 +176,7 @@ def create_server(http: httpx.Client) -> MCPServer:
     # The version of each Operation the agent last read, so that a patch made for an older one is refused.
     read: dict[str, str | None] = {}
     proposed: defaultdict[str, set[str]] = defaultdict(set)     # this agent's proposals it has not waited on yet
+    asked: defaultdict[str, set[str]] = defaultdict(set)        # the places it asked for and has not been told of
     trials: dict[str, list] = {}                                # the steps of the trial it last heard of
     code_read: dict[tuple[str, str], str] = {}   # and the sha256 of each code file, for the same reason
 
@@ -369,9 +379,24 @@ def create_server(http: httpx.Client) -> MCPServer:
     def resolve_comment(id: CommentId) -> dict[str, Any]:
         return api.call("PATCH", f"/comments/{quote(id, safe='')}", json={"status": "resolved"})
 
+    def told(found: list[dict]) -> list[dict[str, Any]]:
+        return [{"name": q["name"], "status": {"not_here": "the modder says it is not on this map"}.get(
+            q["status"], q["status"]), "at": q["at"]} for q in found]
+
+    @server.tool(annotations=WRITES, description="Ask the modder where places they named are on the map. Each becomes a "
+                 "question on their page, which they answer by a click on the map; the document then has a point with that "
+                 "name as its label. Ask for all the names at once, then call wait_for_modder, which returns when they are "
+                 "answered. Never guess a place that was named.")
+    def ask_for_places(op: Op, places: Annotated[list[PlaceAsked], Field(min_length=1, max_length=20)]) -> dict[str, Any]:
+        made = api.call("POST", path(op, "/places"), json={"author": AUTHOR, "places": [p.model_dump() for p in places]})
+        found = made["questions"]
+        asked[op] |= {q["id"] for q in found if q["status"] == "open"}
+        return {"places": told(found), "waiting_for": sum(q["status"] == "open" for q in found)}
+
     @server.tool(annotations=READS, description="Wait until the modder has done something: applied or discarded a "
-                 "proposal, finished a build, reported a play, or written a comment. Call it after you propose or ask for "
-                 "a build. Says what changed, or that nothing has yet.")
+                 "proposal, finished a build, reported a play, written a comment, or shown every place you asked for. Call "
+                 "it after you propose or ask for something. Says what changed, or that nothing has yet. places: the "
+                 "answers to ask_for_places. The answers change the document: read it again before your next patch.")
     def wait_for_modder(op: Op, seconds: Annotated[int, Field(ge=1, le=WAIT_MAX_S)] = 120) -> dict[str, Any]:
         def now() -> dict[str, Any]:
             loop = api.call("GET", path(op, "/pipeline"))
@@ -379,16 +404,24 @@ def create_server(http: httpx.Client) -> MCPServer:
             return {"proposals": sorted(p["id"] for p in api.call("GET", path(op, "/ai/proposals"))),
                     "trial": [[s["id"], s["status"], s["at"]] for s in loop["steps"]],
                     "comments": [[c["id"], c["status"], c["text"], sum(r["author"] == "you" for r in c["replies"])]
-                                 for c in notes], "running": (loop["running"] or {}).get("step")}
+                                 for c in notes], "running": (loop["running"] or {}).get("step"),
+                    "places": [q for q in (api.call("GET", path(op, "/places"))["questions"] if asked[op] else [])
+                               if q["id"] in asked[op]]}
+
+        def news(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
+            """What differs. The places count once the last of them is answered: the modder clicks them one by one."""
+            found = [k for k in ("proposals", "trial", "comments") if a[k] != b[k]]
+            return found + ["places"] * bool(a["places"] and all(q["status"] != "open" for q in a["places"]))
         after, until = now(), time.monotonic() + seconds
         # What was done before this call is news too: the modder may press Apply while the agent is still writing.
         before = after | {"trial": trials.get(op, after["trial"]),
                           "proposals": sorted({*after["proposals"], *proposed.pop(op, ())})}
-        while time.monotonic() < until and (after == before or after["running"]):
+        while time.monotonic() < until and (not news(after, before) or after["running"]):
             time.sleep(min(WAIT_STEP_S, max(until - time.monotonic(), 0)))
             after = now()
         trials[op] = after["trial"]
-        return {"changed": [k for k in ("proposals", "trial", "comments") if after[k] != before[k]],
+        asked[op] = {q["id"] for q in after["places"] if q["status"] == "open"}
+        return {"changed": news(after, before), "places": told(after["places"]),
                 "proposals_waiting": len(after["proposals"]), "running": after["running"],
                 "steps": {name: status for name, status, _ in after["trial"]}}
 

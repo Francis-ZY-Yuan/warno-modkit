@@ -42,6 +42,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.add` | The dashed "add one" field under a table |
 | `.combo`, `.unitpick`, `#chooser` | A unit field, and the sheet it opens: the hierarchy of side, nation and division (`.branches`), the game's kinds (`.unitkinds`), the units, and all that is known of one (`.detail`). `unitField()` in `js/combo.js` makes the field; use it wherever a unit is chosen. `js/chooser.js` |
 | `.beat`, `.layer` | An entry and a switch in the left column |
+| `.lost` | A name in the design with no place on the map yet, in the list of places. `js/places.js` |
 | `.card`, `.who`, `.about` | A unit's picture or "No picture", then its name over its symbol, kind and id. `card()` and `about()` in `js/units.js` make them; show a unit this way wherever there is one |
 | `#route`, `.tabs`, `.standing` | The eight steps, each with its state in a word and its reason; under them the open step's reason in full. `js/route.js` |
 | `table.design`, `tbody.advised`, `.advice` | Rows of the design, one `tbody` each, with a second line for what the checks advise. Advice is `--caution`, never `--bad`: a build does not wait for it |
@@ -52,7 +53,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.arrivals`, `.beats`, `.settings` | The arrivals; the beats of a recipe, the open one with its form; a form of `.row`s, on a page and in the inspector alike. `js/arrivals.js`, `js/beats.js` |
 | `.waveunits`, `.stops`, `.said-here` | A wave's units; its route, stop by stop; a text written where it is used, over its token |
 | `.unitid` | The small id behind a unit's name in a sentence: `readable()` in `js/units.js` |
-| `.prop`, `.prop.done` | A proposal, open or settled |
+| `.prop`, `.prop.done` | A proposal, open or settled; in `#questions`, what the agent asks |
 | `.count` | How many wait for the modder, in a heading or on a button |
 | `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |
 | `.one`, `.thread`, `.said`, `.said.ai` | A comment in the list; its thread, and who said what |
