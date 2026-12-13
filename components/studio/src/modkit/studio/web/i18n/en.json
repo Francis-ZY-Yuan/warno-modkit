@@ -491,6 +491,10 @@
   "map.noPicture": "The map picture could not be read.",
   "map.placeHint": "Click where {name} is. Esc cancels.",
   "map.radius": "radius {r} px",
+  "map.roads": "Roads",
+  "map.roads.help": "Show the map with its roads",
+  "map.satellite": "Satellite",
+  "map.satellite.help": "Show the satellite picture",
   "map.used": {
     "one": "{id} is used in {n} place, which will no longer find it. Delete it?",
     "other": "{id} is used in {n} places, which will no longer find it. Delete it?"

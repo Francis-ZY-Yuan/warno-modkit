@@ -25,7 +25,8 @@ const op = id => `/ops/${encodeURIComponent(id)}`;
 
 export const status = () => call('GET', '/status');
 export const maps = () => call('GET', '/maps');
-export const pictureUrl = id => `api/maps/${encodeURIComponent(id)}/picture?kind=Preview`;
+// With `roads`: the game's own map; else the satellite picture.
+export const pictureUrl = (id, roads) => `api/maps/${encodeURIComponent(id)}/${roads ? 'picture?kind=Minimap' : 'picture?kind=Preview'}`;
 export const cuts = id => call('GET', `/maps/${encodeURIComponent(id)}/cuts`);
 export const stockZones = id => call('GET', `${op(id)}/stock-zones`);
 export const unit = id => call('GET', `/units/${encodeURIComponent(id)}?lang=${gameLanguage()}`);

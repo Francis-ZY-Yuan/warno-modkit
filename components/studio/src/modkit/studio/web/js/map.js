@@ -330,11 +330,14 @@ function setUp(el) {
   new ResizeObserver(resized).observe(svg.parentElement);
 }
 
+// The satellite picture, or the game's own map, on which the roads and the villages are plain to see.
+const pictured = () => api.pictureUrl(state.doc.map.stock, state.roads);
+
 let broken = null;   // the picture address that could not be read
 let under = null;    // the map position under the pointer
 
 const said = () => (tool?.place ? t('map.placeHint', { name: tool.place }) : tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? t(`map.hint.${tool}`)
-  : broken === api.pictureUrl(state.doc.map.stock) ? t('map.noPicture')
+  : broken === pictured() ? t('map.noPicture')
     : draft ? draft.said : [state.sel?.type === 'cut' ? aboutCut() : under && placed(under)].filter(Boolean).join('  '));
 const aboutCut = () => (!cutsNow() ? t('areas.reading') : offer ? (sameBox(offer, state.doc.map.cut) ? t('map.areaNow', { size: sized(offer) }) : t('map.areaClick', { size: sized(offer) }))
   : t('map.areaChoose'));
@@ -374,7 +377,7 @@ export function drawMap(el) {
   if (chose !== onCut) { chose = onCut; wide = onCut; view.k = 0; view.own = false; }   // all areas in view while one is chosen
   if (!view.k) fit();
   const { doc } = state;
-  const href = api.pictureUrl(doc.map.stock);
+  const href = pictured();
   let picture = svg.querySelector('image');
   if (picture?.getAttribute('href') !== href) {
     const [w, t] = size();
@@ -398,6 +401,7 @@ export function drawMap(el) {
       { 'data-key': 'add-mark', 'aria-expanded': String(planning) }),
     button(t('cut'), () => update({ sel: onCut ? null : { type: 'cut' }, layers: { ...state.layers, 'Playable area': true } }),
       onCut ? 'on' : '', { 'data-key': 'edit-cut', 'aria-expanded': String(onCut) }),
+    button(t(state.roads ? 'map.satellite' : 'map.roads'), () => update({ roads: !state.roads }), '', { 'data-key': 'roads', title: t(state.roads ? 'map.satellite.help' : 'map.roads.help') }),
     button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': t('map.zoomIn') }),
     button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': t('map.zoomOut') }),
     button(t('map.fit'), () => { wide = Boolean(doc.map.cut) && !view.own && !wide; view.k = 0; view.own = false; update(); }, '',
