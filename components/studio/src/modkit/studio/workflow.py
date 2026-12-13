@@ -149,7 +149,7 @@ _STEPS: list[tuple[str, str, tuple[str, ...], tuple[str, ...], Callable[[Any], S
     ("phases", "Phases and objectives", ("/phases", "/objectives", "/endings", "/marks", "/difficulty", "/economy"),
      ("design-phases", "design-objectives", "design-endings", "design-marks", "design-page"), _phases),
     ("forces", "Forces and deck", ("/forces", "/deck"), ("forces", "items", "deck"), _forces),
-    ("presentation", "Presentation", ("/texts", "/page"), ("texts",), _presentation),
+    ("presentation", "Presentation", ("/texts", "/page"), ("texts", "design-texts"), _presentation),
     ("implementation", "Implementation", ("/implementation", "/identity", "/flow"), ("identity", "flow", "implementation"),
      _implementation),
 ]

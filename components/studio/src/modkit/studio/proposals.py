@@ -15,7 +15,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from modkit.studio import code_package, history, workspace
+from modkit.studio import code_package, history, text_check, workspace
+from modkit.studio.opdoc import DICTIONARIES
 
 
 class Trial(BaseModel):
@@ -70,7 +71,8 @@ def router(studio: Any) -> APIRouter:
         if files:
             proposal |= {"files": files, "summary": code_package.summary(proposal["summary"], files),
                          "checks": [*proposal["checks"], *code_package.syntax(files),
-                                    *code_package.names(workspace.op_dir(op_id), files)]}
+                                    *code_package.names(workspace.op_dir(op_id), files),
+                                    *text_check.in_files(files, DICTIONARIES)]}
         pid = uuid.uuid4().hex
         with studio.locks[op_id]:
             if studio.load(op_id)[1] != head:   # edited, or deleted, while the checks ran

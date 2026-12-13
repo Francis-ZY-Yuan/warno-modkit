@@ -49,7 +49,7 @@ from modkit.ops.shapes import (
     objective, player_deck, setdeck_block, with_deck,
 )
 from modkit.ops.zones import point_in_polygon, polygon_centroid
-from modkit.studio import design, design_page
+from modkit.studio import design, design_page, text_check
 from modkit.studio.opdoc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
     DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
@@ -618,6 +618,26 @@ def check_document(doc: OpDoc) -> list[Check]:
     return found
 
 
+def _is_token(token: str) -> bool:
+    try:
+        trad.token_key(token)
+    except trad.TradError:
+        return False
+    return True
+
+
+def _advise_texts(doc: OpDoc) -> list[Check]:
+    """What gate 1 would say of the document's texts (``text_check``), each at its token. Only advice with an Operation
+    written as code, whose mod has the package's own texts."""
+    out = []
+    for name, tokens in doc.texts.items():
+        for token, texts in tokens.items():
+            if texts.get("US", "").strip() and set(texts) <= set(LANGS) and _is_token(token):     # else check_document says it
+                out += [Check(f"{design.ADVICE}texts", False, line, pointer("texts", name, token))
+                        for line in text_check.faults({name: {token: Texts.model_validate(texts)}})]
+    return out
+
+
 def check_design(doc: OpDoc) -> list[Check]:
     """The design's checks: one per fault, each id starting with ``design.ADVICE``, or one that passes."""
     on = stock_maps().get(doc.map.stock)
@@ -625,6 +645,8 @@ def check_design(doc: OpDoc) -> list[Check]:
            for id_, message, where in design.faults(doc, doc.map.cut or ((0, 0, *on.minimap_px) if on else None))]
     if on and (problem := design_page.problem(doc)):
         out.append(Check(f"{design.ADVICE}page", False, f"no authoring page can be made: {problem}"))
+    if doc.implementation.kind == "code":       # a recipe's texts go through the gate itself
+        out += _advise_texts(doc)
     return out or [Check("design", True, "the design holds together" if design.started(doc)
                          else "no phase, objective, ending or mark is written down yet")]
 
