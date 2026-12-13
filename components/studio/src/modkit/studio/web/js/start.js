@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
 import { state, update, fail } from './store.js';
+import { openAuthoringPage } from './route.js';
 
 async function create(event) {
   event.preventDefault();
@@ -12,6 +13,16 @@ async function create(event) {
     elements.title.value = '';
     location.hash = encodeURIComponent(made.id);
   } catch (error) { fail(error); } finally { elements.create.disabled = false; }
+}
+
+// A storyboard is the design of an Operation as a file: the authoring page is made from one.
+async function imported(event) {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  let spec;
+  try { spec = JSON.parse(await file.text()); } catch { fail(new Error(`${file.name} is not a storyboard: it does not read as JSON.`)); return; }
+  try { location.hash = encodeURIComponent((await api.importStoryboard(spec)).id); } catch (error) { fail(error); }
 }
 
 async function renamed(o) {
@@ -62,10 +73,14 @@ export function drawStart(el) {
       ? h('div', { class: 'oplist' }, state.ops.map(o => h('div', {},
         h('button', { type: 'button', class: 'open', onclick: openOp(o.id) }, sheet(docs.get(o.id)?.map.stock, 'thumb'),
           h('strong', {}, o.name), h('small', {}, told(docs.get(o.id)))),
+        button('Authoring page', () => openAuthoringPage(o.id), 'bare', { 'aria-label': `Authoring page of ${o.name}`, title: 'The whole design as one page, in a new tab' }),
         button('Rename', () => renamed(o).catch(fail), 'bare', { 'aria-label': `Rename ${o.name}` }),
         button('Delete', () => deleted(o).catch(fail), 'bare', { 'aria-label': `Delete ${o.name}` }))))
       : h('p', { class: 'dim' }, 'None yet. Name your first one and pick the map it is played on.')),
-    h('form', { class: 'newop paper', onsubmit: create }, sheet(map.value, 'sheet'), h('h3', {}, 'New Operation'),
+    h('div', { class: 'ways' }, h('form', { class: 'newop paper', onsubmit: create }, sheet(map.value, 'sheet'), h('h3', {}, 'New Operation'),
       h('label', {}, 'Name', title), h('label', {}, 'Map', map),
-      h('button', { name: 'create', class: 'go', disabled: !state.maps.length }, 'Create'))));
+      h('button', { name: 'create', class: 'go', disabled: !state.maps.length }, 'Create')),
+    h('div', { class: 'import' }, h('h3', {}, 'Open a storyboard'), h('p', { class: 'dim' }, 'A design somebody already has, as a storyboard.json. It becomes a new Operation.'),
+      h('input', { type: 'file', id: 'storyboard', accept: '.json,application/json', hidden: true, onchange: imported }),
+      button('Choose the file', () => document.getElementById('storyboard').click(), '', { 'data-key': 'import' })))));
 }
