@@ -5,6 +5,7 @@ import { applied } from './patch.js';
 
 export const fresh = () => ({
   doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
+  phase: undefined,   // the one the map shows; null: all; undefined: the start phase (marks.js)
   waiting: undefined, settled: [], preview: null,
   loop: undefined, stepping: null, step: null, trouble: null, viewing: null,   // the Build tab: pipeline.js
 });
@@ -13,7 +14,7 @@ export const fresh = () => ({
 // has no such route.
 export const state = {
   ...fresh(), status: null, maps: [], ops: [], agent: undefined, talk: undefined, saving: 0, commenting: false,
-  layers: { Zones: true, Points: true, Units: true, Arrivals: true, 'Playable area': true },
+  layers: { Picture: true, 'Playable area': true, Zones: true, Points: true, Units: true, Arrivals: true, Marks: true },
 };
 
 let draw = () => {};

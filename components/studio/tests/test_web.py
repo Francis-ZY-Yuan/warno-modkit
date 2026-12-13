@@ -1,11 +1,15 @@
 """The browser UI's static rules, and the mock server it is developed against."""
 import re
+import types
 import unittest
+from unittest import mock
 
 import mock_api
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modkit.studio import pipeline, playsheet
+from modkit.ops import storyboard
+from modkit.studio import design, opdoc, pipeline, playsheet, routes_marks
 from modkit.studio.server import create_app
 
 SCRIPTS = sorted((mock_api.WEB / "js").glob("*.js"))
@@ -67,6 +71,55 @@ class TestMapAndForces(unittest.TestCase):
         self.assertIn("No picture", self.js["units"])
 
 
+class TestPlan(unittest.TestCase):
+    """The marks on the map against the document's (Contract 5)."""
+
+    def setUp(self):
+        self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
+
+    def keys(self, name):
+        return re.findall(r"(\w+): '", re.search(rf"const {name} = \{{(.+?)\}};", self.js["marks"], re.S).group(1))
+
+    def test_every_kind_of_mark_can_be_made_and_drawn(self):
+        self.assertEqual(set(self.keys("KINDS")), set(storyboard.MARKS))
+        shapes = re.search(r"\{ ([\w, ]+) \}\[m\.kind\]", self.js["markshapes"]).group(1).split(", ")
+        self.assertEqual({*shapes, "label"}, set(storyboard.MARKS))
+        self.assertEqual(self.keys("STYLES"), list(design.STYLES))
+
+    def test_a_new_mark_is_one_the_document_takes(self):
+        made = re.search(r"export function newMark.+?\n\}", self.js["marks"], re.S).group(0)
+        fields = set(re.findall(r"[{,(] ?(id|kind|at|style|phases|side|unit|symbol|text)\b", made))
+        self.assertLessEqual({"id", "kind", "at", "style", "phases", "side"}, fields)
+        self.assertLessEqual(fields, set(design.MarkDef.model_fields))
+        self.assertIn("[] : [phase]", made)   # it shows in the phase that is looked at
+
+    def test_the_layers_can_be_switched(self):
+        layers = re.search(r"layers: \{(.+?)\}", self.js["store"]).group(1)
+        for name in ("Picture", "Playable area", "Zones", "Points", "Marks"):
+            self.assertIn(name, layers)
+
+    def test_a_symbol_the_studio_lacks_is_named(self):
+        doc = opdoc.new("Plan", "Geisa")
+        doc.marks = [design.MarkDef(id="a", kind="units", at=(1, 1), symbol="armor", side="enemy"),
+                     design.MarkDef(id="b", kind="units", at=(1, 1), symbol="dragon")]
+        found = [(message, where) for id_, message, where in design.faults(doc, None) if id_ == "design-marks"]
+        self.assertEqual([where for _, where in found], [("marks", 1, "symbol"), ("marks", 1, "side")])
+
+    def test_stock_zones_are_those_the_plan_names(self):
+        doc = opdoc.new("Plan", "Geisa")
+        app = FastAPI()
+        app.include_router(routes_marks.router(types.SimpleNamespace(load=lambda _id: (doc, "head"))))
+        url = "/api/ops/plan/stock-zones"
+        self.assertEqual(TestClient(app).get(url).json(), [])   # none named: the extraction is not read
+        doc.page.map = {"command_zones": [{"stock": "TOWN", "name": "Town"}]}
+        ring = ((0, 0), (4, 0), (4, 4), (0, 0))
+        layout = storyboard.Layout(ring, (storyboard.Zone("TOWN", ring, points=2), storyboard.Zone("MILL", ring, points=1)), ())
+        with mock.patch.object(storyboard.StockSource, "layout", return_value=layout):
+            self.assertEqual(TestClient(app).get(url).json(), [{"name": "Town", "points": 2, "ring": [[0, 0], [4, 0], [4, 4]]}])
+        with mock.patch.object(storyboard.StockSource, "layout", side_effect=FileNotFoundError("none")):
+            self.assertEqual(TestClient(app).get(url).status_code, 503)
+
+
 class TestBuildTab(unittest.TestCase):
     """The Build tab against the server's side of the trial loop (Contract 4)."""
 
@@ -100,6 +153,61 @@ class TestBuildTab(unittest.TestCase):
     def test_it_asks_for_no_ai(self):
         self.assertIn("/pipeline/diagnose`, {});", self.api)
         self.assertNotIn("provider", self.page + self.loop)
+
+
+class TestRoute(unittest.TestCase):
+    """The navigation and the design's pages against the workflow and the document (Contract 5)."""
+
+    def setUp(self):
+        self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
+
+    def test_the_navigation_is_the_workflow(self):
+        table = re.search(r"const STEPS = \{(.+?)\n\};", self.js["route"], re.S).group(1)
+        shown = re.findall(r"(\w+): \['(\w+)', '([^']+)'", table)
+        http = TestClient(mock_api.create_mock())
+        steps = http.get("/api/ops/demo-ridge/workflow").json()["steps"]
+        self.assertEqual([(id_, name) for id_, _, name in shown], [(s["id"], s["title"]) for s in steps])
+        page = (mock_api.WEB / "index.html").read_text("utf-8")
+        pages = re.search(r"const PAGES = \{(.+?)\};", self.js["main"], re.S).group(1)
+        for tab in [*(tab for _, tab, _ in shown), "history"]:
+            self.assertIn(f'<div id="{tab}"', page)
+            self.assertIn(f"{tab}: draw", pages)
+        words = set(re.findall(r"(\w+): \[", re.search(r"const WORDS = \{(.+?)\};", self.js["route"]).group(1)))
+        self.assertEqual(words, {"empty", "started", "ready", "problems"})
+
+    def test_its_calls_are_routes_of_the_server_and_the_mock(self):
+        for app in (create_app(), mock_api.create_mock()):
+            served = app.openapi()["paths"]
+            for path in ("workflow", "authoring-page"):
+                self.assertIn(f"${{op(id)}}/{path}`", self.js["api"])
+                self.assertIn("get", served[f"/api/ops/{{op_id}}/{path}"])
+            self.assertIn("post", served["/api/ops/import-storyboard"])
+
+    def test_the_fields_it_edits_are_the_documents(self):
+        brief = set(re.findall(r"^  \['(\w+)'", self.js["brief"], re.M)) | {"intent"}
+        self.assertEqual(brief, set(design.Brief.model_fields))
+        for text, model in (("add(['objectives'], {", design.ObjectiveDef), ("add(['endings'], {", design.EndingDef),
+                            ("op: 'add', path: '/phases/-',", design.PhaseDef)):
+            made = self.js["phases"].split(text, 1)[1].split("} ", 1)[0].split("}, `", 1)[0]
+            for name in model.model_fields:
+                self.assertRegex(made, rf"\b{name}\b", model.__name__)
+
+    def test_what_the_page_adds_is_a_document(self):
+        http = TestClient(mock_api.create_mock())
+        patch = [{"op": "add", "path": "/phases/-", "value": {"id": "3", "name": "After", "time": "", "summary": "",
+                                                              "ends_when": "", "deadline": "", "details": []}},
+                 {"op": "replace", "path": "/implementation/kind", "value": "code"}]
+        before = http.get("/api/ops/demo-ridge/workflow").json()["steps"]
+        after = http.post("/api/ops/demo-ridge/patch", json={"patch": patch, "message": "", "author": "hand"}).json()
+        opdoc.OpDoc.model_validate(after["doc"])
+        now = http.get("/api/ops/demo-ridge/workflow").json()["steps"]
+        self.assertGreater(len(now[2]["problems"]), len(before[2]["problems"]))
+        self.assertTrue(all(p["where"] for p in now[2]["problems"]))   # each leads to its row
+
+    def test_code_is_not_built_without_asking(self):
+        build = re.search(r"export async function build\(\).+?\n\}", self.js["pipeline"], re.S).group(0)
+        self.assertLess(build.index("confirm("), build.index("step("))
+        self.assertEqual(sum(text.count("api.buildTrial") for text in self.js.values()), 1)
 
 
 class TestMock(unittest.TestCase):

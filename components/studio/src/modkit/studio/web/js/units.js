@@ -35,14 +35,23 @@ export function unitOf(id) {
 
 export const nameOf = id => unitOf(id)?.name ?? id;
 
-// The APP-6 symbol as a picture's address, or null. `side` is whose the unit is in the Operation: player or enemy.
-export function symbolUrl(symbol, side) {
+function table() {
   if (symbols === undefined) {
     symbols = null;
-    api.symbols().then(table => { symbols = table; soon(); }, () => {});
+    api.symbols().then(answer => { symbols = answer; soon(); }, () => {});
   }
-  if (!symbols) return null;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${symbols.view_box.join(' ')}">${symbols.frames[side]}${symbols.icons[symbol]?.[side] ?? ''}</svg>`;
+  return symbols;
+}
+
+// The kinds of symbol there are, as [key, words]; none until they are read.
+export const symbolKinds = () => Object.entries(table()?.icons ?? {}).map(([key, { label }]) => [key, label]);
+
+// The APP-6 symbol as a picture's address, or null. `side` is whose the unit is in the Operation: player or enemy.
+// `ground`, a colour, fills the frame instead of its own: the plan draws a side in the Operation's style for it.
+export function symbolUrl(symbol, side, ground) {
+  if (!table()) return null;
+  const frame = ground ? symbols.frames[side].replace(/fill="[^"]*"/, `fill="${ground}"`) : symbols.frames[side];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${symbols.view_box.join(' ')}">${frame}${symbols.icons[symbol]?.[side] ?? ''}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 

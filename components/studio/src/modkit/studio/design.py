@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from modkit.ops import storyboard
+from modkit.studio import symbols
 
 Number = Annotated[int | float, Field(allow_inf_nan=False)]
 Px = tuple[Number, Number]
@@ -95,6 +96,7 @@ class MarkDef(_Model):
     count: int = 1
     dashed: bool = False
     unit: str | None = None          # a unit placed on the map: a units mark with unit and side
+    symbol: str | None = None        # without a unit: the kind of unit, a key of modkit.studio.symbols.ICONS
     side: Side | None = None
 
 
@@ -186,7 +188,9 @@ def faults(doc: Any, box: Sequence[float] | None) -> list[Fault]:
         unknown_phases("design-marks", "marks", k, m)
         if m.style and m.style not in doc.styles:
             out.append(("design-marks", f"{m.id}: there is no style {m.style!r}", ("marks", k, "style")))
-        if m.unit is not None and m.side is None:
+        if m.symbol is not None and m.symbol not in symbols.ICONS:
+            out.append(("design-marks", f"{m.id}: there is no symbol {m.symbol!r}", ("marks", k, "symbol")))
+        if (m.unit or m.symbol) is not None and m.side is None:
             out.append(("design-marks", f"{m.id}: say whose the unit is, player or enemy", ("marks", k, "side")))
         if lack := unfinished(m):
             out.append(("design-marks", f"{m.id}: {lack[0]}", ("marks", k, lack[1])))

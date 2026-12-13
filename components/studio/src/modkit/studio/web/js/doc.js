@@ -78,6 +78,7 @@ export function locate(doc, where) {
     const corner = b === 'ring' && c !== undefined ? Number(c) : null;
     return { sel: doc.zones[a] ? { type: 'zone', id: doc.zones[a].id, corner } : null, tab: 'map' };
   }
+  if (top === 'marks') return { sel: doc.marks[a] ? { type: 'mark', id: doc.marks[a].id } : null, tab: 'map' };
   if (top === 'map' && a === 'cut') return { sel: { type: 'cut' }, tab: 'map' };
   if (top === 'arrivals') return { sel: null, tab: 'map' };
   if (top === 'forces') return { sel: b === undefined ? null : { type: 'row', list: `forces/${a}`, index: Number(b) }, tab: 'forces' };

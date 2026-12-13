@@ -37,13 +37,14 @@ export function sheetFrame([w, t], toScreen, k, box) {
 }
 
 // A handle: what is seen, over a larger square to take hold of, large enough for a finger.
-const handle = ([x, y], shape, hit, title) => s('g', { class: `handle ${hit['data-grip'] ?? ''}`, ...hit },
+export const handle = ([x, y], shape, hit, title) => s('g', { class: `handle ${hit['data-grip'] ?? ''}`, ...hit },
   s('rect', { x: x - 13, y: y - 13, width: 26, height: 26, class: 'reach', ...hit }), shape, title && s('title', {}, title));
-const square = ([x, y], cls, r = 5) => s('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, class: cls });
+export const square = ([x, y], cls, r = 5) => s('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, class: cls });
 
 // `draft` is what is being dragged (map.js): it stands in for the document's own position. `area` is the box that is
-// played on: the document's cut, or the whole map's.
-export function overlay({ toScreen, draft, playable, area, size: sheetSize }) {
+// played on: the document's cut, or the whole map's. `plan` is what markshapes.js made of the marks, and `stock` the
+// map's own zones that the document names.
+export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan, stock }) {
   const { doc, layers, sel, preview } = state;
   const beat = sel?.type === 'beat' ? doc.flow.beats.find(b => b.id === sel.id) : sel?.type === 'flow' ? doc.flow : null;
   const path = ring => ring.map(p => toScreen(p).join()).join(' ');
@@ -68,7 +69,12 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize }) {
     const marks = `${chosen('zone', z.id) ? ' sel' : ''}${refersTo(beat, z.id) ? ' ref' : ''}`;
     return s('g', { 'data-ptr': pointer('zones', doc.zones.indexOf(z)) },
       s('polygon', { points: path(ring), class: `zone ${z.side} ${z.kind}${marks}`, 'data-hit': 'zone', 'data-id': z.id }),
-      s('text', { x, y, 'text-anchor': 'middle' }, z.id));
+      s('text', { x, y, 'text-anchor': 'middle' }, z.label || z.id));
+  }
+
+  function stockZone({ name, points, ring }) {
+    const [[x], [, y]] = [toScreen(middle(ring)), toScreen([0, Math.min(...ring.map(p => p[1]))])];
+    return s('g', {}, s('polygon', { points: path(ring), class: 'stockzone' }), s('text', { x, y: y + 18, 'text-anchor': 'middle', class: 'stockname' }, `${name} · ${points}`));
   }
 
   function handles() {
@@ -186,15 +192,18 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize }) {
     return out;
   }
 
-  return s('g', {},
+  return s('g', { style: plan.colours },
     layers['Playable area'] && playable?.length > 0 && s('polygon', { points: path(playable), class: 'playable' }),
     layers['Playable area'] && cut(),
+    layers.Zones && stock.map(stockZone),
     layers.Zones && doc.zones.map(zone),
     sel?.type === 'beat' && route(doc, beat, beat?.params.side === 'ally' ? 'player' : 'enemy'),
     layers.Arrivals && doc.arrivals?.map(a => arrival(a, 'arrival')),
+    layers.Marks && plan.marks,
     layers.Units && doc.points.map(units),
     layers['Playable area'] && cutHandles(),
     layers.Zones && handles(),
     layers.Points && doc.points.map(point),
-    preview && ghosts(preview.doc));
+    layers.Marks && plan.handles,
+    preview && ghosts(preview.doc), plan.ghosts);
 }

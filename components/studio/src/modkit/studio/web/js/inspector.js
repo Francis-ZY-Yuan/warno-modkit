@@ -5,6 +5,7 @@ import { state, select, edit, change } from './store.js';
 import { pointer } from './patch.js';
 import { clock, rename, setMember, uses, SIDES } from './doc.js';
 import { addCorner, removeCorner, removeItemAsked, setCut } from './map.js';
+import { markPanel } from './plan.js';
 import { boxOf, cutLimits, isBox, sized, wholeArea } from './boxes.js';
 
 function renamer(type, item) {
@@ -46,6 +47,7 @@ const settings = params => [h('h5', {}, 'Settings'),
   h('p', { class: 'dim' }, 'Ask the AI to change the flow.')];
 
 const PANELS = {
+  mark: markPanel,
   point(p) {
     const set = (key, message) => v => edit(message, d => setMember(d, 'points', p.id, key, v));
     return [h('h5', {}, 'Point'),
@@ -60,6 +62,7 @@ const PANELS = {
     const { corner } = state.sel;
     return [h('h5', {}, 'Zone'),
       row('Name', renamer('zone', z)),
+      row('Label', field(`label-${z.id}`, z.label ?? '', set('label'))),
       row('Kind', choice(`kind-${z.id}`, z.kind, ['deploy', 'command'], set('kind'))),
       row('Side', choice(`side-${z.id}`, z.side, SIDES, set('side'))),
       row('Points', number(`points-${z.id}`, z.points ?? 0, set('points'))),
@@ -87,7 +90,7 @@ const PANELS = {
     row('Name', field('op-name', identity.name, renameOp)), row('Scenario', identity.scenario), row('Map', map.stock),
     row('Playable area', map.cut ? sized(map.cut) : 'The whole map'),
     row('On the map', `${counted(zones, 'zone')}, ${counted(points, 'point')}`),
-    h('p', { class: 'dim' }, 'Select a zone or a point to edit it.')],
+    h('p', { class: 'dim' }, 'Select a zone, a point or a mark to edit it.')],
 };
 
 export function drawInspector(el) {
@@ -97,7 +100,7 @@ export function drawInspector(el) {
     refresh(el, PANELS.cut(doc.map.cut));
     return;
   }
-  const list = { point: doc.points, zone: doc.zones, beat: doc.flow.beats }[sel?.type];
+  const list = { point: doc.points, zone: doc.zones, mark: doc.marks, beat: doc.flow.beats }[sel?.type];
   const item = sel?.type === 'flow' ? doc.flow : list?.find(x => x.id === sel.id);
   el.dataset.ptr = !item ? '' : sel.type === 'flow' ? '/flow'
     : pointer(...(sel.type === 'beat' ? ['flow', 'beats'] : [`${sel.type}s`]), list.indexOf(item));

@@ -42,6 +42,11 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.add`, `.combo` | The dashed "add one" field under a table; a search field with its list |
 | `.beat`, `.layer` | An entry and a switch in the left column |
 | `.card`, `.who`, `.about` | A unit's picture or "No picture", then its name over its symbol, kind and id. `card()` and `about()` in `js/units.js` make them; show a unit this way wherever there is one |
+| `#route`, `.tabs`, `.standing` | The eight steps, each with its state in a word and its reason; under them the open step's reason in full. `js/route.js` |
+| `table.design`, `tbody.advised`, `.advice` | Rows of the design, one `tbody` each, with a second line for what the checks advise. Advice is `--caution`, never `--bad`: a build does not wait for it |
+| `.glance` | The phases side by side, wider the longer they last |
+| `.sentences`, `.quarters`, `.under` | A list of sentences to write in; two columns of sections; what stands under a table |
+| `.kinds`, `.needs`, `.cards` | A choice of two; what Ship asks for, there or missing; the order of battle |
 | `.prop`, `.prop.done` | A proposal, open or settled |
 | `.count` | How many wait for the modder, in a heading or on a button |
 | `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |
@@ -55,12 +60,15 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.notice`, `.toast`, `.check` | Something to know before starting; something that went wrong; a failed check |
 | `#version`, `#agent` | The three game builds (`js/version.js`) and the agent's connection (`js/agent.js`), each with its slip |
 | `svg .frame .grid .tickmark .gridnum` | The map's margin, drawn by `sheetFrame` in `js/shapes.js` |
+| `svg .mark`, `.away`, `.ghostmark` | A mark of the plan in its style's colour: `--c`, `--t` for words, `--u` for its size. `away`: selected, but not in this phase; `ghostmark`: proposed. `js/markshapes.js` |
+| `svg .stockzone` | A zone of the map itself that the plan names; it cannot be edited |
+| `.kit`, `.planbar` | The palette beside the map's tools, and the phases under the map. `js/plan.js` |
 | `svg .handle`, `.reach` | What a finger can drag on the map: a small mark over a 26 px square. `handle()` in `js/shapes.js` |
 | `svg .cut .unplayed .pulled` | The playable area, the ground outside it, and the box as the modder drags it |
 | `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
 
 Body classes from `js/layout.js`: `two-rows` (below 1400 px), `narrow` (1100), `stack` (1000), `drawer` (900),
-`left-shut`, `right-shut`. A `.page` narrower than 700 px has its own rules in a container query. `.long` and `.short`
+`left-shut`, `right-shut`, and `off-map` on every step but the map, which alone has the left column. A `.page` narrower than 700 px has its own rules in a container query. `.long` and `.short`
 are two wordings of one label; below 900 px the top bar shows the short one.
 
 ## Do
