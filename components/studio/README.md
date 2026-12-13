@@ -199,6 +199,25 @@ for c in compile.check(doc):
 compile.build(doc, "build/studio/hold-the-neck")
 ```
 
+## Languages
+
+The page is in English and Simplified Chinese: the list in the top bar switches, and this browser remembers it. It opens in
+the browser's language when there is one. Units and nations are named as the game names them in that language,
+read from your install; its Chinese keeps the units' English names and translates the nations'.
+
+**The Chinese has not been reviewed by a native reader.** Its game terms follow the game's own labels and the
+`warno-localization` skill; everything else is the studio's own wording. Corrections are welcome in `web/i18n/*zh-Hans.json`.
+
+These stay in English: what the gates of `warno-core` and `warno-ops` print, errors of Python, git and Windows, your AI's
+words, the knowledge records, and what you wrote yourself. An entry of the history keeps the language it was made in.
+
+To add a language, say French:
+
+1. Copy `web/i18n/en.json` and `server.en.json` to `fr.json` and `server.fr.json` and translate the values. Keep the keys and
+   every `{name}`. A text with `one` and `other` takes the plural forms that language has in `Intl.PluralRules`.
+2. Add it to `LANGUAGES` in `web/js/i18n.js`, with its own name for itself and its game code (`warno-localization` lists them).
+3. Run the tests: they fail on a missing key or value. Then look at every step of the page at 820 and 1280 px.
+
 ## Limits
 
 - The player is NATO, on a clone of the stock challenge the examples start from.
