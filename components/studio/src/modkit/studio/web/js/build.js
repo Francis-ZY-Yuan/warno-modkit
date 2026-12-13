@@ -4,7 +4,7 @@ import { h, button, refresh } from './dom.js';
 import { state, select, update } from './store.js';
 import { clock, locate } from './doc.js';
 import { copy } from './agent.js';
-import { STEPS, build, collect, draft, install, nextStep, saveReport, status, used, view, viewed, write } from './pipeline.js';
+import { STEPS, build, toAgree, collect, draft, install, nextStep, saveReport, status, used, view, viewed, write } from './pipeline.js';
 
 const NAMES = { build: 'Build', install: 'Install', play: 'Play', debrief: 'Debrief', diagnose: 'Diagnose' };
 const DOING = { build: 'Building and running the gates', install: 'Installing', debrief: 'Saving the report', diagnose: 'Collecting diagnostics' };
@@ -55,9 +55,12 @@ function verdicts(rows, key, good) {
 function buildPanel(trial, { changed, old }) {
   const done = trial?.steps.build;
   const act = !old && button(!done ? 'Build the mod' : used(trial) ? 'Start next trial' : 'Build again', build, '', { 'data-key': 'build' });
-  if (!done) return { act, body: h('p', {}, 'Runs every gate on the Operation as it is now, then makes the mod folder and the play sheet. It can take some minutes. Nothing is installed yet.') };
+  const code = !old && toAgree();
+  const asks = code && h('div', { class: 'notice' }, h('p', {}, h('b', {}, 'Building runs this Operation’s own code on your computer.'), ' It is new, or has changed since you last agreed to run it. Read it first, or be sure you trust who wrote it.'),
+    fold('code-files', many(code.files.length, 'file'), h('ul', {}, code.files.map(f => h('li', {}, f)))));
+  if (!done) return { act, body: [asks, h('p', {}, 'Runs every gate on the Operation as it is now, then makes the mod folder and the play sheet. It can take some minutes. Nothing is installed yet.')] };
   const failed = done.log.filter(r => r.ok === false).length;
-  return { act, body: [
+  return { act, body: [asks,
     h('p', { class: done.status === 'ok' ? 'ok' : 'bad' }, done.status === 'ok'
       ? `Built for game version ${trial.game_build ?? 'unknown'}: ${many(done.files.length, 'file')}, and no gate failed.`
       : `The build failed, with ${many(failed, 'thing')} to fix. Fix them by hand or ask your agent, then build again.`),

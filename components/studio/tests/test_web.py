@@ -204,6 +204,10 @@ class TestRoute(unittest.TestCase):
         self.assertGreater(len(now[2]["problems"]), len(before[2]["problems"]))
         self.assertTrue(all(p["where"] for p in now[2]["problems"]))   # each leads to its row
 
+    def test_code_is_not_built_without_asking(self):
+        build = re.search(r"export async function build\(\).+?\n\}", self.js["pipeline"], re.S).group(0)
+        self.assertLess(build.index("confirm("), build.index("step("))
+        self.assertEqual(sum(text.count("api.buildTrial") for text in self.js.values()), 1)
 
 
 class TestMock(unittest.TestCase):

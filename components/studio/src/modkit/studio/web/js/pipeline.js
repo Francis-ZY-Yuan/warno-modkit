@@ -79,7 +79,14 @@ async function step(name, request) {
   }
 }
 
-export const build = () => step('build', api.buildTrial);
+// An Operation written as code is a program: building runs it. The modder is asked the first time and whenever the code has
+// changed since, and what they agree to is the code as it was shown to them.
+export const toAgree = () => { const code = state.loop?.code; return code && !code.problem && !code.approved ? code : null; };
+export async function build() {
+  const code = toAgree();
+  if (code && !confirm(`Building runs this Operation's own code on your computer, with all you may do there. It is new, or has changed since you last agreed.\n\n${code.files.join('\n')}\n\nRun it only if you trust who wrote it, or have read it. Run it and build?`)) return false;
+  return step('build', opId => api.buildTrial(opId, code?.digest));
+}
 export const install = () => step('install', api.installTrial);
 export const collect = () => step('diagnose', api.diagnoseTrial);
 

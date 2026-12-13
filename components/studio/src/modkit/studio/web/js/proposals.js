@@ -4,6 +4,7 @@ import { h, button, refresh } from './dom.js';
 import { state, update, change, fail } from './store.js';
 import { look, nameOf } from './agent.js';
 import { applied } from './patch.js';
+import { isAdvice } from './checks.js';
 
 const RESTART = 'This studio was started before it could list proposals. Stop it in its terminal (Ctrl+C), start it again, and reload this page.';
 const KEPT = 3;   // settled cards that stay in sight
@@ -42,11 +43,19 @@ function show({ id, patch }) {
 
 function verdict(checks) {
   if (!checks) return h('span', { class: 'dim' }, 'not run');
-  const bad = checks.filter(c => !c.ok);
+  const bad = checks.filter(c => !c.ok && !isAdvice(c));
   return bad.length
     ? [h('span', { class: 'bad' }, `${bad.length} would fail`), h('div', { class: 'fails', tabindex: '0' }, bad.map(c => h('div', {}, c.message)))]
     : h('span', { class: 'ok' }, 'all pass');
 }
+
+// The files of the Operation's code that it would write, each whole.
+const opened = new Set();
+const files = p => p.files?.length > 0 && [p.files.map(f => {
+  const key = `${p.id} ${f.path}`;
+  return h('details', { open: opened.has(key), ontoggle: e => (e.target.open ? opened.add(key) : opened.delete(key)) },
+    h('summary', { 'data-key': `file-${key}` }, `${f.path}: ${f.text === null ? 'deleted' : f.before === null ? 'new' : 'changed'}`), h('pre', {}, f.text ?? f.before));
+}), h('div', { class: 'dim' }, 'Applying writes the files and runs nothing. Only a build runs them, and it asks you first.')];
 
 function card(p) {
   const stale = p.head !== state.head;   // the server refuses it too: its list positions may name other things by now
@@ -54,10 +63,10 @@ function card(p) {
   return h('div', { class: p.outcome ? 'prop done' : 'prop', 'data-key': `proposal-${p.id}` },
     h('b', {}, p.summary), h('div', { class: 'dim' }, nameOf(p.author)),
     p.outcome ? h('div', {}, p.outcome) : [
-      h('div', {}, 'Checks: ', verdict(p.checks)),
+      files(p), h('div', {}, 'Checks: ', verdict(p.checks)),
       stale && h('div', { class: 'caution' }, 'The Operation has changed since this was proposed. Ask for it again.'),
       h('div', { class: 'btns' }, !stale && button('Apply', () => apply(p), 'go', key('apply')),
-        !stale && button(state.preview?.id === p.id ? 'Hide' : 'Show on map', () => show(p), '', key('show')),
+        !stale && p.patch.length > 0 && button(state.preview?.id === p.id ? 'Hide' : 'Show on map', () => show(p), '', key('show')),
         button('Discard', () => discard(p), '', key('discard')))]);
 }
 

@@ -244,6 +244,7 @@ svg .stockzone{fill:#d6c35a14;stroke:#d6c35a;stroke-width:1.5;pointer-events:non
 /* ---- proposals */
 .prop{padding:12px 14px;margin-bottom:12px;overflow-wrap:anywhere;display:grid;gap:6px;border-radius:var(--round)}
 .prop b{font:600 14px/1.35 var(--face)}
+.prop pre{max-height:260px;overflow:auto;background:var(--paper-well);color:var(--paper-ink)} .prop summary{overflow-wrap:anywhere;color:inherit}
 .prop .fails{max-height:112px;overflow:auto;margin-top:4px;display:grid;gap:4px}
 .prop.done{color:var(--ink-dim);border:1px solid var(--line)}
 .prop.done :is(.ok,.bad,.dim){color:inherit}
