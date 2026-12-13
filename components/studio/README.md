@@ -1,8 +1,9 @@
 # WARNO Studio
 
-A local web app to make scripted Operations: the real map in the centre, the deck, texts and flow beside it. It edits
-one document, `operation.json`, and compiles it into the same `modkit.ops` objects the Python examples build, so the
-build driver and every gate run unchanged underneath. It never launches WARNO.
+A local web app to make scripted Operations, from the brief to the Workshop: the design, the real map, the forces, the
+texts, the mission, then build, play and debrief. It edits one document, `operation.json`, which compiles into the same
+`modkit.ops` objects the Python examples build, so the build driver and every gate run unchanged underneath. It never
+launches WARNO.
 
 It reads the map pictures, the unit database and the units' names and card pictures from your own install and ships none.
 
@@ -26,17 +27,34 @@ Your Operations are in the `studio` folder beside the toolkit's build folder, or
 when the build folder is inside one; the terminal prints which. Set `MODKIT_STUDIO_HOME` to choose another folder,
 outside the checkout.
 
-## What you edit, and what the AI does
+## The page: from brief to ship
 
-| By hand | Through the AI (or in `operation.json`) |
+The start screen makes a new Operation on a stock map, or opens a `storyboard.json` as one. Along the top of an open
+Operation are its eight steps, each with how far it is and why. Nothing forces the order.
+
+| Step | By hand there |
 | --- | --- |
-| the playable area, points and zones on the map; starting forces; the deck and its pages; every text, in any language; the Operation's name | the recipe and its settings, waves and hints, arrivals |
+| **Brief** | what the Operation is for: intent, goals, non-goals, anti-goals, risks |
+| **Map and zones** | the playable area, zones, points, arrivals, and the plan: arrows, circles, units and words, phase by phase |
+| **Phases and objectives** | the phases with what ends each and its deadline, objectives, endings, difficulty, economy |
+| **Forces and deck** | who stands on the map from the start, the deck (count, transport, experience, page), arrivals, and the design's order of battle; units are picked by name |
+| **Presentation** | every text, in any language |
+| **Implementation** | a [recipe](#the-document) (what to hold and how long, waves and messages) or [code](#an-operation-written-as-code) |
+| **Build and trial** | the [trial loop](#build-and-play) |
+| **Ship** | what the `warno-ship` skill asks for before an upload, there or missing; the studio uploads nothing |
 
-Every change is saved at once and is a commit: History shows who made it and restores any version. Deleting an
-Operation moves its folder to `.deleted` in the workspace.
+- **The map, by phase.** The bar under the map steps through the phases (or the arrow keys); a mark shows in the phases you
+  give it. Only some areas can be cut out of a map, so a dragged playable area takes the nearest one allowed.
+- **The flow strip** at the bottom has a recipe's waves and messages on a time axis. Drag one to move it in time.
+- **Checks** stand beside it and run after every change; press one to go to what it is about. Advice on the design never
+  stops a build.
+- **Authoring page** opens the whole design as one page, to read and to show others.
+- **History:** every change is saved at once and is a commit. History shows who made it and restores any version. Deleting
+  an Operation moves its folder to `.deleted` in the workspace.
 
-The AI is optional, and it is one you [connect](#connect-an-ai). It only **proposes** a change. Show on map draws it
-dashed; nothing changes until you press Apply, and a proposal made for an earlier version is refused.
+An AI can do any of this too. It is optional, and one you [connect](#connect-an-ai) over MCP, the only way in. It only
+**proposes** a change: Show on map draws it dashed, nothing changes until you press Apply, and a proposal made for an
+earlier version is refused.
 
 ## Comment on the app
 
@@ -87,12 +105,12 @@ arguments. What the agent reads goes to the service behind it.
 
 ## Build and play
 
-The Build tab runs one **trial** after another, and shows the next thing to do:
+**Build and trial** runs one **trial** after another, and shows the next thing to do:
 
 1. **Build** runs every gate and writes the mod folder. A failure leads to what it is about.
 2. **Install**, only when you press it, copies the mod into WARNO's mod folder and switches it on. It lists what it
    wrote and the folder to delete to remove the mod.
-3. **Play** shows the play sheet: what to look for, in order. Print it, or tick the lines as you see them. You start
+3. **Play** shows the play sheet: what to look for, in order, with units by their names in the game. Print it, or tick the lines as you see them. You start
    WARNO; the studio never does.
 4. **Debrief** takes your answers, line by line.
 5. **Diagnose** collects what can be read after a bad load or play, with the knowledge records that match. Ask your
@@ -115,8 +133,8 @@ document's `identity.mod_folder` and `identity.scenario`.
 **Building such an Operation runs that Operation's code on your computer**, with everything you may do there: it is a
 program, and the gates do not confine it. Build only code you or someone you trust wrote, and read what an AI proposes.
 
-- It runs only when you press Build, never when an Operation is opened, imported or checked or a proposal is applied.
-- Build refuses new or changed code until you confirm it, whoever changed it.
+- It runs only when you press Build, in a process of its own, never when an Operation is opened, imported or checked or a proposal is applied.
+- Build lists the files and asks before it runs new or changed code, whoever changed it.
 - Code reached through a link, or that the Operation's history does not hold, is not built.
 
 The build goes through the same gates, trial, install and report as any other, and a failure in the package names its file
@@ -155,7 +173,8 @@ compile.build(doc, "build/studio/hold-the-neck")
 
 ## Develop
 
-`tests/mock_api.py` serves the page with invented data, for work on the UI without a game install. `tests/stub_ai.py` is
+`tests/mock_api.py` serves the whole page with invented data, the trial loop included, for work on the UI without a game
+install. `web/STYLE.md` is the guide to its look. `tests/stub_ai.py` is
 a scripted AI on your own computer, for the built-in AI path without a key. That path (`modkit.studio.ai`: adapters for
 the Anthropic and OpenAI-compatible APIs, and their routes) is not surfaced in the page; MCP is how an AI is connected. The page is plain JavaScript modules: no build
 step.
