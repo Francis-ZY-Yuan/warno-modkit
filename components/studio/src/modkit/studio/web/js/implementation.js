@@ -1,12 +1,12 @@
 // Implementation: what turns the design into a mod. A recipe is settings the studio builds from; code is a Python package
 // that the modder's agent writes over MCP. Nothing here runs either.
 import { h, button, field, refresh } from './dom.js';
-import { state, select, update } from './store.js';
-import { beatsInOrder, clock } from './doc.js';
+import { state, update } from './store.js';
+import { beatTable, missionPanel } from './beats.js';
 import { set } from './editors.js';
 import { copy } from './agent.js';
 import { agentLine, drawAgentLine } from './build.js';
-import { hasDesign, oldStudio } from './route.js';
+import { hasDesign, oldStudio, stepOf } from './route.js';
 
 const KINDS = [
   ['recipe', 'Recipe', 'Built from settings: a point to hold, with waves and messages at set times.'],
@@ -18,27 +18,27 @@ const picker = now => h('div', { class: 'kinds', role: 'group', 'aria-label': 'H
   button([h('b', {}, name), h('small', {}, says)], () => { if (now !== kind) set(path('kind'), kind, `Implement it as ${kind === 'code' ? 'code' : 'a recipe'}`); },
     now === kind ? 'shown' : '', { 'data-key': `kind-${kind}`, 'aria-pressed': String(now === kind) })));
 
-const shown = v => (v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const named = identity => (key, says) => field(`identity-${key}`, identity[key], v => { set(['identity', key], v.trim(), `The ${says} is ${v.trim()}`); return true; },
+  { required: true, spellcheck: 'false', 'aria-label': `The ${says}`, 'data-ptr': `/identity/${key}` });
 
-function recipe({ flow }) {
-  const params = Object.entries(flow.params);
-  return [h('h3', {}, `The ${flow.recipe} recipe`),
-    params.length ? h('dl', { class: 'facts' }, params.map(([k, v]) => [h('dt', {}, k), h('dd', {}, shown(v))]))
-      : h('p', { class: 'caution' }, 'The recipe has no settings yet, so it cannot be built.'),
+function recipe({ flow, identity }) {
+  const name = named(identity);
+  const faults = (stepOf('implementation')?.problems ?? []).filter(f => f.where?.startsWith('/flow'));
+  return [h('h3', {}, 'The mission: hold a place'),
+    faults.length > 0 && h('ul', { class: 'advice faults' }, faults.map(f => h('li', {}, f.message))),
+    missionPanel(flow),
     h('h3', {}, 'What happens, in order'),
-    flow.beats.length ? h('table', {}, beatsInOrder({ flow }).map(b => h('tr', {}, h('td', { class: 'num' }, clock(b.at_s)), h('td', {}, b.label || b.id),
-      h('td', { class: 'dim' }, b.kind), h('td', {}, button('Show on the map', () => select({ type: 'beat', id: b.id }, 'map'), '', { 'data-key': `beat-show-${b.id}` })))))
-      : h('p', { class: 'dim' }, 'No waves or messages yet.'),
-    h('p', { class: 'dim' }, 'Ask your agent to change the settings and the beats. What it proposes waits under Proposals until you apply it.')];
+    !flow.beats.length && h('p', { class: 'dim' }, 'No waves or messages yet. Times count from the start of the battle.'),
+    beatTable({ flow }),
+    h('h3', {}, 'The mod'),
+    h('dl', { class: 'facts' }, h('dt', {}, 'Mod folder'), h('dd', {}, name('mod_folder', 'mod folder')), h('dt', {}, 'Scenario'), h('dd', {}, name('scenario', 'scenario')))];
 }
 
 function code({ implementation: { package: name, content }, identity }) {
   const ask = `In the WARNO Studio Operation ${state.opId}, write its implementation as a Python package over modkit.ops, from the brief, phases, objectives, endings and marks in its document. Start with get_workflow and get_operation.`;
   const text = (key, value, props) => field(`implementation-${key}`, value, v => { set(path(key), v.trim(), `Implementation, ${key}: ${v.trim() || 'cleared'}`); return true; },
     { spellcheck: 'false', 'data-ptr': `/implementation/${key}`, ...props });
-  // The build refuses a package that names the mod or the scenario otherwise than the document does.
-  const same = (key, says) => field(`identity-${key}`, identity[key], v => { set(['identity', key], v.trim(), `The ${says} is ${v.trim()}`); return true; },
-    { required: true, spellcheck: 'false', 'aria-label': `The ${says}`, 'data-ptr': `/identity/${key}` });
+  const same = named(identity);   // the build refuses a package that names them otherwise than the document does
   drawAgentLine();
   return [
     h('div', { class: 'notice' }, h('p', {}, h('b', {}, 'Your agent writes this over MCP.'), ' It reads the design from the steps before this one.'),

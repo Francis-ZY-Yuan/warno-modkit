@@ -5,7 +5,7 @@ import { edit } from './store.js';
 import { put, pointer } from './patch.js';
 
 // Enter leaves a field of one sentence, which saves it; Shift+Enter still breaks the line.
-function leaving(el) {
+export function leaving(el) {
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.blur(); } });
   return el;
 }

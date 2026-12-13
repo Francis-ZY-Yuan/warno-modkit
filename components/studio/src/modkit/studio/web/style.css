@@ -311,6 +311,7 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
   table.units td.act{width:44px;white-space:normal} td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
   td.key{width:130px} #texts .key{left:-10px}
   #texts td:not(.key):not(.act){min-width:140px}
+  .beats .more>td{padding-left:6px} .beats td.kind{display:none} .beats td.act{width:120px;white-space:normal} .page .settings .row{grid-template-columns:100px minmax(0,1fr)}
   .steps button{padding:7px 8px} .panel .acts{top:-14px}
   .quarters{grid-template-columns:minmax(0,1fr)}
   .asked>div{grid-template-columns:minmax(0,1fr) 196px}
@@ -361,6 +362,18 @@ table.design{table-layout:fixed}
 .under{display:flex;flex-wrap:wrap;gap:8px var(--gap-5);align-items:center;margin-top:8px}
 .under .add{flex:1 1 260px;margin:0}
 .under label{display:flex;gap:8px;align-items:center}
+.settings{max-width:900px} .settings input.time{width:84px} .settings .row{align-items:start} .settings .row>span:first-child{padding-top:5px} .settings>.add{margin-bottom:10px}
+.page .settings .row{grid-template-columns:150px minmax(0,1fr)}
+.settings textarea{display:block;width:100%;field-sizing:content;min-height:29px;resize:none} .said-here small button{padding:0 4px;font-size:inherit}
+.page .more .settings :is(input,select,textarea){border-color:var(--edge)}
+.stops{display:flex;flex-wrap:wrap;gap:4px} .stops select{width:auto;max-width:100%} .stop{display:inline-flex;align-items:center;padding-left:8px;background:var(--raised);border-radius:var(--round)}
+.waveunits{margin:8px 0 0;padding:0;list-style:none} .waveunits li{display:flex;gap:10px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
+.waveunits .combo input{width:100%} .with{display:flex;gap:10px;margin-top:4px} .with label{display:flex;gap:5px;align-items:center;color:var(--ink-dim)} .with label:last-child{flex:1} .with .combo{flex:1} .with input[type=number]{width:60px}
+#inspector .waveunits .card{width:64px;height:33px}
+.beats td.when{width:84px} .beats td.kind{width:90px;padding-top:9px} .beats td.act{width:190px;white-space:nowrap;text-align:right} .beats .what button{display:block;width:100%;text-align:left;color:var(--ink)} .beats .what small{display:block;font-family:var(--text)}
+.beats tbody.on td{background:var(--mark-wash)} .beats .more>td{border-top:0;padding:4px 12px 16px 94px}
+.advice.faults{color:var(--bad)} .advice.faults li{border-color:var(--bad)}
+.track button{touch-action:none} .track button.moving{z-index:1;box-shadow:var(--lift);cursor:ew-resize}
 .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:900px;margin-bottom:var(--gap-4)}
 .kinds button{text-align:left;padding:10px 14px;background:var(--panel);border-color:transparent;border-bottom:3px solid var(--edge)}
 .kinds button.shown,.kinds button.shown:hover:not(:disabled){background:var(--raised);border-bottom-color:var(--mark)}

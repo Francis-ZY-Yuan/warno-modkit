@@ -87,6 +87,7 @@ export function locate(doc, where) {
   if (top === 'phases') return { sel: doc.phases[a] ? { type: 'phase', id: doc.phases[a].id } : null, tab: 'phases' };
   if (['start_phase', 'objectives', 'endings', 'difficulty', 'economy'].includes(top)) return { sel: null, tab: 'phases' };
   if (top === 'brief' || top === 'implementation') return { sel: null, tab: top };
-  if (top === 'flow' && a === 'beats' && doc.flow.beats[b]) return { sel: { type: 'beat', id: doc.flow.beats[b].id } };
-  return { sel: top === 'flow' ? { type: 'flow' } : null };
+  if (top === 'flow' && a === 'beats' && doc.flow.beats[b]) return { sel: { type: 'beat', id: doc.flow.beats[b].id }, tab: 'implementation' };
+  if (top === 'identity') return { sel: null, tab: 'implementation' };
+  return { sel: top === 'flow' ? { type: 'flow' } : null, tab: top === 'flow' ? 'implementation' : undefined };
 }

@@ -1,11 +1,12 @@
-// The inspector: what is selected, editable where the first version allows it.
+// The inspector: what is selected, to edit.
 import { h, button, choice, field, refresh, row, toast } from './dom.js';
 import * as api from './api.js';
 import { state, select, edit, change } from './store.js';
 import { pointer } from './patch.js';
-import { clock, rename, setMember, uses, SIDES } from './doc.js';
+import { rename, setMember, uses, SIDES } from './doc.js';
 import { addCorner, removeCorner, removeItemAsked, setCut } from './map.js';
 import { markPanel } from './plan.js';
+import { beatPanel, kindOf, missionPanel, titleOf } from './beats.js';
 import { arrivalPanel, arrivalsOf } from './arrivals.js';
 import { boxOf, cutLimits, isBox, sized, wholeArea } from './boxes.js';
 
@@ -42,11 +43,6 @@ function renameOp(typed) {
 }
 
 const counted = (list, name) => `${list.length} ${name}${list.length === 1 ? '' : 's'}`;
-const shown = v => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
-const settings = params => [h('h5', {}, 'Settings'),
-  Object.entries(params ?? {}).map(([k, v]) => row(k, shown(v))),
-  h('p', { class: 'dim' }, 'Ask the AI to change the flow.')];
-
 const PANELS = {
   mark: markPanel,
   arrival: arrivalPanel,
@@ -85,9 +81,9 @@ const PANELS = {
       cutLimits() && h('p', { class: 'caution' }, cutLimits()),
       box && h('div', { class: 'btns' }, button('Play on the whole map', () => setCut(null)))];
   },
-  beat: b => [h('h5', {}, 'Beat'), row('Name', b.id), row('Label', b.label), row('Kind', b.kind),
-    row('Starts at', clock(b.at_s)), settings(b.params)],
-  flow: flow => [h('h5', {}, 'Mission'), row('Recipe', flow.recipe), settings(flow.params)],
+  // The Implementation page has the same panels in its own rows.
+  beat: b => [h('h5', {}, kindOf(b)), state.tab === 'implementation' ? h('p', { class: 'dim' }, `${titleOf(b)} is open on the page.`) : beatPanel(b)],
+  flow: flow => [h('h5', {}, 'Mission'), state.tab === 'implementation' ? h('p', { class: 'dim' }, 'Its settings are on the page.') : missionPanel(flow)],
   operation: ({ identity, map, zones, points }) => [h('h5', {}, 'Operation'),
     row('Name', field('op-name', identity.name, renameOp)), row('Scenario', identity.scenario), row('Map', map.stock),
     row('Playable area', map.cut ? sized(map.cut) : 'The whole map'),

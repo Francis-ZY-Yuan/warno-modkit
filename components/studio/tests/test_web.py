@@ -8,6 +8,7 @@ import mock_api
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from modkit.core import trad
 from modkit.ops import storyboard
 from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks
 from modkit.studio.server import create_app
@@ -99,6 +100,35 @@ class TestForcesByHand(unittest.TestCase):
     def test_no_redraw_takes_an_open_list(self):
         self.assertIn("if (pressed || picking) return;", self.js["store"])
         self.assertIn("hold(false)", re.search(r"const close = .+", self.js["combo"]).group(0))
+
+
+class TestRecipeByHand(unittest.TestCase):
+    """The forms of the recipe and its beats against the models the compiler reads (opdoc)."""
+
+    def setUp(self):
+        self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
+
+    def test_every_setting_has_its_field(self):
+        beats = self.js["beats"]
+        for model in (opdoc.HoldParams, opdoc.WaveParams, opdoc.HintParams, opdoc.WaveUnit):
+            for name in model.model_fields:
+                self.assertRegex(beats, rf"\b{name}\b", model.__name__)
+        self.assertEqual(set(re.findall(r"(\w+): '", re.search(r"const KINDS = \{(.+?)\}", beats).group(1))), set(opdoc.BEAT_KINDS))
+        self.assertEqual(re.findall(r"^const \w+ = '(Scripting/\w+)'", beats, re.M), [opdoc.DIALOG_DICT, opdoc.LOC_DICT])
+
+    def test_the_usual_values_shown_are_the_compilers(self):
+        for name, usual in re.findall(r"amount\('(\w+)', (\d+)\)", self.js["beats"]):
+            self.assertEqual(int(usual), opdoc.HoldParams.model_fields[name].default)
+        self.assertIn(f"leg_timeout_s ?? {opdoc.WaveParams.model_fields['leg_timeout_s'].default}", self.js["beats"])
+
+    def test_a_token_it_makes_fits_the_game(self):
+        self.assertIn("`${doc.identity.prefix}_msg${n}`", self.js["beats"])
+        trad.token_key("abc_msg99")   # the longest prefix
+
+    def test_the_flow_strip_moves_a_beat_as_its_field_does(self):
+        self.assertIn("moveBeat(b, to)", self.js["flow"])
+        self.assertEqual(self.js["beats"].count("s => moveBeat(b, s)"), 2)
+        self.assertIn("top === 'flow' ? 'implementation'", self.js["doc"])
 
 
 class TestPlan(unittest.TestCase):
