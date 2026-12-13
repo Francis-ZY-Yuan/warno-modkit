@@ -492,11 +492,18 @@ class Pipeline:
                 "verified": trial["verified"], "outcome": (trial["steps"]["debrief"] or {}).get("outcome"),
                 "at": step["at"], "findings": step["findings"], "records": step["records"]}
 
+    def _name(self, unit_id: str) -> str:
+        """What the game calls a unit; its id when the stock files cannot say."""
+        try:
+            return self.studio.stock.unit(unit_id)["name"] or unit_id
+        except Exception:   # a sheet with ids is still a sheet
+            return unit_id
+
     def sheet(self, op_id: str, n: int | None = None) -> dict:
         trial = self._pick(op_id, n)
         if trial is None or not trial["sheet"]:
             raise PipelineError("no play sheet yet: it is made with the build", 404)
-        return {"n": trial["n"], "sheet": trial["sheet"], "markdown": sheet_markdown(trial["sheet"], trial)}
+        return {"n": trial["n"], "sheet": trial["sheet"], "markdown": sheet_markdown(trial["sheet"], trial, self._name)}
 
     # The steps
 

@@ -55,6 +55,18 @@ export function symbolUrl(symbol, side, ground) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+// A text that names units by their ids, with the name the game gives each and the id small behind it. `ids` are those
+// in the text.
+export function readable(text, ids) {
+  if (!ids?.length) return text;
+  const longest = [...ids].sort((a, b) => b.length - a.length);   // an id may begin another
+  return text.split(new RegExp(`\\b(${longest.join('|')})\\b`)).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const name = nameOf(part);
+    return name === part ? part : [name, ' ', h('small', { class: 'unitid' }, part)];
+  });
+}
+
 // The card picture, over the words that stay when there is none.
 export const card = unit => h('span', { class: 'card' }, 'No picture',
   unit?.image && h('img', { src: unit.image.replace(/^\//, ''), alt: '', loading: 'lazy', onerror: e => e.target.remove() }));

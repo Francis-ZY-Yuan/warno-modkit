@@ -4,6 +4,7 @@ import { h, button, refresh } from './dom.js';
 import { state, select, update } from './store.js';
 import { clock, locate } from './doc.js';
 import { copy } from './agent.js';
+import { readable } from './units.js';
 import { STEPS, build, toAgree, collect, draft, install, nextStep, saveReport, status, used, view, viewed, write } from './pipeline.js';
 
 const NAMES = { build: 'Build', install: 'Install', play: 'Play', debrief: 'Debrief', diagnose: 'Diagnose' };
@@ -100,7 +101,7 @@ function sheetLine(trial, line, n, old) {
   const told = old ? null : draft(trial).lines.find(l => l.id === line.id);
   const tick = told && h('input', { type: 'checkbox', checked: told.seen === 'seen', 'data-key': `tick-${line.id}`,
     onchange: e => { write(trial, told, 'seen', e.target.checked ? 'seen' : 'not_watched'); update(); } });
-  return h('div', { class: 'look' }, h('label', {}, tick ?? `${n}.`, h('b', {}, line.title, at(line))), h('p', {}, plain(line.watch)),
+  return h('div', { class: 'look' }, h('label', {}, tick ?? `${n}.`, h('b', {}, line.title, at(line))), h('p', {}, readable(plain(line.watch), line.units)),
     h('ul', { class: 'dim' }, line.readings.map(r => h('li', {}, plain(r)))));
 }
 
@@ -153,7 +154,7 @@ function debriefPanel(trial, { old }) {
         answer(key, text, [['yes', 'Yes'], ['no', 'No']], report[key], 'unknown', v => write(trial, report, key, v))))),
       h('div', { class: 'asked' }, grouped(trial.sheet.lines, line => {
         const part = told.get(line.id);
-        return h('div', {}, h('span', {}, line.title, at(line), h('small', { class: 'dim' }, plain(line.watch))),
+        return h('div', {}, h('span', {}, line.title, at(line), h('small', { class: 'dim' }, readable(plain(line.watch), line.units))),
           answer(`seen-${line.id}`, line.title, SEEN, part.seen, 'not_watched', v => write(trial, part, 'seen', v)),
           words('input', trial, part, 'note', `note-${line.id}`, { placeholder: 'Note', 'aria-label': `Note on: ${line.title}` }));
       })),

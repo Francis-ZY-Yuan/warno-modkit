@@ -51,6 +51,19 @@ class PlaySheetTest(unittest.TestCase):
         self.assertIn("deployment", [line["id"] for line in sheet["lines"]])
         self.assertIn("4× SomeTank", sheet["lines"][2]["watch"])
 
+    def test_units_are_named_for_the_page(self):
+        doc = document(beat("w", 60, units=[{"unit": "Tank", "count": 2, "transport": None},
+                                            {"unit": "Rifles", "count": 1, "transport": "Tank_Carrier"}], spawn="HOLD"))
+        sheet = play_sheet(doc)
+        line = next(line for line in sheet["lines"] if line["id"] == "beat-w")
+        self.assertEqual(line["units"], ["Tank", "Rifles", "Tank_Carrier"])
+        self.assertEqual(next(line for line in sheet["lines"] if line["id"] == "menu")["units"], [])
+        names = {"Tank": "T-1", "Tank_Carrier": "Carrier"}
+        page = sheet_markdown(sheet, TRIAL, lambda id_: names.get(id_, id_))
+        self.assertIn("2× T-1 (Tank), 1× Rifles in Carrier (Tank_Carrier)", page)
+        del line["units"]   # a trial from before
+        self.assertIn("2× Tank, 1× Rifles in Tank_Carrier", sheet_markdown(sheet, TRIAL, names.get))
+
     def test_an_unknown_recipe_still_gets_an_ending(self):
         doc = document()
         doc["flow"] = {"recipe": "other", "params": {}, "beats": []}

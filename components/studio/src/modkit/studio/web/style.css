@@ -427,6 +427,7 @@ code{font:12px/1.55 ui-monospace,Consolas,monospace;user-select:all}
 .asked small{display:block;font-size:var(--size-s)}
 .choose{display:flex;gap:3px;white-space:nowrap}
 .choose button{padding:4px 9px}
+.unitid{font-size:11px;opacity:.75;overflow-wrap:anywhere} .asked small .unitid{display:inline}
 .free{display:grid;gap:4px;margin:0 0 14px;color:var(--ink-dim)}
 .free textarea{height:74px;resize:vertical;color:var(--ink);font-family:var(--text)}
 .trials{max-width:1000px;margin-top:var(--gap-5)}

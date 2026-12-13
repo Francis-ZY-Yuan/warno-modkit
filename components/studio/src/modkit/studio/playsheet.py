@@ -7,7 +7,7 @@ read beside the game, in the shape of the ``warno-probe-and-playtest`` skill's t
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from modkit.studio.opdoc import DIALOG_DICT, LOC_DICT, MENU_DICT, pointer
@@ -23,6 +23,11 @@ def clock(seconds: float) -> str:
     return f"{minutes}:{rest:02d}"
 
 
+def _ids(rows: Iterable[dict]) -> list[str]:
+    """The units that ``_units`` names, each once."""
+    return list(dict.fromkeys(r[k] for r in rows for k in ("unit", "transport") if r.get(k)))
+
+
 def _units(rows: Iterable[dict]) -> str:
     return ", ".join(f"{r.get('count', 1)}× {r.get('unit', '?')}"
                      + (f" in {r['transport']}" if r.get("transport") else "") for r in rows) or "no units"
@@ -36,9 +41,9 @@ class _Sheet:
         self.places = {p["id"]: p.get("label") or p["id"] for p in doc.get("points", [])}
 
     def add(self, id_: str, group: str, at_s: float | None, title: str, watch: str, readings: list[str],
-            where: str | None) -> None:
+            where: str | None, units: Iterable[dict] = ()) -> None:
         self.lines.append({"id": id_, "group": group, "at_s": at_s, "title": title, "watch": watch,
-                           "readings": readings, "where": where})
+                           "readings": readings, "where": where, "units": _ids(units)})
 
     def text(self, dictionary: str, token: Any) -> str:
         """What a token reads in the game, in English; the token itself when it has no text."""
@@ -53,8 +58,8 @@ class _Sheet:
 
 def play_sheet(doc: dict) -> dict:
     """``{title, mod_folder, clock, lines}`` of a document (``opdoc.to_json``'s form) that passes its checks. A line is
-    ``{id, group, at_s, title, watch, readings, where}``: ``at_s`` is null for a line with no set time, ``where`` the
-    JSON pointer it comes from. A recipe or a beat this does not know still gets a line, in general words. An Operation
+    ``{id, group, at_s, title, watch, readings, where, units}``: ``at_s`` is null for a line with no set time, ``where``
+    the JSON pointer it comes from, ``units`` the unit ids that ``watch`` has, for whoever shows their names. A recipe or a beat this does not know still gets a line, in general words. An Operation
     written as code has its lines from the design, since the document does not say what its script does."""
     if doc.get("implementation", {}).get("kind") == "code":
         return _design_sheet(doc)
@@ -75,7 +80,7 @@ def play_sheet(doc: dict) -> dict:
         sheet.add("deployment", "deployment", None, "The deployment phase",
                   f"The buy menu holds your cards: {_units(deck)}.{sheet.hint(params.get('deploy_hint'))}",
                   ["A card is missing or empty: note which one.", "You cannot place units: note where you tried."],
-                  pointer("deck"))
+                  pointer("deck"), deck)
         sheet.add("arrivals", "deployment", None, "Bought units arrive",
                   "Buy one cheap unit after the launch and watch where it comes in.",
                   ["It never comes, or comes in somewhere it should not: note where."], pointer("arrivals"))
@@ -84,7 +89,7 @@ def play_sheet(doc: dict) -> dict:
             at = ", ".join(dict.fromkeys(sheet.place(r["spawn"]) for r in rows))
             sheet.add(f"forces-{side}", "start", 0, f"{whose} at the start", f"{_units(rows)}, at {at}.",
                       ["A unit is missing, in the wrong place or on the wrong side: note which."],
-                      pointer("forces", side))
+                      pointer("forces", side), rows)
 
     hold = flow.get("recipe") == "hold"
     runs = f", and its clock runs down from {clock(params['hold_s'])}" if hold else ""
@@ -185,11 +190,21 @@ def _beat(sheet: _Sheet, beat: dict, index: int, recipe: dict) -> None:
         watch = sheet.hint(p["text"]).strip()
     else:
         watch = f"{title} happens ({kind}).{sheet.hint(p.get('hint'))}"
-    sheet.add(f"beat-{beat['id']}", "beat", beat["at_s"], title, watch, readings, pointer("flow", "beats", index))
+    sheet.add(f"beat-{beat['id']}", "beat", beat["at_s"], title, watch, readings, pointer("flow", "beats", index),
+              p["units"] if kind == "wave" else ())
 
 
-def sheet_markdown(sheet: dict, trial: dict) -> str:
-    """The play sheet of ``trial`` as a page."""
+def with_names(line: dict, name: Callable[[str], str]) -> str:
+    """What to watch for in ``line``, with each unit's name before its id. A sheet from before ``units`` keeps its ids."""
+    watch = line["watch"]
+    if ids := line.get("units"):
+        found = re.compile(rf"\b({'|'.join(map(re.escape, sorted(ids, key=len, reverse=True)))})\b")
+        watch = found.sub(lambda m: m[0] if name(m[0]) == m[0] else f"{name(m[0])} ({m[0]})", watch)
+    return watch
+
+
+def sheet_markdown(sheet: dict, trial: dict, name: Callable[[str], str] = str) -> str:
+    """The play sheet of ``trial`` as a page. ``name`` gives what the game calls a unit, by its id."""
     title, folder = sheet["title"], sheet["mod_folder"]
     unverified = "" if trial["verified"] else ", which the kit has not been verified on"
     out = [f"# {title}: play sheet, trial {trial['n']}", "",
@@ -212,6 +227,6 @@ def sheet_markdown(sheet: dict, trial: dict) -> str:
             group = line["group"]
             out += [f"**{GROUPS[group]}**", ""]
         at = f" ({clock(line['at_s'])})" if line["at_s"] is not None else ""
-        out += [f"{n}. **{line['title']}{at}.** {line['watch']}", *(f"   - {r}" for r in line["readings"]), ""]
+        out += [f"{n}. **{line['title']}{at}.** {with_names(line, name)}", *(f"   - {r}" for r in line["readings"]), ""]
     return "\n".join([*out, "## Report", "",
                       "For each line: seen, not seen, wrong, or didn't watch. An honest blank is fine.", ""])
