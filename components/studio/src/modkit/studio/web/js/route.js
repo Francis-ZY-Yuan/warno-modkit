@@ -47,7 +47,7 @@ addEventListener('focus', () => { asked = null; if (state.doc) read(); });
 export async function openAuthoringPage(opId) {
   const tab = open('', '_blank');
   if (!tab) { toast(t('route.popup')); return; }
-  tab.document.title = t('route.making');
+  tab.document.title = tab.document.body.textContent = t('route.making');
   try {
     await api.authoringPage(opId);
     tab.opener = null;

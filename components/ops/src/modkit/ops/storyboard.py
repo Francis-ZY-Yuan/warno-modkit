@@ -920,7 +920,7 @@ header { display: grid; gap: 10px; margin-bottom: 22px; }
 .chip { font: 500 12px/1.3 var(--f-mono); padding: 6px 9px; border: 1px solid var(--line); border-radius: 3px;
   color: var(--muted); }
 .chip b { color: var(--ink); font-weight: 500; }
-.lede { font-size: 16px; color: var(--ink); }
+.lede { font-size: 16px; color: var(--ink); white-space: pre-line; }
 .tx { font-weight: 600; }
 
 .board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
