@@ -771,6 +771,7 @@
   "texts.addDict": "新词典，按 Enter",
   "texts.addLang": "新语言，例如 SC",
   "texts.addToken": "新文本键，按 Enter",
+  "texts.code": "玩家看到的文本，取自模组代码。要修改某条文本，请在上面给你的 AI 留言。",
   "texts.delete": "删除 {token}",
   "texts.needsUs": "英文文本必填。",
   "texts.none": "还没有文本。菜单文字、消息和目标都写在这里，并附各语言译文。在下面添加词典，或让你的 AI 代理根据设计来写。",

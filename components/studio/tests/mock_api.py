@@ -366,6 +366,11 @@ def create_mock() -> FastAPI:
                   for id_, message, where in design.faults(doc, None)]
         return {"head": op.head, "steps": workflow.steps(doc, advice, op.state(), Path("no-such-folder"))}
 
+    @app.get("/api/ops/{op_id}/code/texts")
+    def code_texts(op_id: str):
+        made = ops[op_id].doc["implementation"]["kind"] == "code"
+        return {"Scripting/Dialog": {"demo_intro": {"US": "Take the ridge.", "SC": "夺取山脊。"}}} if made else {}
+
     @app.get("/api/ops/{op_id}/stock-zones")
     def stock_zones(op_id: str):
         page = ops[op_id].doc["page"]

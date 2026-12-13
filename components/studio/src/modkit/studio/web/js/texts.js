@@ -2,6 +2,7 @@
 import { h, button, field, refresh, toast } from './dom.js';
 import { state, edit, update } from './store.js';
 import { put, pointer } from './patch.js';
+import * as api from './api.js';
 import { t } from './i18n.js';
 
 const extra = new Set();   // languages given a column before any text has them
@@ -53,9 +54,30 @@ function addLanguage(lang) {
   return true;
 }
 
+// The texts of an Operation written as code are in its package: read from there at each new version, and only shown.
+let code = { at: null, texts: {} };
+function readCode() {
+  const at = `${state.opId} ${state.head}`;
+  if (code.at === at) return;
+  code = { at, texts: code.at?.startsWith(`${state.opId} `) ? code.texts : {} };
+  api.codeTexts(state.opId).then(texts => { if (code.at === at) { code.texts = texts; update(); } }, () => {});   // the starter's still show
+}
+
+function drawCode(texts) {
+  const langs = languages(texts);
+  return [h('p', { class: 'dim' }, t('texts.code')),
+    Object.entries(texts).map(([dict, tokens]) => [h('h3', {}, dict), h('table', {},
+      h('tr', {}, [t('token'), ...langs].map((name, i) => h('th', { class: i === 0 && 'key' }, name))),
+      Object.entries(tokens).map(([token, said]) => h('tr', {}, h('td', { class: 'key' }, token), langs.map(l => h('td', { class: 'said' }, said[l] ?? '')))))])];
+}
+
 let last = null;   // the selection already scrolled to
 export function drawTexts(el) {
   const { texts } = state.doc;
+  if (state.doc.implementation?.kind === 'code') {
+    readCode();
+    if (Object.keys(code.texts).length) { refresh(el, h('h2', {}, t('step.presentation')), drawCode(code.texts)); return; }
+  }
   const langs = languages(texts);
   refresh(el, h('h2', {}, t('step.presentation')),
     !Object.keys(texts).length && h('p', { class: 'dim' }, t('texts.none')),

@@ -28,7 +28,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from modkit.core import gamebuild, paths
 from modkit.studio import code_box, code_check, confine, history, workspace
-from modkit.studio.compile import BuildResult, package_problem
+from modkit.ops import strings
+from modkit.studio.compile import DICTIONARIES, BuildResult, package_problem
 
 CODE = "code"
 CACHE = "__pycache__"
@@ -274,6 +275,24 @@ def state(op_id: str, folder: Path, implementation: Any) -> dict | None:
         there, mark = {}, None
     return {"package": implementation.package, "problem": bad, "digest": mark,
             "approved": mark is not None and approved(op_id, mark), "confined": confine.AVAILABLE, "files": list(there)}
+
+
+def texts(folder: Path) -> dict[str, dict[str, dict[str, str]]]:
+    """What the player reads, from the string tables in ``code/`` (the TOML files with a section for one of the game's
+    dictionaries): dictionary, then token, then language. Texts written in Python are not among them, and a table that does
+    not read is left out: the proposal's checks and the build say what is wrong with it."""
+    out: dict[str, dict[str, dict[str, str]]] = {}
+    for rel, path in files(folder).items():
+        if not rel.endswith(".toml"):
+            continue
+        try:
+            table = strings.load(path)
+        except (OSError, ValueError):
+            continue
+        for name in DICTIONARIES:
+            for token, said in table.get(name, {}).items():
+                out.setdefault(name, {})[token] = said.model_dump(exclude_none=True)
+    return out
 
 
 def uncommitted(folder: Path) -> str | None:

@@ -46,6 +46,7 @@ export const buildTrial = (id, agreed) => call('POST', `${op(id)}/pipeline/build
 export const installTrial = id => call('POST', `${op(id)}/pipeline/install`);
 export const debriefTrial = (id, report) => call('POST', `${op(id)}/pipeline/debrief`, report);
 export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {});   // no provider: no AI runs
+export const codeTexts = id => call('GET', `${op(id)}/code/texts`);
 export const workflow = id => call('GET', `${op(id)}/workflow`);
 export const importStoryboard = spec => call('POST', '/ops/import-storyboard', spec);
 export const authoringUrl = id => `api${op(id)}/authoring-page`;

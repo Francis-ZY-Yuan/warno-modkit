@@ -813,6 +813,7 @@
   "texts.addDict": "New dictionary, then Enter",
   "texts.addLang": "New language, such as SC",
   "texts.addToken": "New token, then Enter",
+  "texts.code": "What the player reads, from the mod’s code. To change a text, leave a comment on it for your AI.",
   "texts.delete": "Delete {token}",
   "texts.needsUs": "The English text is required.",
   "texts.none": "No texts yet. The menu’s lines, the messages and the objectives go here, each with its translations. Add a dictionary below, or ask your agent to write them from the design.",

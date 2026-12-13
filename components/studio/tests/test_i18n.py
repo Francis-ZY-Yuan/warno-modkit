@@ -249,7 +249,7 @@ console.log(JSON.stringify(JSON.parse(messages).map(told)));
 COMPOSED = """brief.both built.unitsCards count.cards count.rows design.noLoss design.noWin error.codeChanged error.package
 fault.arrivalKindOwn fault.cutTilesNear find.seen.no find.seen.no.note find.seen.wrong find.seen.wrong.note phases.oe phases.pe
 phases.po sheet.enemys sheet.objective.clock sheet.saysDefeat sheet.saysVictory sheet.wave.enemy sheet.wave.friendly sheet.yours
-texts.ready trial.codeAsk wrap.saysDefeat wrap.saysVictory""".split()
+texts.code texts.code.one texts.ready trial.codeAsk wrap.saysDefeat wrap.saysVictory""".split()
 
 
 class TestServerMessages(unittest.TestCase):

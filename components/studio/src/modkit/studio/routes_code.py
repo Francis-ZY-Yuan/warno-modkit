@@ -22,6 +22,12 @@ def router(studio: Any) -> APIRouter:
                     "files": [{"path": rel, "size": path.stat().st_size}
                               for rel, path in code_package.files(folder).items()]}
 
+    @routes.get("/texts")
+    def texts(op_id: str) -> dict:
+        with studio.locks[op_id]:
+            made, folder = studio.load(op_id)[0].implementation, workspace.op_dir(op_id)
+            return code_package.texts(folder) if made.kind == "code" else {}
+
     @routes.get("/file")
     def file(op_id: str, path: str) -> dict:
         with studio.locks[op_id]:

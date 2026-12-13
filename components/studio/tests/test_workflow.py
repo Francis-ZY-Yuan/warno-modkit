@@ -84,6 +84,19 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(step["state"], "started")
         self.assertRegex(step["reason"], r"^Texts missing: \d+ in SC$")
 
+    def test_the_texts_and_units_of_code(self):
+        op = self.new()
+        self.put(op, implementation={"kind": "code", "package": "mission"})
+        self.assertIn("a build shows them", self.steps(op)["forces"]["reason"])
+        folder = workspace.op_dir(op) / "code" / "mission"
+        folder.mkdir(parents=True)
+        (folder / "strings.toml").write_text('["Scripting/Dialog".mi_a]\nUS = "Go"\nSC = "x"\n[SCENARIO_DEFINITION.mi_b]\nUS = "Go"\n',
+                                             encoding="utf-8")
+        (folder / "tuning.toml").write_text("[waves]\nn = 3\n", encoding="utf-8")
+        self.assertEqual(self.ok(self.http.get(f"/api/ops/{op}/code/texts")),
+                         {"SCENARIO_DEFINITION": {"mi_b": {"US": "Go"}}, "Scripting/Dialog": {"mi_a": {"US": "Go", "SC": "x"}}})
+        self.assertEqual(self.steps(op)["presentation"]["reason"], "Texts missing: 1 in SC")
+
     def test_code_with_the_starters_texts(self):
         op = self.new()
         self.put(op, implementation={"kind": "code", "package": "mission"})

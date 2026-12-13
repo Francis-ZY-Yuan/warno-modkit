@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from modkit.core import workshop
-from modkit.studio import opdoc, places
+from modkit.studio import code_package, opdoc, places
 from modkit.studio.built import in_a_line
 
 ITEM = "workshop/item.toml"       # in the Operation's folder, as warno-ship keeps it
@@ -63,17 +63,19 @@ def _forces(doc: Any) -> State:
     return ("ready", ", ".join(found)) if found else ("empty", "No unit is named yet")
 
 
-def _presentation(doc: Any) -> State:
-    tokens = [texts for rows in doc.texts.values() for texts in rows.values()]
+def _presentation(doc: Any, in_code: dict | None = None) -> State:
+    tokens = [texts for rows in (in_code or doc.texts).values() for texts in rows.values()]
     if not tokens:
         return "empty", "No text is written yet"
     languages = sorted({lang for texts in tokens for lang in texts}, key=lambda lang: (lang != "US", lang))
     short = {lang: n for lang in languages if (n := sum(not texts.get(lang, "").strip() for texts in tokens))}
-    if doc.implementation.kind == "code" and doc.map.stock in opdoc.stock_maps() \
+    if doc.implementation.kind == "code" and not in_code and doc.map.stock in opdoc.stock_maps() \
             and doc.texts == opdoc.new(doc.identity.name, doc.map.stock).texts:
         return "started", "Still the texts of a new Operation; the mod has its package's own"
     if short:
         return "started", "Texts missing: " + ", ".join(f"{n} in {lang}" for lang, n in short.items())
+    if in_code:
+        return "ready", f"{_count(len(tokens), 'text')} from the mod's code in {', '.join(languages)}"
     return "ready", f"{_count(len(tokens), 'text')} in {', '.join(languages)}"
 
 
@@ -155,6 +157,13 @@ _STEPS: list[tuple[str, str, tuple[str, ...], tuple[str, ...], Callable[[Any], S
 ]
 
 
+def _code_texts(folder: Path) -> dict:
+    try:
+        return code_package.texts(folder)
+    except code_package.CodeError:
+        return {}
+
+
 def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
     """The eight steps in order. ``checks`` are the document's own and the design's, as the API gives them, ``loop`` the
     state of the trials (``pipeline``), ``folder`` the Operation's."""
@@ -162,6 +171,11 @@ def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
     for id_, title, pointers, ids, look in _STEPS:
         problems = [{k: c[k] for k in ("id", "message", "where")} for c in checks if not c["ok"] and c["id"] in ids]
         state, reason = look(doc)
+        if id_ == "presentation" and doc.implementation.kind == "code" and (said := _code_texts(folder)):
+            state, reason = _presentation(doc, said)
+        if id_ == "forces" and doc.implementation.kind == "code" and not loop["forces"] \
+                and not any(s.get("oob") for s in doc.page.sections):
+            state, reason = "started", "The units are in the mod's code: a build shows them here"
         if id_ == "map" and (names := places.unplaced(folder.name, doc)):
             state = "started" if state == "ready" else state
             reason = f"Named in the design, with no place on the map: {', '.join(names)}"
