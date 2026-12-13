@@ -3,6 +3,9 @@
 
 The sender may say which version of the document it worked from (``head``). When that is no longer the current one the
 request is refused, because a patch's list positions may name other things by now.
+
+A proposal may also change the Operation's code (``code_package``): ``files``, each with its whole new text. They are
+written when the modder applies it, and run only when the modder builds.
 """
 from __future__ import annotations
 
@@ -10,9 +13,9 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from modkit.studio import history, workspace
+from modkit.studio import code_package, history, workspace
 
 
 class Trial(BaseModel):
@@ -21,9 +24,16 @@ class Trial(BaseModel):
 
 
 class NewProposal(Trial):
-    patch: list[dict[str, Any]] = Field(min_length=1)
+    patch: list[dict[str, Any]] = []
+    files: list[code_package.FileChange] = Field(default=[], max_length=code_package.FILES_MAX)
     summary: str = Field(min_length=1, max_length=2000, pattern=r"\S")
     author: str
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> NewProposal:
+        if not self.patch and not self.files:
+            raise ValueError("a proposal needs a patch or files")
+        return self
 
 
 def router(studio: Any) -> APIRouter:
@@ -52,8 +62,12 @@ def router(studio: Any) -> APIRouter:
         if body.author == history.HAND or not history.valid_author(body.author):
             raise HTTPException(422, "a proposal's author must be 'ai:<name>'")
         doc, head = patched(op_id, body)
+        files = code_package.prepare(workspace.op_dir(op_id), body.files)
         proposal = {"patch": body.patch, "summary": body.summary.strip(), "head": head, "author": body.author,
                     "checks": studio.checks(doc)}
+        if files:
+            proposal |= {"files": files, "summary": code_package.summary(proposal["summary"], files),
+                         "checks": [*proposal["checks"], *code_package.syntax(files)]}
         pid = uuid.uuid4().hex
         with studio.locks[op_id]:
             if studio.load(op_id)[1] != head:   # edited, or deleted, while the checks ran

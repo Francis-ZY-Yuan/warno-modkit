@@ -18,7 +18,7 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field, WithJsonSchema
+from pydantic import BaseModel, Field, WithJsonSchema
 
 from modkit.studio import agent_status
 from modkit.studio.__main__ import DEFAULT_PORT
@@ -37,6 +37,11 @@ list_operations gives each one's id, which the other tools take as op. If it is 
 - get_workflow says how far the Operation is, step by step, from the brief to shipping it. Work on the first step that is not ready, unless the modder asks for another.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
+- When implementation.kind is code, the mission is a Python package over modkit.ops in the Operation's folder code/. list_code, \
+read_code and propose_code reach it, and nothing outside code/. It runs on the modder's computer when they build, and only \
+then: you cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
+functions that make its contents by name, and profile(); the content's mod_name and scenario are the document's \
+identity.mod_folder and identity.scenario. A failed build's log names the file and line.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
 """
 
@@ -48,6 +53,11 @@ WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_worl
 Op = Annotated[str, Field(description="The Operation's id, from list_operations.")]
 CommentId = Annotated[str, Field(description="The comment's id, from list_comments.")]
 Patch = Annotated[list[dict[str, Any]], WithJsonSchema(tools.PATCH_SCHEMA)]
+
+
+class CodeFile(BaseModel):
+    path: str = Field(description="Its path in the Operation's folder: code/<package>/<file>, with / between folders.")
+    text: str | None = Field(description="The whole new text of the file, or null to delete it.")
 
 
 class StudioApi:
@@ -106,6 +116,7 @@ def create_server(http: httpx.Client) -> MCPServer:
                        middleware=[learn_name])
     # The version of each Operation the agent last read, so that a patch made for an older one is refused.
     read: dict[str, str | None] = {}
+    code_read: dict[tuple[str, str], str] = {}   # and the sha256 of each code file, for the same reason
 
     def path(op: str, rest: str = "") -> str:
         return f"/ops/{quote(op, safe='')}{rest}"
@@ -156,12 +167,39 @@ def create_server(http: httpx.Client) -> MCPServer:
         return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has "
                 "changed yet", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
 
+    # The code of an Operation that is written as code
+
+    @server.tool(annotations=READS, description="The files of the Operation's code (code/ in its folder), the package "
+                 "its document names, and problem, why that package cannot be built, or null.")
+    def list_code(op: Op) -> dict[str, Any]:
+        return api.call("GET", path(op, "/code"))
+
+    @server.tool(annotations=READS, description="One text file of the Operation's code.")
+    def read_code(op: Op, file: Annotated[str, Field(description="Its path from list_code, such as "
+                                                     "code/<package>/op.py.")]) -> str:
+        got = api.call("GET", path(op, "/code/file"), params={"path": file})
+        code_read[op, file] = got["sha256"]
+        return got["text"]
+
+    @server.tool(annotations=PROPOSES, description="Offer a change to the Operation's code, as one proposal: whole files, "
+                 "with the change of the document that belongs to it, if any. Writes nothing itself: the files are written "
+                 "when the modder presses Apply, and run only when they build. A file that is already there must have "
+                 "been read with read_code first.")
+    def propose_code(op: Op, files: Annotated[list[CodeFile], Field(min_length=1)], summary: Annotated[str, Field(
+            description="One or two sentences for the modder: what changes and why.")],
+            patch: Patch | None = None) -> dict[str, Any]:
+        made = api.call("POST", path(op, "/ai/proposals"), json={
+            "patch": patch or [], "summary": summary, "author": AUTHOR, "head": read.get(op),
+            "files": [{"path": f.path, "text": f.text, "base": code_read.get((op, f.path))} for f in files]})
+        return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has been "
+                "written", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
+
     @server.tool(annotations=READS, description="The proposals still waiting for the modder, the built-in AI's "
                  "included. One made for an earlier version of the Operation is stale: it can only be discarded.")
     def list_proposals(op: Op) -> list[dict[str, Any]]:
         head = api.call("GET", path(op))["head"]
         return [{"id": p["id"], "author": p["author"], "summary": p["summary"], "patch": p["patch"],
-                 "stale": p["head"] != head} for p in api.call("GET", path(op, "/ai/proposals"))]
+                 "files": [f["path"] for f in p.get("files", [])], "stale": p["head"] != head} for p in api.call("GET", path(op, "/ai/proposals"))]
 
     @server.tool(annotations=READS, description="The changes made to the Operation, newest first: when, what, and by "
                  "whom (hand, or ai:<name> for an applied proposal).")

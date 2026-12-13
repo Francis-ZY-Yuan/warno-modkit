@@ -51,7 +51,8 @@ The studio has no chat window. You talk to an agent in its own program (Claude D
 speaks MCP), and it reaches the studio through the MCP server here:
 
 - It reads your Operations, looks up maps, units and the toolkit's knowledge records, and runs the checks on its ideas.
-- It **proposes** changes. Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
+- It **proposes** changes, to the document and to the [code](#an-operation-written-as-code) of an Operation that has any.
+  Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
 - It reads the comments you pin on the page, replies under them, and can mark them resolved.
 - It reads what came of a build and of your play: the play sheet, your debrief and what the studio collected. It cannot
   build or install, and it never starts the game.
@@ -103,6 +104,24 @@ well formed, not that the Operation plays well.
 **The build caveat:** the gates are proven on the game builds in `modkit.core.gamebuild.VERIFIED_BUILDS`. When the
 installed one is not among them, the top bar marks **Kit verified**, which names the newest build the kit was played on;
 treat every passing check as provisional until the mod has been played on your build.
+
+## An Operation written as code
+
+What the recipe cannot do is written in Python over `modkit.ops`, as the example Twin Strike is. The package is kept in the
+Operation's own folder, `code/<package>/`, and `implementation` in the document names it (`kind` `code`, `package`, and
+`content` when it has several). It gives `CONTENTS` and `profile()`; its content's `mod_name` and `scenario` must be the
+document's `identity.mod_folder` and `identity.scenario`.
+
+**Building such an Operation runs that Operation's code on your computer**, with everything you may do there: it is a
+program, and the gates do not confine it. Build only code you or someone you trust wrote, and read what an AI proposes.
+
+- It runs only when you press Build, never when an Operation is opened, imported or checked or a proposal is applied.
+- Build refuses new or changed code until you confirm it, whoever changed it.
+- Code reached through a link, or that the Operation's history does not hold, is not built.
+
+The build goes through the same gates, trial, install and report as any other, and a failure in the package names its file
+and line. An agent reads the files in `code/`, and no others, and proposes changes to them; nothing is written until you
+press Apply.
 
 ## The document
 

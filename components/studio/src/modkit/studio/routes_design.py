@@ -52,6 +52,10 @@ def router(studio: Any, loop: Pipeline) -> APIRouter:
             state = loop.state(op_id)
         found = [*studio.compiler.check_document(doc), *studio.compiler.check_design(doc)]
         checks = [{"id": c.id, "ok": c.ok, "message": c.message, "where": c.where} for c in found]
+        if state["code"] and state["code"]["problem"]:
+            checks = [c for c in checks if c["id"] != "implementation"] + [
+                {"id": "implementation", "ok": False, "message": state["code"]["problem"],
+                 "where": "/implementation/package"}]
         return {"head": head, "steps": workflow.steps(doc, checks, state, workspace.op_dir(op_id))}
 
     return routes

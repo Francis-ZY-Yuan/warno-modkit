@@ -23,8 +23,9 @@ from modkit.studio.server import create_app
 
 NAMES = ["list_operations", "get_operation", "list_maps", "search_units", "search_knowledge", "run_checks",
          "get_checks", "propose_change", "list_proposals", "history", "list_comments", "reply_to_comment",
-         "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics", "get_workflow"]
-CHANGES = {"propose_change", "reply_to_comment", "resolve_comment"}
+         "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics", "get_workflow",
+         "list_code", "read_code", "propose_code"]
+CHANGES = {"propose_change", "propose_code", "reply_to_comment", "resolve_comment"}
 NOTE = {"text": "Too close.", "tab": "map", "op": None, "head": None, "element_text": "Neck mid",
         "anchor": {"map": [412, 530], "path": "#map", "offset": None, "pointer": "/points/0"}, "viewport": [1200, 800]}
 PATCH = [{"op": "replace", "path": "/identity/name", "value": "Renamed"}]

@@ -77,7 +77,7 @@ def _implementation(doc: Any) -> State:
         return "ready", f"The {doc.flow.recipe} recipe with {_count(len(doc.flow.beats), 'beat')}"
     if not doc.implementation.package:
         return "empty", "Written as code, with no package named yet"
-    return "started", f"The package {doc.implementation.package}, which the studio cannot build yet"
+    return "ready", f"The package {doc.implementation.package}, which a build runs"
 
 
 def _build(loop: dict) -> State:
@@ -145,7 +145,7 @@ _STEPS: list[tuple[str, str, tuple[str, ...], tuple[str, ...], Callable[[Any], S
      ("design-phases", "design-objectives", "design-endings", "design-marks", "design-page"), _phases),
     ("forces", "Forces and deck", ("/forces", "/deck"), ("forces", "items", "deck"), _forces),
     ("presentation", "Presentation", ("/texts", "/page"), ("texts",), _presentation),
-    ("implementation", "Implementation", ("/implementation", "/identity", "/flow"), ("identity", "flow"),
+    ("implementation", "Implementation", ("/implementation", "/identity", "/flow"), ("identity", "flow", "implementation"),
      _implementation),
 ]
 

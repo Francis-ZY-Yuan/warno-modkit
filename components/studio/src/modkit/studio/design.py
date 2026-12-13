@@ -113,7 +113,7 @@ class Page(_Model):
 
 class Implementation(_Model):
     """How the design becomes a mod: ``recipe`` is the document's own flow, forces and deck; ``code`` a Python package
-    over modkit.ops in the Operation's folder, which the studio does not build yet."""
+    over modkit.ops in the Operation's folder, ``code/<package>/`` (``code_package``)."""
     kind: Literal["recipe", "code"] = "recipe"
     package: str = ""
     content: str = ""

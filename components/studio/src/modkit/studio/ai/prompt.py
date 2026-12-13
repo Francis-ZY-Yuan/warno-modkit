@@ -17,7 +17,7 @@ and any card needs a player deploy zone.
 it has any. Each end lies in a player deploy zone.
 - flow: the mission recipe, its params, and the timed beats (id, kind, at_s in seconds, label, params).
 - texts: dictionary, then token, then language; US is required.
-- implementation: kind recipe (flow, forces and deck make the mod) or code (a Python package, which is not yours to change).
+- implementation: kind recipe (flow, forces and deck make the mod) or code (a Python package in the folder code/, whose name is package).
 The design, written before the mission is built, and a plan only: the mission does what flow, forces and deck say.
 - brief: intent, goals, non_goals, anti_goals, risks.
 - phases: id, name, time, summary, ends_when, deadline (what ends it if the player does nothing; every phase has one, or \

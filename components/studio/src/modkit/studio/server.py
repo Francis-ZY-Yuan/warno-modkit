@@ -32,8 +32,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import agent_status, comments, history, proposals, workspace
-from modkit.studio import routes_comments, routes_design, routes_marks, routes_pipeline
+from modkit.studio import agent_status, code_package, comments, history, proposals, workspace
+from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
 from modkit.studio.opdoc import pointer
 from modkit.studio.pipeline import Pipeline
 from modkit.studio.routes_stock import routes as stock_routes
@@ -176,12 +176,15 @@ class Studio:
         except (self.opdoc.PatchError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    def change(self, op_id: str, patch: list[dict], message: str, author: str) -> dict:
+    def change(self, op_id: str, patch: list[dict], message: str, author: str, files: list[dict] | None = None) -> dict:
+        """Apply ``patch`` to the document and ``files`` (``code_package.prepare``'s) to the Operation's code."""
         if not history.valid_author(author):
             raise HTTPException(422, "author must be 'hand' or 'ai:<provider id>'")
         with self.locks[op_id]:
             doc = self.patched(self.load(op_id)[0], patch)
             path = workspace.doc_path(op_id)
+            if files:
+                code_package.write(path.parent, files)
             self.opdoc.save(doc, path)
             head = history.commit(path.parent, message or "Edit", author)
         return {"doc": self.opdoc.to_json(doc), "head": head, "checks": None}
@@ -282,7 +285,8 @@ class Studio:
             proposal = self.proposal(op_id, pid)
             if proposal["head"] != self.load(op_id)[1]:
                 raise HTTPException(409, "the Operation has changed since this proposal was made; ask the AI again")
-            done = self.change(op_id, proposal["patch"], proposal["summary"] or "AI change", proposal["author"])
+            done = self.change(op_id, proposal["patch"], proposal["summary"] or "AI change", proposal["author"],
+                               proposal.get("files"))
             del self.proposals[op_id][pid]
         return done
 
@@ -327,6 +331,10 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     @app.exception_handler(workspace.UnknownOp)
     async def unknown_op(_request, exc):
         return JSONResponse({"error": str(exc)}, 404)
+
+    @app.exception_handler(code_package.CodeError)
+    async def bad_code(_request, exc):
+        return JSONResponse({"error": str(exc)}, exc.status)
 
     @app.exception_handler(paths.NotConfigured)
     async def not_configured(_request, exc):
@@ -445,6 +453,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
         return studio.discard(op_id, pid)
 
     app.include_router(proposals.router(studio))
+    app.include_router(routes_code.router(studio))
 
     # The modder's comments on the app
 

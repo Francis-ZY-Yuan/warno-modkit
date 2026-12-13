@@ -33,7 +33,8 @@ whichever page they sit on. A deck needs a player ``deploy`` zone, and no deck m
 
 **The design** (``brief``, ``phases``, ``start_phase``, ``objectives``, ``endings``, ``difficulty``, ``economy``,
 ``styles``, ``marks``, ``page``, ``implementation``) is ``modkit.studio.design``'s. With ``implementation.kind`` "code"
-the recipe is not used.
+the recipe is not used: ``package`` names a Python package in ``code/`` beside the document (``code_package``), and
+``content`` a key of its ``CONTENTS`` ("": the only one).
 
 **Beyond the design's format 1**, all optional: ``identity.namespace`` and ``identity.menu_order`` (null: derived),
 ``deck[].page``, ``zones[].label``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).

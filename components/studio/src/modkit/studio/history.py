@@ -19,6 +19,8 @@ IDENTITY = ("WARNO Studio", "studio@localhost")
 TRAILER = "Studio-Author"
 HAND = "hand"
 TRIALS = "trials"   # the folder of an Operation's trials: what was played stays known, whichever version is restored
+# Every file but the compiled ones Python leaves beside an Operation's code when the modder runs it themselves.
+_FILES = (".", ":(exclude,glob)**/__pycache__/**")
 _AUTHOR = re.compile(r"hand|ai:[^\x00-\x1f\x7f]+")
 _SHA = re.compile(r"[0-9a-fA-F]{4,64}")
 
@@ -92,13 +94,13 @@ def _commit(folder: Path, message: str, author: str) -> str:
 
 
 def commit(folder: Path, message: str, author: str = HAND) -> str:
-    """Commit everything in ``folder`` and return the commit. With nothing changed there is no new commit, and the
+    """Commit everything in ``folder`` (``_FILES``) and return the commit. With nothing changed there is no new commit, and the
     newest one is returned. ``ValueError`` for an author that is neither ``hand`` nor ``ai:<provider id>``."""
     if not valid_author(author):
         raise ValueError(f"author must be 'hand' or 'ai:<provider id>', not {author!r}")
-    _git(folder, "add", "--all")
+    _git(folder, "add", "--all", "--", *_FILES)
     current = head(folder)
-    if current and not _git(folder, "status", "--porcelain"):
+    if current and not _git(folder, "status", "--porcelain", "--", *_FILES):
         return current
     return _commit(folder, message, author)
 
@@ -114,7 +116,12 @@ def same(folder: Path, a: str, b: str, name: str) -> bool:
 
 def edited(folder: Path, name: str) -> bool:
     """Whether ``name`` differs from the newest commit."""
-    return bool(_git(folder, "status", "--porcelain", "--", name))
+    return bool(_git(folder, "status", "--porcelain", "--", name, *_FILES[1:]))
+
+
+def names(folder: Path, under: str) -> set[str]:
+    """The paths the newest commit holds under the folder ``under``."""
+    return set(filter(None, _git(folder, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", under).split("\0")))
 
 
 def log(folder: Path) -> list[dict]:

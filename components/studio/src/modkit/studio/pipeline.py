@@ -5,7 +5,8 @@ holds a step for each thing done with it (``STEPS``). A build starts a new trial
 reported on; until then it takes the last one's place, so a run of failed builds is one trial. The shapes are
 Contract 4 of the studio's design; ``routes_pipeline`` serves them.
 
-* ``build``: the checks, then ``compile.build``. The play sheet is made from the document at the same moment.
+* ``build``: the checks, then ``compile.build``, or for an Operation written as code ``code_package.run``, which runs the
+  Operation's own program and so needs the modder's word for that program as it is. The play sheet is made from the document at the same moment.
 * ``install``: the co-install check (``modkit.ops.coinstall``) and then the share installer (``modkit.core.install``),
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
@@ -36,7 +37,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from modkit.core import crashdump, gamebuild, install, mods, paths
-from modkit.studio import history, workspace
+from modkit.studio import code_package, history, workspace
 from modkit.studio.design import ADVICE
 from modkit.studio.playsheet import play_sheet, sheet_markdown
 
@@ -140,12 +141,14 @@ def scrubber() -> Callable[[Any], Any]:
 # --------------------------------------------------------------------------- the build's log
 
 _GATE_LINE = re.compile(r"gate \d+ ([^:]+):\s*(.*)")
+_CODE_LINE = re.compile(r"(code/[^:]+):(\d+): .*")   # code_build names the place in the Operation's package so
 _PENDING_LINE = re.compile(r"REVIEW PENDING(?:, did not fire)?: ([^:]+): .*")
 
 
 def log_rows(lines: Iterable[str], checks: Iterable[dict] = ()) -> list[dict]:
     """A build's log as ``{gate, ok, message, where}``. ``ok`` is null for a line that passes no judgement, such as a
-    file written or a failure under review; ``gate`` is null when the line names none."""
+    file written or a failure under review; ``gate`` is null when the line names none. A failure that came through the
+    Operation's own code has ``gate`` "code", and its ``file`` and ``line`` too."""
     failing = [c for c in checks if not c["ok"]]
     rows = []
     for line in filter(None, (raw.strip() for raw in lines)):
@@ -163,7 +166,10 @@ def log_rows(lines: Iterable[str], checks: Iterable[dict] = ()) -> list[dict]:
                 if c["message"] and c["message"] in message:
                     gate, message, where = c["id"], c["message"], c["where"]
                     break
-        rows.append({"gate": gate, "ok": ok, "message": message, "where": where})
+        row = {"gate": gate, "ok": ok, "message": message, "where": where}
+        if ok is False and gate is None and (m := _CODE_LINE.fullmatch(message)):
+            row |= {"gate": "code", "file": m[1], "line": int(m[2])}
+        rows.append(row)
     return rows
 
 
@@ -398,22 +404,29 @@ class Pipeline:
             raise PipelineError("build the mod first: there is no trial with a finished build")
         return trial
 
-    def _write(self, op_id: str, trial: dict, message: str, author: str = history.HAND) -> None:
-        """Save and commit the trial. The document does not change, so a proposal waiting on it stays good."""
+    def _commit(self, op_id: str, message: str, author: str = history.HAND) -> None:
+        """Commit the folder. Unless the document was edited outside the studio it does not change, so a proposal waiting
+        on it stays good."""
         with self.studio.locks[op_id]:
             folder = workspace.op_dir(op_id)
             before, edited = history.head(folder), history.edited(folder, workspace.DOC_NAME)
+            head = history.commit(folder, message, author)
+            if not edited:
+                for proposal in self.studio.proposals[op_id].values():
+                    if proposal["head"] == before:
+                        proposal["head"] = head
+
+    def _write(self, op_id: str, trial: dict, message: str, author: str = history.HAND) -> None:
+        """Save and commit the trial."""
+        with self.studio.locks[op_id]:
+            folder = workspace.op_dir(op_id)
             path = folder / history.TRIALS / f"{trial['n']}.json"
             path.parent.mkdir(exist_ok=True)
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(scrubber()(trial), ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
                            newline="\n")
             os.replace(tmp, path)
-            head = history.commit(folder, f"Trial {trial['n']}: {message}", author)
-            if not edited:
-                for proposal in self.studio.proposals[op_id].values():
-                    if proposal["head"] == before:
-                        proposal["head"] = head
+            self._commit(op_id, f"Trial {trial['n']}: {message}", author)
 
     def _out(self, op_id: str) -> Path:
         # Under the build folder, the only place a rebuild may delete its previous output in.
@@ -428,6 +441,9 @@ class Pipeline:
             head, trial = history.head(folder), self.current(op_id)
             changed = trial is not None and (history.edited(folder, workspace.DOC_NAME) or not history.same(
                 folder, trial["head"], head, workspace.DOC_NAME))
+            code = code_package.state(op_id, folder, self.studio.load(op_id)[0].implementation)
+            if trial and code and trial.get("code"):
+                changed = changed or trial["code"] != code["digest"]
             waiting = [{"id": pid, "patch": p["patch"], "summary": p["summary"], "checks": p["checks"]}
                        for pid, p in self.studio.proposals[op_id].items() if trial and p.get("trial") == trial["n"]]
             trials = [self._row(self.trial(op_id, n)) for n in reversed(self.numbers(op_id))]
@@ -441,7 +457,7 @@ class Pipeline:
                   "at": done[name]["at"] if done[name] else None,
                   "available": running is None and (name == "build" or built)} for name in STEPS]
         placed = done["install"]
-        return {"head": head, "running": running, "changed": changed, "steps": steps, "trial": trial,
+        return {"head": head, "running": running, "changed": changed, "code": code, "steps": steps, "trial": trial,
                 "installed_at": str(install.mod_root() / placed["folder"]) if placed and placed["status"] == "ok"
                 else None, "proposal": waiting[-1] if waiting else None, "trials": trials}
 
@@ -490,21 +506,48 @@ class Pipeline:
         changed since."""
         with self.studio.locks[op_id]:
             folder = workspace.op_dir(op_id)
-            as_built = history.head(folder) == head and not history.edited(folder, workspace.DOC_NAME)
+            as_built = history.head(folder) == head and not any(
+                history.edited(folder, name) for name in (workspace.DOC_NAME, code_package.CODE))
             self.studio.built_for(op_id, game_build)
             return history.head(folder) if as_built else head
 
-    def build(self, op_id: str) -> dict:
+    def _ready_code(self, op_id: str, run_code: str | None) -> dict | None:
+        """The state of the Operation's code (``code_package.state``; None for a recipe), committed, so that the version
+        the trial names is what is built. ``PipelineError`` unless the modder agreed to run it as it is now: before, or
+        with this request, whose ``run_code`` is the digest they were shown."""
+        with self.studio.locks[op_id]:
+            folder = workspace.op_dir(op_id)
+            made = self.studio.load(op_id)[0].implementation
+            code = code_package.state(op_id, folder, made)
+            if code is None or code["problem"]:
+                return code
+            if run_code == code["digest"]:
+                code_package.approve(op_id, run_code)
+            elif not code["approved"]:
+                raise PipelineError(
+                    f"building runs this Operation's own program on your computer ({len(code['files'])} files in "
+                    f"{code_package.CODE}/), and it is new or has changed since you last agreed to that: look at it, then "
+                    "confirm the build")
+            self._commit(op_id, "Edits made outside the studio")
+            return code | {"problem": code_package.uncommitted(folder)}
+
+    def build(self, op_id: str, run_code: str | None = None) -> dict:
+        """Build the document as it is now. ``run_code``: see ``_ready_code``."""
         with self._step(op_id, "build"):
             studio, last = self.studio, self.current(op_id)
+            code = self._ready_code(op_id, run_code)
             doc, head = studio.load(op_id)
             data, checks = studio.opdoc.to_json(doc), studio.checks(doc)
+            if code and code["problem"] and all(c["ok"] for c in checks if c["id"] == "implementation"):
+                checks = [c for c in checks if c["id"] != "implementation"] + [
+                    {"id": "implementation", "ok": False, "message": code["problem"], "where": "/implementation/package"}]
             bad = [c for c in checks if not c["ok"] and not c["id"].startswith(ADVICE)]
             passed, stamp, files, mark = not bad, None, [], None
             lines = [f"FAILED: {c['message']}" for c in bad]
             if passed:
                 try:
-                    done = studio.compiler.build(doc, self._out(op_id))
+                    done = code_package.run(workspace.op_dir(op_id), doc, self._out(op_id)) if code else \
+                        studio.compiler.build(doc, self._out(op_id))
                     passed, lines, stamp = done.ok, list(done.log), getattr(done, "game_build", None)
                 except Exception as exc:   # a document that does not build is an answer, not a server fault
                     passed, lines = False, [f"FAILED: {type(exc).__name__}: {exc}"]
@@ -518,6 +561,7 @@ class Pipeline:
             self._write(op_id, {
                 "format": 1, "n": n, "started": now(), "head": head, "game_build": game,
                 "verified": game in gamebuild.VERIFIED_BUILDS, "sheet": play_sheet(data) if passed else None,
+                "code": code and code["digest"],
                 "steps": {"build": {"status": "ok" if passed else "failed", "at": now(), "checks": checks,
                                     "log": log_rows(lines, checks), "files": files, "fingerprint": mark},
                           "install": None, "debrief": None, "diagnose": None}},

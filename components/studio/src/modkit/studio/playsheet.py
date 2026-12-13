@@ -6,6 +6,7 @@ read beside the game, in the shape of the ``warno-probe-and-playtest`` skill's t
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -13,6 +14,7 @@ from modkit.studio.opdoc import DIALOG_DICT, LOC_DICT, MENU_DICT, pointer
 
 GROUPS = {"load": "Does it load", "deployment": "Deployment", "start": "At the start", "objective": "The objective",
           "beat": "What happens, in order", "ending": "How it ends"}
+_MARKS = re.compile(r"\{[A-Za-z][\w-]*:([^{}]*)\}|\*\*(.+?)\*\*")
 LATE_S = 60     # how long after its time a beat counts as missing
 
 
@@ -52,7 +54,10 @@ class _Sheet:
 def play_sheet(doc: dict) -> dict:
     """``{title, mod_folder, clock, lines}`` of a document (``opdoc.to_json``'s form) that passes its checks. A line is
     ``{id, group, at_s, title, watch, readings, where}``: ``at_s`` is null for a line with no set time, ``where`` the
-    JSON pointer it comes from. A recipe or a beat this does not know still gets a line, in general words."""
+    JSON pointer it comes from. A recipe or a beat this does not know still gets a line, in general words. An Operation
+    written as code has its lines from the design, since the document does not say what its script does."""
+    if doc.get("implementation", {}).get("kind") == "code":
+        return _design_sheet(doc)
     identity, flow, deck = doc["identity"], doc["flow"], doc.get("deck", [])
     params, prefix, sheet = flow.get("params", {}), identity["prefix"], _Sheet(doc)
     name_token, intro = f"{prefix}_name", params.get("intro") or f"{prefix}_intro"
@@ -104,6 +109,64 @@ def play_sheet(doc: dict) -> dict:
                   ["It never ends: note what you had done."], pointer("flow"))
     return {"title": title, "mod_folder": identity["mod_folder"],
             "clock": "Launch battle" if deck else "the start of the mission, once the first dialog is closed",
+            "lines": sheet.lines}
+
+
+def _plain(text: str) -> str:
+    """The design's prose without its marks, ``{style:words}`` and ``**words**``."""
+    while (bare := _MARKS.sub(lambda m: m[1] or m[2], text)) != text:
+        text = bare
+    return text.strip()
+
+
+def _sentences(*parts: str) -> str:
+    return " ".join(p if p[-1] in ".!?:" else f"{p}." for p in map(_plain, parts) if p)
+
+
+def _design_sheet(doc: dict) -> dict:
+    """The play sheet of an Operation written as code: a line for each phase, objective and ending."""
+    identity, sheet = doc["identity"], _Sheet(doc)
+    title = identity["name"]
+    sheet.add("menu", "load", None, "The Operations menu", f"The menu shows the Operation (“{title}” in its design), with "
+              "its own texts.",
+              ["It is missing: the mod is off, or its menu entry was not read [[operation-menu-registration]].",
+               "It asks to relaunch the game: a Gameplay mod is on. Don't accept; switch that mod off "
+               "[[gameplay-mod-relaunch]]."], pointer("identity", "name"))
+    sheet.add("intro", "load", None, "The battle starts", "The battle loads and the mission says what to do.",
+              ["An error box instead: copy its text, word for word, into the report.",
+               "The map loads but nothing follows: the script did not start."], None)
+    used: set[str] = set()
+
+    def add(kind: str, group: str, k: int, field: str, title: str, watch: str, readings: list[str]) -> None:
+        id_ = f"{kind}-{doc[field][k]['id']}"
+        while id_ in used:      # an id used twice is only advice on the design, and a report answers line by line
+            id_ += f"-{k + 1}"
+        used.add(id_)
+        sheet.add(id_, group, None, title, watch, readings, pointer(field, k))
+
+    for k, o in enumerate(doc.get("objectives", [])):
+        fails = f"It fails when: {o['fails_when']}" if o.get("fails_when") else ""
+        add("objective", "objective", k, "objectives", f"Objective {o['id']}",
+            _sentences(o.get("text", ""), o.get("counter", ""), fails) or "The objective panel shows it.",
+            ["It never shows, or its text is odd letters: note which.", "It is done or failed when it should not be: "
+             "note what had happened."])
+    for k, p in enumerate(doc.get("phases", [])):
+        ends = f"It ends when: {p['ends_when']}" if p.get("ends_when") else ""
+        late = f"If you do nothing: {p['deadline']}" if p.get("deadline") else ""
+        add("phase", "beat", k, "phases", _plain(p.get("name") or f"Phase {p['id']}"),
+            _sentences(p.get("summary", ""), ends, late) or "The phase begins, and ends.",
+            ["It never begins, or never ends: note what you had done, and whether anything later still comes "
+             "[[one-stall-hides-the-rest]]."])
+    for k, e in enumerate(doc.get("endings", [])):
+        result = "Victory" if e["kind"] == "win" else "Defeat"
+        add("ending", "ending", k, "endings", _plain(e.get("grade") or result),
+            _sentences(e.get("when", ""), e.get("text", ""), f"The end screen says {result.lower()}"),
+            ["Its time comes and the battle goes on: note it.", "One run shows one ending; “didn't watch” is a fine "
+             "answer for the others."])
+    if not doc.get("endings"):
+        sheet.add("end", "ending", None, "The ending", "The battle ends with an end screen.",
+                  ["It never ends: note what you had done."], pointer("endings"))
+    return {"title": title, "mod_folder": identity["mod_folder"], "clock": "the start of the battle",
             "lines": sheet.lines}
 
 

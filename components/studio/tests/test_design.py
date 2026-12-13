@@ -95,11 +95,13 @@ class AdviceTest(unittest.TestCase):
         self.assertTrue(all(c.ok for c in studio_compile.check_document(doc)))
 
     def test_an_operation_written_as_code_is_not_held_to_the_recipe(self):
-        doc = add(self.doc, implementation={"kind": "code"}, flow={}, forces={})
+        doc = add(self.doc, implementation={"kind": "code", "package": "mission"}, flow={}, forces={})
+        self.assertEqual([c.id for c in studio_compile.check_document(doc) if not c.ok], [])
+        doc.implementation.package = ""
         self.assertEqual([c.id for c in studio_compile.check_document(doc) if not c.ok], ["implementation"])
         done = studio_compile.build(doc, "unused")
         self.assertFalse(done.ok)
-        self.assertIn(studio_compile.NO_CODE_BUILD, done.log[0])
+        self.assertIn(studio_compile.CODE_ELSEWHERE, done.log[0])
 
 
 class StoryboardTest(unittest.TestCase):

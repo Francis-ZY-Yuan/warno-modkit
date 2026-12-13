@@ -10,6 +10,10 @@ from pydantic import BaseModel
 from modkit.studio.pipeline import Debrief, Pipeline, PipelineError
 
 
+class Build(BaseModel):
+    run_code: str | None = None   # the modder agrees to run the Operation's code: the state's code.digest they were shown
+
+
 class Diagnose(BaseModel):
     provider: str | None = None   # none: the findings and the matching records only
 
@@ -34,8 +38,8 @@ def router(loop: Pipeline) -> APIRouter:
         return _answer(loop.trial, op_id, n)
 
     @routes.post("/build")
-    def build(op_id: str):
-        return _answer(loop.build, op_id)
+    def build(op_id: str, body: Build | None = None):
+        return _answer(loop.build, op_id, body and body.run_code)
 
     @routes.post("/install")
     def install(op_id: str):

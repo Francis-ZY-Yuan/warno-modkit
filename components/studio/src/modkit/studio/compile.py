@@ -11,9 +11,11 @@ import contextlib
 import dataclasses
 import functools
 import io
+import keyword
 import math
 import os
 import re
+import sys
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -582,12 +584,23 @@ _PASSED = {"identity": "the identity is well formed", "map": "the map is known",
            "arrivals": "bought units have a way in",
            "flow": "the recipe and its beats are complete", "texts": "every needed text has its US text"}
 _CODE_CHECKS = ("identity", "map", "points", "zones")     # what a document says of an Operation written as code
-NO_CODE_BUILD = "an Operation written as code cannot be built here yet: build its package with its own build script"
+CODE_ELSEWHERE = "an Operation written as code is built by the Build tab, which runs its package in a process of its own"
+
+
+def package_problem(package: str) -> str | None:
+    """Why ``package`` cannot be the name of an Operation's package."""
+    if not package:
+        return "name the Operation's package in implementation.package"
+    if not (package.isascii() and package.isidentifier()) or keyword.iskeyword(package):
+        return f"{package!r} is not a Python package name"
+    if package in sys.stdlib_module_names or package == "modkit":
+        return f"{package!r} is the name of a module the build itself uses: choose another"
+    return None
 
 
 def check_document(doc: OpDoc) -> list[Check]:
     """The checks that need no stock data: one passing ``Check`` per subject, or one per fault. With an
-    Operation written as code the recipe's fields are not looked at, and that it cannot be built here is a fault."""
+    Operation written as code the recipe's fields are not looked at; whether its package is there, the build says."""
     out, known = _Findings(), {p.id for p in doc.points}
     _check_identity(doc, out)
     _check_places(doc, _check_map(doc, out), out)
@@ -598,7 +611,11 @@ def check_document(doc: OpDoc) -> list[Check]:
     code = doc.implementation.kind == "code"
     found = [c for id_, passed in _PASSED.items() if not code or id_ in _CODE_CHECKS
              for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
-    return [*found, Check("implementation", False, NO_CODE_BUILD, pointer("implementation", "kind"))] if code else found
+    if code:
+        bad = package_problem(doc.implementation.package)
+        found.append(Check("implementation", not bad, bad or "the package has a name",
+                           pointer("implementation", "package") if bad else None))
+    return found
 
 
 def check_design(doc: OpDoc) -> list[Check]:
@@ -675,7 +692,8 @@ def _check_build(doc: OpDoc) -> list[Check]:
     if problem := setup_problem():
         return [*out, Check("setup", False, problem)]
     out += _check_cut(doc, out)
-    if doc.implementation.kind == "code":
+    if doc.implementation.kind == "code":     # its gates need the package, which only a build may run
+        out.append(Check("game-build", True, gamebuild.build_warning() or "no warning for the installed game build"))
         return out
     sound = all(c.ok for c in out)
     try:
@@ -728,6 +746,8 @@ def build(doc: OpDoc, out_dir: str | os.PathLike[str]) -> BuildResult:
     elsewhere. A good build leaves the installed game's build number in ``doc.game_build`` (and in the result): the
     caller saves the document."""
     out_dir = os.path.abspath(out_dir)
+    if doc.implementation.kind == "code":
+        return BuildResult(False, out_dir, [f"FAILED: {CODE_ELSEWHERE}"])
     bad = [c for c in check_document(doc) if not c.ok]
     if problem := setup_problem():
         bad.append(Check("setup", False, problem))
