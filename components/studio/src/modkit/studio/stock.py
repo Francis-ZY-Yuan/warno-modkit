@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import collections
 import functools
+import itertools
 import os
 import re
 import tempfile
@@ -107,23 +108,30 @@ def _cuts(on: StockMap) -> tuple[tuple[float, float, float, float], ...]:
     xs = gates.seam_edges([e for b in boxes for e in b[0::2]], (), on.grid_seam)
     ys = gates.seam_edges([e for b in boxes for e in b[1::2]], (), on.grid_seam)
     tiles = [(xs[b[0]], ys[b[1]], xs[b[2]], ys[b[3]]) for b in boxes]
-    found: dict[tuple, tuple[float, float, float, float]] = {}
-    for k, (x0, y0, _, _) in enumerate(tiles):          # a box starts at a tile's corner and ends at another's
+    variants = [collections.defaultdict(set), collections.defaultdict(set)]   # the tiles' own edges one edge stands for
+    for axis, edges in enumerate((xs, ys)):
+        for own, edge in edges.items():
+            variants[axis][edge].add(own)
+    found = set()
+    for x0, y0, _, _ in tiles:                          # a box starts at a tile's corner and ends at another's
         inner = [t for t in tiles if t[0] >= x0 and t[1] >= y0]
-        for n, (_, _, x1, y1) in enumerate(tiles):
+        for _, _, x1, y1 in tiles:
             if x1 <= x0 or y1 <= y0 or (x0, y0, x1, y1) in found:
                 continue
             covered = sum((t[2] - t[0]) * (t[3] - t[1]) for t in inner if t[2] <= x1 and t[3] <= y1)
             if covered == (x1 - x0) * (y1 - y0):
-                found[x0, y0, x1, y1] = (boxes[k][0], boxes[k][1], boxes[n][2], boxes[n][3])
+                found.add((x0, y0, x1, y1))
     out = []
-    for box in found.values():
-        px = tuple(round(v / on.world_per_px, 3) for v in box)
-        try:                                            # the build's own rule has the last word
-            gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
-        except CheckError:
-            continue
-        out.append(px)
+    for box in found:
+        # Across a seam the tiles' own edges differ a little, and only some choices of them hold every tile.
+        for own in itertools.product(*(sorted(variants[n % 2][edge]) for n, edge in enumerate(box))):
+            px = tuple(round(v / on.world_per_px, 4) for v in own)   # finer than the 1 world unit between two edges
+            try:                                            # the build's own rule has the last word
+                gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
+            except CheckError:
+                continue
+            out.append(px)
+            break
     return tuple(sorted(out, key=lambda b: ((b[0] - b[2]) * (b[3] - b[1]), b)))
 
 

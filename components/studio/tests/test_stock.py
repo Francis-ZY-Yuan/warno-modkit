@@ -153,6 +153,9 @@ class WithStock(unittest.TestCase):
                 boxes, (w, h) = stock.cuts(map_id), on.minimap_px
                 self.assertTrue(boxes)
                 self.assertTrue(all(-1 < x0 < x1 < w + 1 and -1 < y0 < y1 < h + 1 for x0, y0, x1, y1 in boxes))
+        # Only another tile's own edge, 1/8 px along the same seam, holds every tile of this one.
+        self.assertTrue(any(max(abs(a - b) for a, b in zip(box, (0, 211.603, 216.125, 523.603))) < 0.01
+                            for box in stock.cuts("TwinCities")))
         near = stock.nearest_cut("TwinCities", [6, 150, 210, 520])
         self.assertTrue(all(abs(a - b) < 0.5 for a, b in zip(near, (0, 146, 216, 524))), near)
         with self.assertRaises(KeyError):
