@@ -38,7 +38,9 @@ _AFTER = re.compile(rf"\b(?:{_BEFORE})\s+(?:the\s+)?$", re.IGNORECASE)
 _NOT = set("""nato pact warsaw soviet soviets us usa uk american americans german germans british french belgian dutch
 polish west east north south western eastern bundeswehr army division corps brigade battalion easy medium hard
 january february march april may june july august september october november december monday tuesday wednesday thursday
-friday saturday sunday operation phase total major minor victory defeat i""".split())
+friday saturday sunday operation operations phase total major minor victory defeat i
+english chinese simplified russian front ai uaz brdm fob pivads""".split())
+_KIT = re.compile(r".*\d|[A-Z]{2,}-[A-Z]+$")      # "BMP-2", "T-80U", "MT-LB": what is in it, not where
 
 
 class _Model(BaseModel):
@@ -90,7 +92,7 @@ def names_in(text: str) -> list[str]:
             words = words[1:]
         elif len(words) > 2 and re.search(r"(?:^|[.!?:;]\s+|\n\s*)$", text[:m.start()]):
             words = words[1:]       # "Hold Town NE": a sentence's first word has a capital of its own
-        known = [w for w in words if w.lower() not in _NOT]
+        known = [w for w in words if w.lower() not in _NOT and not _KIT.match(w)]
         is_kind = len(words) > 1 and any(w.lower() in _KINDS for w in words)
         if words and known and len(words) <= 4 and (is_kind or _AFTER.search(text[:m.start()])):
             out.append(" ".join(words))

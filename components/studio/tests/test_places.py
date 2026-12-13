@@ -26,6 +26,10 @@ class TestNames(unittest.TestCase):
         }.items():
             self.assertEqual(places.names_in(text), wanted, text)
 
+    def test_what_rides_and_languages_are_no_places(self):
+        self.assertEqual(places.names_in("Squads in BMP-2, teams in BTR-80, scouts in UAZ, engineers in MT-LB, texts in English "
+                                         "and in Simplified Chinese, shown in Operations, then on to BOX W."), ["BOX W"])
+
     def test_spellings_of_one_place(self):
         self.assertEqual(len({places.key(n) for n in ("Neck Mid", "NECK_MID", "the Neck  mid")}), 1)
 
