@@ -43,8 +43,10 @@ Operation are its eight steps, each with how far it is and why. Nothing forces t
 | **Build and trial** | the [trial loop](#build-and-play) |
 | **Ship** | what the `warno-ship` skill asks for before an upload, there or missing; the studio uploads nothing |
 
-- **The map, by phase.** The bar under the map steps through the phases (or the arrow keys); a mark shows in the phases you
-  give it. Only some areas can be cut out of a map, so a dragged playable area takes the nearest one allowed.
+- **The map, by phase.** The bar under the map steps through the phases (as do the left and right arrow keys, with no zone, point or area
+  selected); a mark shows in the phases you
+  give it. Only some areas can be cut out of a map, so a dragged playable area takes the nearest one allowed. The arrow keys move what is selected; with Ctrl
+  they resize a box, and with Shift they go farther.
 - **The flow strip** at the bottom has a recipe's waves and messages on a time axis. Drag one to move it in time.
 - **Checks** stand beside it and run after every change; press one to go to what it is about. Advice on the design never
   stops a build.

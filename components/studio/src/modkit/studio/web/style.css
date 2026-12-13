@@ -342,6 +342,7 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
 .glance li{flex-basis:0;min-width:0}
 .glance button{display:block;width:100%;height:100%;text-align:left;padding:7px 9px;background:var(--panel);border-color:transparent;border-bottom:3px solid var(--edge);overflow:hidden}
 .glance button.shown,.glance button.shown:hover:not(:disabled){background:var(--raised);border-bottom-color:var(--mark)}
+.glance li{touch-action:pan-y} .glance li.moving{position:relative;z-index:2;opacity:.85;box-shadow:var(--lift)} .glance li.before{box-shadow:-3px 0 var(--mark)} .glance li.after{box-shadow:3px 0 var(--mark)}
 .glance b,.glance small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .glance b{font-size:14px;font-weight:600} .glance small{font-family:var(--text)}
 table.design{table-layout:fixed}
@@ -387,8 +388,6 @@ table.design{table-layout:fixed}
 .needs small{grid-column:2;font-size:var(--size-m);overflow-wrap:anywhere}
 h2.next{margin-top:var(--gap-5)}
 .oob{margin:var(--gap-4) 0 var(--gap-5)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px 14px;margin:6px 0 var(--gap-4);padding:0;list-style:none}
-.cards li{display:flex;gap:10px;align-items:start;min-width:0}
 
 pre{background:var(--well);padding:12px 14px;border-radius:var(--round);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Consolas,monospace}
 

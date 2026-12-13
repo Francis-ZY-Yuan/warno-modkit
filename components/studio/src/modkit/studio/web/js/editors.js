@@ -39,13 +39,14 @@ export const add = (path, value, what) => edit(what, () => [{ op: 'add', path: p
 export const remove = (path, row, what) => button('✕', () => edit(`Remove ${what}`, doc =>
   (still(doc, path, row) ? [{ op: 'remove', path: pointer(...path) }] : null)), 'bare', { 'aria-label': `Remove ${what}`, title: 'Remove' });
 
+// The patch that takes row `i` of a list to place `to`; null when the rows are no longer those that were on the screen.
+export const moved = (doc, list, i, to, rows) => (!still(doc, [...list, i], rows[i]) || !still(doc, [...list, to], rows[to]) ? null
+  : [{ op: 'remove', path: pointer(...list, i) }, { op: 'add', path: pointer(...list, to), value: at(doc, [...list, i]) }]);
+
 // Up and down as two buttons: they work by touch and by key, where a drag does not.
 export function movers(list, i, rows, what) {
   const twins = rows.slice(0, i).filter(row => mark(row) === mark(rows[i])).length;   // the same unit may have two rows
-  const move = (to, text, way) => button(text, () => edit(`Move ${what} ${way}`, doc => {
-    if (!still(doc, [...list, i], rows[i]) || !still(doc, [...list, to], rows[to])) return null;
-    return [{ op: 'remove', path: pointer(...list, i) }, { op: 'add', path: pointer(...list, to), value: at(doc, [...list, i]) }];
-  }), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${twins}/${way}`,
+  const move = (to, text, way) => button(text, () => edit(`Move ${what} ${way}`, doc => moved(doc, list, i, to, rows)), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${twins}/${way}`,
     'aria-label': `Move ${what} ${way}`, title: `Move ${way}` });
   return [move(i - 1, '↑', 'up'), move(i + 1, '↓', 'down')];
 }

@@ -102,6 +102,17 @@ class TestForcesByHand(unittest.TestCase):
         self.assertIn("hold(false)", re.search(r"const close = .+", self.js["combo"]).group(0))
 
 
+    def test_boxes_move_and_resize_by_key(self):
+        nudge = re.search(r"function nudge\(e\).+?\n\}", self.js["map"], re.S).group(0)
+        self.assertIn("stepCut(cutsNow()", nudge)   # only an area the map allows
+        self.assertNotIn("edit(", nudge)            # presses that follow each other are one change, made by settleNudge
+        self.assertIn("if (nudge(e)) return;", self.js["map"])
+
+    def test_a_dragged_phase_checks_its_rows(self):
+        self.assertIn("moved(doc, ['phases'], i, to, phases)", self.js["phases"])
+        self.assertIn("!still(doc, [...list, i], rows[i])", self.js["editors"])
+
+
 class TestRecipeByHand(unittest.TestCase):
     """The forms of the recipe and its beats against the models the compiler reads (opdoc)."""
 

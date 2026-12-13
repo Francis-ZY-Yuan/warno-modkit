@@ -4,7 +4,7 @@ import { h, s, button, refresh, toast } from './dom.js';
 import { state, update, select, edit, fail } from './store.js';
 import { freeId, removeItem, same, setMember, uses } from './doc.js';
 import { pointer, put } from './patch.js';
-import { boxOf, cutLimits, cutsNow, gripAt, moveBox, nearest, readCuts, resizeBox, ringOn, sized, stockMap, wholeArea, within } from './boxes.js';
+import { boxOf, cutLimits, cutsNow, gripAt, isBox, moveBox, nearest, readCuts, resizeBox, stepCut, ringOn, sized, stockMap, wholeArea, within } from './boxes.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
 import { arrivalOf, removeArrival, setArrival } from './arrivals.js';
@@ -181,6 +181,7 @@ function holding({ hit, id, grip, part }, corner) {
 
 function down(e) {
   if (e.button > 1 || !e.isPrimary) return;
+  settleNudge();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // commits a half-typed field
   svg.setPointerCapture(e.pointerId);
   const { hit, id, grip, part } = e.target.dataset;
@@ -256,9 +257,46 @@ function cancel() {
   update();
 }
 
+// The arrow keys move what is selected, and with Ctrl they move the right or the bottom side of a box; Shift goes ten
+// times as far. Presses that follow each other closely are one change.
+let nudging = 0;
+function settleNudge() {
+  if (!nudging) return;
+  clearTimeout(nudging);
+  nudging = 0;
+  const done = draft;
+  draft = null;
+  if (done) commit(done, { hit: done.type, grip: done.grip });
+}
+function nudge(e) {
+  const axis = { ArrowLeft: 0, ArrowRight: 0, ArrowUp: 1, ArrowDown: 1 }[e.key];
+  const { sel, doc } = state;
+  if (axis === undefined || drag || !['zone', 'point', 'cut'].includes(sel?.type)) return false;
+  const way = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+  e.preventDefault();
+  if (sel.type === 'cut') {
+    const to = cutsNow() && stepCut(cutsNow(), doc.map.cut ?? wholeArea(), axis, way, e.ctrlKey ? [2] : [0, 2]);
+    if (to) setCut(to);
+    else toast('This map allows no other area that way.');
+    return true;
+  }
+  const item = doc[`${sel.type}s`].find(x => x.id === sel.id);
+  if (!item || (e.ctrlKey && !(sel.type === 'zone' && isBox(item.ring)))) return true;
+  const by = [0, 0].with(axis, way * (e.shiftKey ? 10 : 1));
+  const grip = e.ctrlKey ? (axis ? 's' : 'e') : undefined;
+  if (nudging && draft && draft.grip !== grip) settleNudge();
+  const far = nudging && draft ? draft.far.map((v, i) => v + by[i]) : by;
+  draft = { ...holding({ hit: sel.type, id: sel.id, grip })(far), far, grip };
+  clearTimeout(nudging);
+  nudging = setTimeout(settleNudge, 700);
+  update();
+  return true;
+}
+
 function keys(e) {
   if (!state.doc || state.tab !== 'map' || state.commenting || document.querySelector('dialog[open]')) return;
   if (e.target.closest?.('input, textarea, select')) return;
+  if (nudge(e)) return;
   if (e.key === 'Escape') cancel();
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stepPhase(e.key === 'ArrowLeft' ? -1 : 1);
   if (e.key !== 'Delete' && e.key !== 'Backspace') return;
@@ -306,7 +344,7 @@ let under = null;    // the map position under the pointer
 const said = () => (tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? `Click the map to place the ${tool}. Esc cancels.`
   : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
     : draft ? draft.said : [state.sel?.type === 'cut' && aboutCut(), under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
-const aboutCut = () => `${outcome && same(outcome.cut, state.doc.map.cut) ? outcome.text : 'Drag a handle to resize the playable area, its edge to move it.'} ${cutLimits()}`;
+const aboutCut = () => `${outcome && same(outcome.cut, state.doc.map.cut) ? outcome.text : 'Drag a handle to resize the playable area, its edge to move it; or press the arrow keys to move it, with Ctrl to resize it.'} ${cutLimits()}`;
 
 function track(e) {
   if (!state.doc) return;

@@ -44,9 +44,13 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.card`, `.who`, `.about` | A unit's picture or "No picture", then its name over its symbol, kind and id. `card()` and `about()` in `js/units.js` make them; show a unit this way wherever there is one |
 | `#route`, `.tabs`, `.standing` | The eight steps, each with its state in a word and its reason; under them the open step's reason in full. `js/route.js` |
 | `table.design`, `tbody.advised`, `.advice` | Rows of the design, one `tbody` each, with a second line for what the checks advise. Advice is `--caution`, never `--bad`: a build does not wait for it |
-| `.glance` | The phases side by side, wider the longer they last |
+| `.glance` | The phases side by side, wider the longer they last; a block is dragged to move its phase: `.moving`, and `.before` or `.after` on the one it would stand next to |
 | `.sentences`, `.quarters`, `.under` | A list of sentences to write in; two columns of sections; what stands under a table |
-| `.kinds`, `.needs`, `.cards` | A choice of two; what Ship asks for, there or missing; the order of battle |
+| `.kinds`, `.needs` | A choice of two; what Ship asks for, there or missing |
+| `.oob`, `.group`, `.grouphead` | A force of the design's order of battle, a group in it, and their names. `js/oob.js` |
+| `.arrivals`, `.beats`, `.settings` | The arrivals; the beats of a recipe, the open one with its form; a form of `.row`s, on a page and in the inspector alike. `js/arrivals.js`, `js/beats.js` |
+| `.waveunits`, `.stops`, `.said-here` | A wave's units; its route, stop by stop; a text written where it is used, over its token |
+| `.unitid` | The small id behind a unit's name in a sentence: `readable()` in `js/units.js` |
 | `.prop`, `.prop.done` | A proposal, open or settled |
 | `.count` | How many wait for the modder, in a heading or on a button |
 | `.slip` | Paper that opens under a control of the top bar: `slip()` in `js/popover.js` makes and places it |
@@ -76,6 +80,7 @@ are two wordings of one label; below 900 px the top bar shows the short one.
 - Use one `.go` in a panel: the thing the modder came to do.
 - Write sentence case and whole sentences. An empty place says what goes there and how to add it.
 - Say a state in words as well as in colour.
+- Open a list to pick from with `hold(true)` and close it with `hold(false)` (`js/store.js`), or a redraw takes it away.
 - Give a control a `data-key`: it keeps the focus over a redraw, and comments are pinned to it.
 - Put news from the server in the state with `updateQuietly`: it redraws the bar, the proposals and the comments, and no field.
 - Check 818, 1280 and 1920 px wide.

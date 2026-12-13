@@ -68,6 +68,15 @@ export function nearest(boxes, to) {
   return boxes.reduce((best, box) => (best && far(best) <= far(box) ? best : box), undefined);
 }
 
+// The allowed box a key press leads to: the nearest with its right or bottom side farther that way (`sides` [2], or
+// [0, 2] to move both). `axis` is 0 or 1, `way` -1 or 1.
+export function stepCut(boxes, from, axis, way, sides) {
+  const there = boxes.filter(box => sides.every(side => (box[side + axis] - from[side + axis]) * way > 0.5));
+  const off = box => box.map((v, i) => Math.abs(v - from[i]));
+  const worse = (a, b) => Math.max(...a) - Math.max(...b) || a.reduce((x, y) => x + y) - b.reduce((x, y) => x + y);   // then the other sides stay
+  return there.reduce((best, box) => (best && worse(off(best), off(box)) <= 0 ? best : box), undefined);
+}
+
 // What the map allows, in words, when that is not what the modder would expect.
 export function cutLimits() {
   const boxes = cutsNow();

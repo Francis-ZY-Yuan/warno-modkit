@@ -66,6 +66,7 @@ const PANELS = {
       row('Points', number(`points-${z.id}`, z.points ?? 0, set('points'))),
       row('Size', sized(boxOf(z.ring))),
       row('Corners', `${z.ring.length}${corner != null ? `, corner ${corner + 1} selected` : ''}`),
+      h('p', { class: 'dim' }, `On the map, the arrow keys move it${isBox(z.ring) ? ', and with Ctrl they resize it' : ''}. Shift goes farther.`),
       h('div', { class: 'btns' },
         corner != null && button('Delete corner', () => removeCorner(z.id, corner), '', { disabled: z.ring.length <= 3 }),
         isBox(z.ring) && button('Add a corner', () => addCorner(z.id)),

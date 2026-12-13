@@ -3,7 +3,7 @@
 import { h, button, choice, field, refresh, toast } from './dom.js';
 import { state, edit, update } from './store.js';
 import { pointer, put } from './patch.js';
-import { add, adder, at, movers, nextId, remove, sentences, set, words } from './editors.js';
+import { add, adder, at, moved, movers, nextId, remove, sentences, set, words } from './editors.js';
 import { hasDesign, oldStudio, stepOf } from './route.js';
 
 // ---- advice: the findings about a place in the document, or anything in it
@@ -78,13 +78,41 @@ function phaseRows(p, i, rows) {
 }
 
 // The battle at a glance: a block for each phase, wider the longer its time says it is.
-// The one picked here is also the one the map shows.
+// The one picked here is also the one the map shows. Dragging a block along the row moves its phase in the order.
 const weight = time => Math.min(20, Math.max(4, Number(time.match(/\d+/)?.[0] ?? 5)));
+function movable(li, i, phases) {
+  li.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || state.commenting) return;
+    const places = [...li.parentElement.children].map(x => x.getBoundingClientRect());
+    let to = null;
+    const move = now => {
+      const by = now.clientX - e.clientX;
+      if (to === null && Math.abs(by) < 6) return;
+      // Past the middle of another block is on its other side.
+      const left = places[i].left + by;
+      const middle = p => p.left + p.width / 2;
+      to = by < 0 ? places.findIndex((p, k) => k === i || left < middle(p)) : places.findLastIndex((p, k) => k === i || left + places[i].width > middle(p));
+      li.style.transform = `translateX(${by}px)`;
+      li.classList.add('moving');
+      [...li.parentElement.children].forEach((x, k) => { x.classList.toggle('before', k === to && to < i); x.classList.toggle('after', k === to && to > i); });
+    };
+    const end = now => {
+      for (const [type, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) li.removeEventListener(type, f);
+      if (to === null) return;
+      li.addEventListener('click', stop => stop.stopImmediatePropagation(), { capture: true, once: true });
+      if (now.type === 'pointerup' && to !== i) edit(`Move ${titled(phases[i])} to place ${to + 1}`, doc => moved(doc, ['phases'], i, to, phases));
+      update();
+    };
+    li.setPointerCapture(e.pointerId);
+    for (const [type, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) li.addEventListener(type, f);
+  });
+  return li;
+}
 const glance = phases => h('ol', { class: 'glance', 'aria-label': 'The phases in order' }, phases.map((p, i) => {
   const lacks = !p.ends_when.trim() ? 'No end yet' : !p.deadline.trim() ? 'No deadline' : null;
-  return h('li', { style: `flex-grow:${weight(p.time)}` }, button([h('b', {}, p.name || p.id), h('small', {}, p.time || 'No time yet'),
+  return movable(h('li', { style: `flex-grow:${weight(p.time)}` }, button([h('b', {}, p.name || p.id), h('small', {}, p.time || 'No time yet'),
     h('small', { class: lacks ? 'caution' : 'ok' }, lacks ?? 'Ends')], () => update({ sel: { type: 'phase', id: p.id }, phase: p.id }), chosen(p) ? 'shown' : '',
-  { 'data-key': `glance-${i}`, title: `Go to ${titled(p)}` }));
+  { 'data-key': `glance-${i}`, title: `Go to ${titled(p)}, or drag it to another place` })), i, phases);
 }));
 
 function phaseTable({ phases, start_phase: start }) {
