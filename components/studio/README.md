@@ -72,6 +72,9 @@ The studio has no chat window. You talk to an agent in its own program (Claude D
 speaks MCP), and it reaches the studio through the MCP server here:
 
 - It reads your Operations, looks up maps, units and the toolkit's knowledge records, and runs the checks on its ideas.
+- It looks at the map, whole or a part, with a grid in the positions the document uses.
+- To write an Operation [as code](#an-operation-written-as-code) it needs no checkout: it reads the knowledge records
+  whole, the toolkit's guides, its functions, and two worked examples (the smallest probe and Twin Strike).
 - It **proposes** changes, to the document and to the [code](#an-operation-written-as-code) of an Operation that has any.
   Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
 - It reads the comments you pin on the page, replies under them, and can mark them resolved.
