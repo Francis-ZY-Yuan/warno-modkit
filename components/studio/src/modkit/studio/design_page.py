@@ -12,12 +12,12 @@ import dataclasses
 import re
 import tempfile
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 from modkit.ops import storyboard
-from modkit.studio import opdoc
+from modkit.studio import built, opdoc
 from modkit.studio.design import (
     STYLES, EndingDef, Implementation, MarkDef, ObjectiveDef, Page, PhaseDef, started, unfinished,
 )
@@ -137,7 +137,7 @@ def _oob(doc: OpDoc, styles: dict[str, str]) -> list[dict]:
             for side, rows in groups.items() if rows]
 
 
-def _sections(doc: OpDoc, styles: dict[str, str]) -> list[dict]:
+def _sections(doc: OpDoc, styles: dict[str, str], in_mod: dict | None, called: Callable[[str], str]) -> list[dict]:
     """The page's own sections, then one for each part of the design that none of them shows."""
     made, shown, out = {OBJECTIVES: _objectives, ENDINGS: _endings}, set(), []
     for section in doc.page.sections:
@@ -158,14 +158,18 @@ def _sections(doc: OpDoc, styles: dict[str, str]) -> list[dict]:
         intro=doc.economy.text)
     add("Difficulty", [_table(["Difficulty", "What changes"], ([d.name, d.text] for d in doc.difficulty))]
         if doc.difficulty else [])
-    if not any(s.get("oob") for s in doc.page.sections):
+    if in_mod and (found := built.oob(in_mod, lambda side: _style(doc, styles, side), called)):
+        add(f"Order of battle in build {in_mod['n']}", [], oob=found, intro="Read from the built mod"
+            + ("." if in_mod["current"] else "; the Operation has changed since."))
+    elif not any(s.get("oob") for s in doc.page.sections):
         add("Order of battle", [], oob=_oob(doc, styles))
     return out
 
 
-def to_storyboard(doc: OpDoc) -> dict:
+def to_storyboard(doc: OpDoc, in_mod: dict | None = None, called: Callable[[str], str] = str) -> dict:
     """The document's design as a storyboard spec (JSON data). A mark that cannot be drawn yet, and a reference to a phase
-    that is not there, are left out."""
+    that is not there, are left out. ``in_mod``: who fights in the built mod, as the state of the trials has it, which the
+    page then shows in place of the document's tables. ``called``: a unit's name by its id."""
     styles = doc.styles or STYLES
     phases = _phases(doc)
     start = doc.start_phase if any(p["id"] == doc.start_phase for p in phases) else ""
@@ -173,7 +177,7 @@ def to_storyboard(doc: OpDoc) -> dict:
             "chips": [list(c) for c in doc.page.chips], "lede": doc.brief.intent, "styles": dict(styles),
             "map": _map(doc, styles), "phases": phases, **({"start_phase": start} if start else {}),
             "marks": [made for m in doc.marks if (made := _mark(doc, styles, m))],
-            "sections": _sections(doc, styles), "footer": list(doc.page.footer)}
+            "sections": _sections(doc, styles, in_mod, called), "footer": list(doc.page.footer)}
 
 
 # --------------------------------------------------------------------------- a storyboard as a document
@@ -300,10 +304,10 @@ def problem(doc: OpDoc) -> str | None:
     return None
 
 
-def authoring_page(doc: OpDoc) -> str:
+def authoring_page(doc: OpDoc, in_mod: dict | None = None, called: Callable[[str], str] = str) -> str:
     """The design as one HTML page with the map's pictures in it. They are the game's own, read from the modder's
     install: the page is for them, not for a repository."""
-    spec = storyboard.Spec.read(to_storyboard(doc))
+    spec = storyboard.Spec.read(to_storyboard(doc, in_mod, called))
     source = storyboard.StockSource() if doc.page.stock_zones else _OwnZones(bool(spec.map.command_zones))
     with tempfile.TemporaryDirectory() as tmp:
         storyboard.generate(spec, tmp, source)

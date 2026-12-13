@@ -211,8 +211,21 @@ class Op:
                 "steps": [{"id": name, "status": done[name]["status"] if done[name] else "todo",
                            "at": done[name]["at"] if done[name] else None, "available": name == "build" or built}
                           for name in pipeline.STEPS],
-                "installed_at": f"mock/mod/{trial['sheet']['mod_folder']}" if placed else None,
+                "forces": self.forces(trial), "installed_at": f"mock/mod/{trial['sheet']['mod_folder']}" if placed else None,
                 "trials": [pipeline.Pipeline._row(t) for t in reversed(self.trials)]}
+
+    def forces(self, trial: dict | None) -> dict | None:
+        """The document's own rows, as if the mod had been read."""
+        if trial is None:
+            return None
+
+        def side(name: str) -> dict:
+            rows = [{"unit": r["unit"], "count": r["count"]} for r in self.doc["forces"][name]]
+            cards = [{k: c[k] for k in ("unit", "transport", "xp", "count")} for c in self.doc["deck"]]
+            return {"decks": [{"name": "Mock", "own": True, "cards": cards}] if name == "player" and cards else [],
+                    "groups": [{"name": "North", "when": "at the start", "units": rows}] if rows else []}
+        return {"n": trial["n"], "player": side("player"), "enemy": side("enemy"),
+                "current": self.docs[trial["head"]] == self.doc}
 
     def step(self, name: str, message: str, **fields) -> dict:
         trial = self.trials[-1]

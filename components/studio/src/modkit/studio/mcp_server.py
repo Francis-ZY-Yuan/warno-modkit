@@ -58,9 +58,8 @@ functions that make its contents by name, and profile(); the content's mod_name 
 identity.mod_folder and identity.scenario. A failed build's log names the file and line.
 - The modder sees the design on the page, not the code, so keep the document true to a mission written as code too. Its \
 forces, deck, flow and texts are not in that mod: remove what a new document starts with there (the flow and the texts the \
-checks need may stay, the texts reworded as the mission's), and write who fights in an order of battle, a section of \
-page.sections: {heading, oob: [{title, tag, style, groups: [{name, when, note, units: [[count, name, unit id], ...]}]}]}, one \
-entry per side, style a key of styles.
+checks need may stay, the texts reworded as the mission's). Do not write who fights: after a good build the studio reads the \
+units and decks from the mod itself and shows them on the page (forces, in get_pipeline). Compare them with what you meant.
 - Never guess where a place is that the modder named ("Town NE", "the Shoulder", "Neck Mid"), however clear the map looks to \
 you: the map has many villages, and a wrong one spoils the mission. Before you place anything, look which of the names have \
 a point with that label in the document, and ask for all the others at once with ask_for_places; wait_for_modder says where \
@@ -156,7 +155,7 @@ def in_brief(trial: dict) -> dict:
         if data is None:
             return None
         return {k: [row for row in v if row.get("ok") is not True] if k in ("checks", "log", "gates") else v
-                for k, v in data.items() if k not in ("files", "other_files")}
+                for k, v in data.items() if k not in ("files", "other_files", "forces")}
     return {k: v for k, v in trial.items() if k not in ("sheet", "steps")} | {
         "steps": {name: step(data) for name, data in trial["steps"].items()}}
 
@@ -434,7 +433,8 @@ def create_server(http: httpx.Client) -> MCPServer:
 
     @server.tool(annotations=READS, description="Where the Operation stands in the loop of build, install, play, "
                  "debrief and diagnosis: each step's status, the current trial with whatever failed in it, the "
-                 "earlier trials, and whether the document has changed since the build.")
+                 "earlier trials, whether the document has changed since the build, and forces: the units and decks read "
+                 "from the last good build's own files.")
     def get_pipeline(op: Op) -> dict[str, Any]:
         state = api.call("GET", path(op, "/pipeline"))
         trials[op] = [[s["id"], s["status"], s["at"]] for s in state["steps"]]

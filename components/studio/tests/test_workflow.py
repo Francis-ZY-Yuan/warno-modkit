@@ -25,7 +25,7 @@ DESIGN = {"brief": {"intent": "Loud", "goals": ["Short"]},
 def loop(**steps):
     """The state of the trials: one trial with the steps given, or none."""
     trial = {"n": 1, "steps": {"build": None, "install": None, "debrief": None, "diagnose": None, **steps}}
-    return {"running": None, "changed": False, "trial": trial if steps else None}
+    return {"running": None, "changed": False, "trial": trial if steps else None, "forces": None}
 
 
 class RoutesTest(unittest.TestCase):
@@ -159,6 +159,16 @@ class TrialAndShipTest(unittest.TestCase):
                 (loop(), "empty")):
             with self.subTest(state=state):
                 self.assertEqual(self.two(state)[0]["state"], want)
+
+    def test_the_forces_are_the_builds(self):
+        mod = {"n": 2, "current": True, "player": {"decks": [], "groups": [
+            {"name": "North", "when": "at the start", "units": [{"unit": "A", "count": 3}]}]},
+            "enemy": {"decks": [], "groups": []}}
+        for current, end in ((True, "enemy 0 units"), (False, "Changed since")):
+            steps = workflow.steps(self.doc, [], {**loop(build={"status": "ok"}), "forces": mod | {"current": current}}, self.folder)
+            forces = next(s for s in steps if s["id"] == "forces")
+            self.assertEqual(forces["state"], "ready")
+            self.assertRegex(forces["reason"], f"^In build 2: player 3 units.*{end}$")
 
     def test_what_shipping_needs(self):
         shop = self.folder / "workshop"

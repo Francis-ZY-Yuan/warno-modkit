@@ -30,8 +30,8 @@ async function follow(opId) {
 
 async function take(opId, loop) {
   if (state.opId !== opId) return;
-  // Other tabs show only its game build, in the bar.
-  if (!same(loop, state.loop)) (state.tab === 'build' ? update : updateQuietly)({ loop });
+  // Other tabs show only its game build, in the bar, and what the mod holds, in the forces.
+  if (!same(loop, state.loop)) (['build', 'forces'].includes(state.tab) ? update : updateQuietly)({ loop });
   if (loop.head !== state.head) await follow(opId);
 }
 

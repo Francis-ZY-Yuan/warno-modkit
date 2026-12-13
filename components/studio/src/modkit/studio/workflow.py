@@ -12,6 +12,7 @@ from typing import Any
 
 from modkit.core import workshop
 from modkit.studio import opdoc, places
+from modkit.studio.built import in_a_line
 
 ITEM = "workshop/item.toml"       # in the Operation's folder, as warno-ship keeps it
 _OUTCOMES = {"menu": "the game did not reach its menu", "load": "it did not load", "stopped": "it stopped before its end",
@@ -164,6 +165,9 @@ def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
         if id_ == "map" and (names := places.unplaced(folder.name, doc)):
             state = "started" if state == "ready" else state
             reason = f"Named in the design, with no place on the map: {', '.join(names)}"
+        if id_ == "forces" and (mod := loop["forces"]):
+            state = "ready"
+            reason = f"In build {mod['n']}: {in_a_line(mod)}" + ("" if mod["current"] else ". Changed since")
         # What is not written yet is said as that, not as a fault.
         if problems and state == "ready":
             more = len(problems) - 1

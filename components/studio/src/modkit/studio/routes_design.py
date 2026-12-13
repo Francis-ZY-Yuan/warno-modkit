@@ -23,7 +23,7 @@ def router(studio: Any, loop: Pipeline) -> APIRouter:
     def authoring_page(op_id: str) -> HTMLResponse:
         doc, _ = studio.load(op_id)
         try:
-            return HTMLResponse(design_page.authoring_page(doc), headers={"Content-Security-Policy": POLICY})
+            return HTMLResponse(design_page.authoring_page(doc, loop.forces(op_id), loop.called), headers={"Content-Security-Policy": POLICY})
         except FileNotFoundError as exc:
             raise HTTPException(503, f"the map does not read from the extraction: {exc}") from exc
         except ValueError as exc:
@@ -32,7 +32,7 @@ def router(studio: Any, loop: Pipeline) -> APIRouter:
     @routes.get("/{op_id}/storyboard")
     def storyboard(op_id: str) -> dict:
         try:
-            return design_page.to_storyboard(studio.load(op_id)[0])
+            return design_page.to_storyboard(studio.load(op_id)[0], loop.forces(op_id), loop.called)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 

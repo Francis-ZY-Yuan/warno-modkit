@@ -165,6 +165,13 @@ class LoopTest(Loop):
         during.append(RENAME)   # edited while it was built: the trial is not of the document as it is now
         self.assertTrue(self.ok(self.post("build"))["changed"])
 
+    def test_the_forces_of_the_last_good_build_stay_known(self):
+        side = {"decks": [], "groups": []}
+        with mock.patch.object(pipeline.built, "forces", return_value={"player": side, "enemy": side}):
+            self.assertEqual(self.ok(self.post("build"))["forces"], {"n": 1, "player": side, "enemy": side, "current": True})
+        self.checks = [compiler.Check("name", False, "wrong")]
+        self.assertEqual(self.ok(self.post("build"))["forces"], {"n": 1, "player": side, "enemy": side, "current": False})
+
     def test_failed_builds_share_a_trial(self):
         self.checks = [compiler.Check("zones", False, "zone Z is open", "/zones/0")]
         for _ in range(2):
@@ -337,6 +344,15 @@ class StockTest(unittest.TestCase):
             self.assertEqual(build["status"], "ok", build["log"])
             self.assertIn("definition", [r["gate"] for r in build["log"] if r["ok"]])
             self.assertIn("Config.ini", build["files"])
+            forces = state["forces"]                                # read from the mod's own files
+            self.assertTrue(forces["current"])
+            self.assertEqual([(g["when"], g["units"]) for g in forces["player"]["groups"]],
+                             [("at the start", [{"unit": "M1A1HA_Abrams_US", "count": 1}])])
+            page = http.get(f"{op}/storyboard").json()["sections"][-1]
+            self.assertEqual((page["heading"], page["oob"][0]["groups"][0]["units"][0][::2]),
+                             ("Order of battle in build 1", [1, "M1A1HA_Abrams_US"]))
+            http.post(f"{op}/patch", json={"patch": [{"op": "replace", "path": "/forces/player/0/count", "value": 2}]})
+            self.assertFalse(http.get(f"{op}/pipeline").json()["forces"]["current"])
             self.assertEqual(state["trial"]["game_build"], gamebuild.installed_build())
             self.assertNotIn(Path(tmp).name, json.dumps(state["trial"]))
             sheet = http.get(f"{op}/pipeline/play-sheet").json()

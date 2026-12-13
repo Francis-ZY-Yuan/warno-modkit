@@ -1,5 +1,5 @@
 // Deck and forces: one table for each side's units on the map, one for the player's deck, then the arrivals, and the
-// order of battle the design was written with (oob.js).
+// order of battle the design was written with (oob.js); after a build, also what the mod itself holds (built.js).
 import { h, button, choice, field, refresh } from './dom.js';
 import { state, edit, select } from './store.js';
 import { SIDES, pointIds } from './doc.js';
@@ -9,6 +9,7 @@ import { about, card, nameOf, unitOf } from './units.js';
 import { movers } from './editors.js';
 import { drawArrivals } from './arrivals.js';
 import { drawOob, hasOob } from './oob.js';
+import { drawBuilt, hasBuilt } from './built.js';
 
 const TABLES = [
   { list: 'forces/player', title: 'Player forces', where: "the player's forces", spawn: true, none: 'The player starts with no units on the map. Add one below, or give the player a deck.' },
@@ -71,10 +72,11 @@ export function drawForces(el) {
   const empty = !doc.deck.length && !doc.arrivals?.length && SIDES.every(side => !doc.forces[side].length);
   // A recipe is built from the tables; code makes its own units, and the design's order of battle says which.
   const tables = !(code && empty) && [TABLES.map(table), drawArrivals(doc)];
-  const plan = (code || hasOob(doc)) && [h('h2', { class: tables && 'next' }, 'Order of battle of the design'),
+  const made = hasBuilt() && drawBuilt(code ? null : 'next');
+  const plan = ((code && !made) || hasOob(doc)) && [h('h2', { class: (tables || made) && 'next' }, 'Order of battle of the design'),
     h('p', { class: 'dim' }, code ? 'What the authoring page shows. The code makes the units: after a change here, ask your agent to bring the code in line.'
       : 'What the authoring page shows. The mod is built from the tables above.'), drawOob(doc)];
-  refresh(el, tables && h('h2', {}, 'Forces and deck'), tables, plan);
+  refresh(el, code && made, tables && h('h2', { class: code && made && 'next' }, 'Forces and deck'), tables, !code && made, plan);
   if (state.sel !== last) el.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' });
   last = state.sel;
 }

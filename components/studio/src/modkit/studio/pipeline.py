@@ -6,7 +6,8 @@ reported on; until then it takes the last one's place, so a run of failed builds
 Contract 4 of the studio's design; ``routes_pipeline`` serves them.
 
 * ``build``: the checks, then ``compile.build``, or for an Operation written as code ``code_package.run``, which runs the
-  Operation's own program and so needs the modder's word for that program as it is. The play sheet is made from the document at the same moment.
+  Operation's own program and so needs the modder's word for that program as it is. The play sheet is made from the document at the same moment,
+  and who fights is read from the built files (``modkit.studio.built``).
 * ``install``: the co-install check (``modkit.ops.coinstall``) and then the share installer (``modkit.core.install``),
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
@@ -37,7 +38,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from modkit.core import crashdump, gamebuild, install, mods, paths
-from modkit.studio import code_package, history, workspace
+from modkit.studio import built, code_package, history, workspace
 from modkit.studio.design import ADVICE
 from modkit.studio.playsheet import play_sheet, sheet_markdown
 
@@ -457,9 +458,16 @@ class Pipeline:
                   "at": done[name]["at"] if done[name] else None,
                   "available": running is None and (name == "build" or built)} for name in STEPS]
         placed = done["install"]
-        return {"head": head, "running": running, "changed": changed, "code": code, "steps": steps, "trial": trial,
+        forces = done["build"] and done["build"].get("forces")      # an older trial has none
+        return {"head": head, "running": running, "changed": changed, "code": code,
+                "forces": forces and {**forces, "current": built and not changed}, "steps": steps, "trial": trial,
                 "installed_at": str(install.mod_root() / placed["folder"]) if placed and placed["status"] == "ok"
                 else None, "proposal": waiting[-1] if waiting else None, "trials": trials}
+
+    def forces(self, op_id: str) -> dict | None:
+        """Who fights in the last good build (``modkit.studio.built``), with ``n``, the trial, and ``current``: whether that
+        is the Operation as it is now."""
+        return self.state(op_id)["forces"]
 
     @staticmethod
     def _row(trial: dict) -> dict:
@@ -492,7 +500,7 @@ class Pipeline:
                 "verified": trial["verified"], "outcome": (trial["steps"]["debrief"] or {}).get("outcome"),
                 "at": step["at"], "findings": step["findings"], "records": step["records"]}
 
-    def _name(self, unit_id: str) -> str:
+    def called(self, unit_id: str) -> str:
         """What the game calls a unit; its id when the stock files cannot say."""
         try:
             return self.studio.stock.unit(unit_id)["name"] or unit_id
@@ -503,7 +511,7 @@ class Pipeline:
         trial = self._pick(op_id, n)
         if trial is None or not trial["sheet"]:
             raise PipelineError("no play sheet yet: it is made with the build", 404)
-        return {"n": trial["n"], "sheet": trial["sheet"], "markdown": sheet_markdown(trial["sheet"], trial, self._name)}
+        return {"n": trial["n"], "sheet": trial["sheet"], "markdown": sheet_markdown(trial["sheet"], trial, self.called)}
 
     # The steps
 
@@ -549,7 +557,7 @@ class Pipeline:
                 checks = [c for c in checks if c["id"] != "implementation"] + [
                     {"id": "implementation", "ok": False, "message": code["problem"], "where": "/implementation/package"}]
             bad = [c for c in checks if not c["ok"] and not c["id"].startswith(ADVICE)]
-            passed, stamp, files, mark = not bad, None, [], None
+            passed, stamp, files, mark, forces = not bad, None, [], None, None
             lines = [f"FAILED: {c['message']}" for c in bad]
             if passed:
                 try:
@@ -560,17 +568,20 @@ class Pipeline:
                     passed, lines = False, [f"FAILED: {type(exc).__name__}: {exc}"]
             if passed:
                 mod = self._out(op_id) / data["identity"]["mod_folder"]
+                forces = built.forces(mod, data["identity"]["scenario"])
                 files, mark = [rel for rel, _ in install.mod_files(mod)], fingerprint(mod)
                 head = self._stamp(op_id, head, stamp)
             game = stamp or gamebuild.installed_build()
             used = last and (last["steps"]["debrief"] or (last["steps"]["install"] or {}).get("status") == "ok")
             n = 1 if last is None else last["n"] + 1 if used else last["n"]
+            # What the last good build held stays known after a build that failed.
+            forces = {"n": n, **forces} if forces else last and last["steps"]["build"].get("forces")
             self._write(op_id, {
                 "format": 1, "n": n, "started": now(), "head": head, "game_build": game,
                 "verified": game in gamebuild.VERIFIED_BUILDS, "sheet": play_sheet(data) if passed else None,
                 "code": code and code["digest"],
                 "steps": {"build": {"status": "ok" if passed else "failed", "at": now(), "checks": checks,
-                                    "log": log_rows(lines, checks), "files": files, "fingerprint": mark},
+                                    "log": log_rows(lines, checks), "files": files, "fingerprint": mark, "forces": forces},
                           "install": None, "debrief": None, "diagnose": None}},
                         "built" if passed else "the build failed")
         return self.state(op_id)

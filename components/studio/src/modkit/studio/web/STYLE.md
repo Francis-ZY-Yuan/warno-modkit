@@ -49,7 +49,7 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `.glance` | The phases side by side, wider the longer they last; a block is dragged to move its phase: `.moving`, and `.before` or `.after` on the one it would stand next to |
 | `.sentences`, `.quarters`, `.under` | A list of sentences to write in; two columns of sections; what stands under a table |
 | `.kinds`, `.needs` | A choice of two; what Ship asks for, there or missing |
-| `.oob`, `.group`, `.grouphead` | A force of the design's order of battle, a group in it, and their names. `js/oob.js` |
+| `.oob`, `.group`, `.grouphead` | A force of the design's order of battle, a group in it, and their names. `js/oob.js`; read from the build, without fields, `js/built.js` |
 | `.arrivals`, `.beats`, `.settings` | The arrivals; the beats of a recipe, the open one with its form; a form of `.row`s, on a page and in the inspector alike. `js/arrivals.js`, `js/beats.js` |
 | `.waveunits`, `.stops`, `.said-here` | A wave's units; its route, stop by stop; a text written where it is used, over its token |
 | `.unitid` | The small id behind a unit's name in a sentence: `readable()` in `js/units.js` |
