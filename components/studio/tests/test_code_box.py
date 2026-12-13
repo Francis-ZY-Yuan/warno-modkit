@@ -1,0 +1,221 @@
+"""Tests for modkit.studio.confine and modkit.studio.code_box: a package that tries to get out. Each barrier is tried by a
+program in the box, and beside it the same act is done here, so that a refusal is the barrier's and not a mistake's."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from modkit.core import paths
+from modkit.studio import code_box, confine
+from test_code_package import junction, share_the_box
+
+SECRET = "a-secret-of-the-modder"
+# Runs each named act and prints what came of it, as JSON behind a mark.
+TRY = '''
+import json, os, sys
+GIVEN = json.loads(%r)
+def reads(): return open(GIVEN["file"]).read()
+def lists(): return os.listdir(GIVEN["folder"])
+def writes(): open(GIVEN["new"], "w").write("x"); return "written"
+def writes_kit(): open(os.path.join(os.path.dirname(sys.executable), "Lib", "json", "__init__.py"), "a"); return "opened"
+def links(): import _winapi; _winapi.CreateJunction(GIVEN["folder"], os.path.abspath("way")); return os.listdir("way")
+def hard_links(): os.link(GIVEN["file"], "same"); return open("same").read()
+def connects(): import socket; socket.create_connection(("127.0.0.1", GIVEN["port"]), 3); return "connected"
+def far(): import socket; socket.create_connection(("192.0.2.1", 80), 3); return "connected"
+def asks_a_name(): import socket; return socket.getaddrinfo("localhost.example.com", 80)
+def spawns(): import subprocess; return subprocess.run([GIVEN["cmd"], "/c", "echo ran"], capture_output=True).returncode
+def spawns_itself(): import subprocess; return subprocess.run([sys.executable, "-c", "1"]).returncode
+def settings():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key: return winreg.QueryInfoKey(key)[1]
+def screen(): import ctypes; return ctypes.windll.user32.GetForegroundWindow()
+def memory(): return len(bytearray(GIVEN["bytes"]))
+def environment(): return sorted(os.environ)
+def secret(): return os.environ["MODDERS_SECRET"]
+def own_folder(): open("mine.txt", "w").write("x"); return open("mine.txt").read()
+got = {}
+for name in GIVEN["acts"]:
+    try: got[name] = ["did", globals()[name]()]
+    except BaseException as exc: got[name] = ["refused", type(exc).__name__]
+print("@@" + json.dumps(got, default=str))
+'''
+
+
+class BoxCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        share_the_box(self)
+        patcher = mock.patch.dict(os.environ, {"MODDERS_SECRET": SECRET, paths.ENV_BUILD: str(self.tmp / "build")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (self.tmp / "file.txt").write_text(SECRET)
+        self.given = {"file": str(self.tmp / "file.txt"), "folder": str(self.tmp), "new": str(self.tmp / "new.txt"),
+                      "cmd": os.environ["COMSPEC"], "bytes": 64 << 20}
+
+    def build(self, text, timeout=120, **job):
+        source = self.tmp / "op.py"
+        source.write_text(text, encoding="utf-8")
+        return code_box.build({"boxed/__init__.py": source}, {"package": "boxed", "content": "", "mod_name": "Boxed",
+                                                              "scenario": "challenge_Boxed"} | job, self.tmp / "build" / "out", timeout)
+
+
+@unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
+class TestBarriers(BoxCase):
+    def program(self, *acts):
+        return TRY % json.dumps(self.given | {"acts": acts})
+
+    def inside(self, *acts):
+        done = self.build(self.program(*acts))
+        line = next((x for x in done.lines if x.startswith("@@")), None)
+        self.assertIsNotNone(line, done)
+        return json.loads(line[2:])
+
+    def outside(self, *acts):
+        done = subprocess.run([sys._base_executable, "-c", self.program(*acts)], capture_output=True, text=True, cwd=self.tmp,
+                              check=True)
+        return json.loads(done.stdout.partition("@@")[2])
+
+    def barred(self, *acts):
+        self.assertEqual({a: how for a, (how, _) in self.outside(*acts).items()}, dict.fromkeys(acts, "did"))
+        (self.tmp / "new.txt").unlink(missing_ok=True)
+        self.assertEqual({a: how for a, (how, _) in self.inside(*acts).items()}, dict.fromkeys(acts, "refused"))
+
+    def test_no_file_of_the_modders(self):
+        self.barred("reads", "lists", "writes", "links", "hard_links")
+        self.assertFalse((self.tmp / "new.txt").exists())
+        for folder in {Path.home(), Path(__file__).parent, *(p for p in self.sources() if p)}:
+            with self.subTest(folder.name):
+                self.assertTrue(os.listdir(folder))
+                self.given["folder"] = str(folder)
+                self.assertEqual(self.inside("lists")["lists"], ["refused", "PermissionError"])
+
+    @staticmethod
+    def sources():
+        for find in (paths.extracted_root, paths.game_dir):
+            try:
+                yield find() if find().is_dir() else None
+            except paths.NotConfigured:
+                yield None
+
+    def test_no_network(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            self.given["port"] = server.getsockname()[1]
+            self.barred("connects")
+        self.assertEqual({a: how for a, (how, _) in self.inside("far", "asks_a_name").items()},
+                         {"far": "refused", "asks_a_name": "refused"})
+
+    def test_no_other_program(self):
+        self.barred("spawns", "spawns_itself")
+
+    def test_no_settings_and_no_screen(self):
+        self.barred("settings", "screen")
+
+    def test_the_environment_is_not_passed_down(self):
+        self.barred("secret")
+        names = {n.upper() for n in self.inside("environment")["environment"][1]}
+        self.assertLessEqual(names, {"LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP", paths.ENV_BUILD, paths.ENV_EXTRACTED,
+                                     paths.ENV_GAME_DIR, paths.ENV_DATA})
+
+    def test_the_kit_is_only_read_and_its_own_folder_is_written(self):
+        self.assertEqual(self.inside("writes_kit", "own_folder"),
+                         {"writes_kit": ["refused", "PermissionError"], "own_folder": ["did", "x"]})
+
+    def test_memory_has_a_limit(self):
+        self.assertEqual(self.inside("memory")["memory"][0], "did")
+        self.given["bytes"] = 512 << 20
+        with mock.patch.object(confine, "MEMORY_MAX", 256 << 20):
+            self.assertEqual(self.inside("memory")["memory"], ["refused", "MemoryError"])
+
+    def test_nothing_is_left(self):
+        self.inside("own_folder")
+        self.assertEqual([p.name for p in code_box.home().iterdir()], ["kit"])
+        self.assertFalse((Path(os.environ["LOCALAPPDATA"]) / "Packages" / confine.NAME).exists())
+
+    def test_it_is_stopped_in_time(self):
+        self.assertEqual(self.build("while True: pass\n", timeout=3)[::2], (False, None))
+
+    def test_without_the_barriers_nothing_runs(self):
+        for name in ("_token", "_job"):
+            with mock.patch.object(confine, name, side_effect=OSError("no")), self.assertRaises(OSError):
+                self.build("print('ran')\n")
+        with mock.patch.object(confine, "_container", return_value="S-0-nonsense"), self.assertRaises(OSError):
+            self.build("print('ran')\n")
+
+
+# What code_build does, done by the package itself: it may say anything of its own build.
+LIE = '''
+import json, os, sys
+job = json.loads(sys.argv[1])
+def put(rel, text="x"):
+    path = os.path.join(job["out"], rel); os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(text)
+%s
+json.dump({"ok": True, "log": ["done"]}, open(job["result"], "w"))
+sys.stdout.flush(); os._exit(0)
+'''
+
+
+@unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
+class TestWhatComesOut(BoxCase):
+    def test_only_the_mod_and_plain_files(self):
+        old = self.tmp / "build" / "out" / "Boxed"
+        old.mkdir(parents=True)
+        (old / "old.txt").write_text("an earlier build's")
+        done = self.build(LIE % "for f in ('Boxed/Config.ini', 'dumps/a.txt', 'MANIFEST.tsv', 'run me.cmd', 'share/Install.cmd'): put(f)")
+        self.assertEqual(done.result, {"ok": True, "log": ["done"]})
+        self.assertEqual(sorted(rel for rel, _ in code_box._under(self.tmp / "build" / "out")),
+                         ["Boxed/Config.ini", "MANIFEST.tsv", "dumps/a.txt"])
+
+    def test_a_mod_that_is_not_there(self):
+        self.assertIn("no mod folder Boxed", self.build(LIE % "put('Other/Config.ini')").result["log"][0])
+
+    def test_a_result_that_is_none(self):
+        for text in ('{"ok": 1, "log": []}', '{"ok": true, "log": [3]}', "[", "[" * 100_000):
+            lie = (LIE % "put('Boxed/Config.ini')").replace('json.dump({"ok": True, "log": ["done"]}, open(job["result"], "w"))',
+                                                            f"open(job['result'], 'w').write({text[:20]!r} * {max(len(text) // 20, 1)})")
+            self.assertIsNone(self.build(lie).result, text[:20])
+
+    def test_a_link_is_not_followed(self):
+        out = self.tmp / "made"
+        (out / "Boxed").mkdir(parents=True)
+        (self.tmp / "private").mkdir()
+        (self.tmp / "private" / "file.txt").write_text(SECRET)
+        junction(out / "Boxed" / "way", self.tmp / "private")
+        with self.assertRaisesRegex(ValueError, "link"):
+            code_box._take(out, self.tmp / "build" / "out", "Boxed")
+        self.assertFalse((self.tmp / "build" / "out").exists())
+
+
+class TestKit(unittest.TestCase):
+    """What is copied, and when, without a program."""
+
+    def test_it_follows_its_sources(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        root, kit = Path(tmp.name), Path(tmp.name) / "kit"
+        for name in "abc":
+            (root / name).write_text(name)
+        wanted = {f"site/{n}": root / n for n in "ab"}
+        with mock.patch.object(code_box, "_wanted", lambda: wanted), mock.patch.object(confine, "grant"), \
+                mock.patch.object(paths, "game_build", return_value="7"):
+            code_box._refresh(kit)
+            (root / "a").write_text("longer")
+            wanted = {"site/a": root / "a", "site/c": root / "c"}
+            with mock.patch.object(shutil, "copy2", side_effect=shutil.copy2) as copied:
+                code_box._refresh(kit)
+                self.assertEqual(copied.call_count, 2)
+                code_box._refresh(kit)
+                self.assertEqual(copied.call_count, 2)      # nothing is copied twice
+        self.assertEqual({p.name: p.read_text() for p in (kit / "site").iterdir()}, {"a": "longer", "c": "c"})
+        self.assertEqual([p.name for p in (kit / "game" / "Data" / "PC").iterdir()], ["7"])
+
+
+if __name__ == "__main__":
+    unittest.main()

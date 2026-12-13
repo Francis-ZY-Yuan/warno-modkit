@@ -2,8 +2,8 @@
 ``implementation.package`` over ``modkit.ops`` (Contract 5 of the studio's design).
 
 Reading, listing and writing it runs nothing of it. Only ``run`` does, in a process of its own
-(``modkit.studio.code_build``), and only the pipeline's build step calls that. Because it is a program on the modder's
-computer, a build also needs the modder's word for the code as it is now: ``digest`` names its exact content, and
+(``modkit.studio.code_build``), confined where Windows can (``code_box``), and only the pipeline's build step calls
+that. Because it is a program on the modder's computer, a build also needs the modder's word for the code as it is now: ``digest`` names its exact content, and
 ``approve`` keeps the ones the modder agreed to in the workspace folder, outside every Operation's own.
 
 Every path is one inside ``code/``. A name that could lead anywhere else is refused, and so is a symbolic link or a
@@ -26,8 +26,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from modkit.core import gamebuild
-from modkit.studio import code_check, history, workspace
+from modkit.core import gamebuild, paths
+from modkit.studio import code_box, code_check, confine, history, workspace
 from modkit.studio.compile import BuildResult, package_problem
 
 CODE = "code"
@@ -263,8 +263,8 @@ def approve(op_id: str, mark: str) -> None:
 
 
 def state(op_id: str, folder: Path, implementation: Any) -> dict | None:
-    """What the page needs to ask before a build: ``{package, problem, digest, approved, files}``, null for an Operation
-    the recipe makes."""
+    """What the page needs to ask before a build: ``{package, problem, digest, approved, confined, files}``, null for an
+    Operation the recipe makes. ``confined``: whether Windows keeps the program from the modder's files and the network."""
     if implementation.kind != "code":
         return None
     bad = problem(folder, implementation.package)
@@ -273,7 +273,7 @@ def state(op_id: str, folder: Path, implementation: Any) -> dict | None:
     except CodeError:
         there, mark = {}, None
     return {"package": implementation.package, "problem": bad, "digest": mark,
-            "approved": mark is not None and approved(op_id, mark), "files": list(there)}
+            "approved": mark is not None and approved(op_id, mark), "confined": confine.AVAILABLE, "files": list(there)}
 
 
 def uncommitted(folder: Path) -> str | None:
@@ -287,39 +287,45 @@ def uncommitted(folder: Path) -> str | None:
 
 # --------------------------------------------------------------------------- the build
 
-def _start(command: list[str], printed: Path) -> bool:
-    """Run ``command`` with its output in the file ``printed``; whether it ended in time."""
-    with printed.open("wb") as log:     # a file: a program the package leaves running would hold a pipe open
-        try:
-            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                           timeout=BUILD_TIMEOUT_S, check=False)
-        except subprocess.TimeoutExpired:
-            return False
-    return True
+def _plain(code: dict[str, Path], job: dict, out_dir: Path) -> code_box.Outcome:
+    """The build where Windows' confinement is not to be had: a process of its own, and no more than that. It has the
+    environment that names the stock data, and none of the rest."""
+    with tempfile.TemporaryDirectory(prefix="warno-studio-", ignore_cleanup_errors=True) as tmp:
+        told, printed, there = Path(tmp) / "result.json", Path(tmp) / "log.txt", Path(tmp) / CODE
+        for rel, source in code.items():
+            (there / rel).parent.mkdir(parents=True, exist_ok=True)
+            (there / rel).write_bytes(source.read_bytes())
+        job = job | {"code": str(there), "out": str(out_dir), "result": str(told)}
+        env = {k: v for k, v in os.environ.items() if k in (paths.ENV_EXTRACTED, paths.ENV_GAME_DIR, paths.ENV_DATA,
+                                                            paths.ENV_BUILD, "PATH", "HOME", "LANG", "TMPDIR")}
+        # -I: nothing is imported from the working folder or PYTHONPATH
+        command = [sys.executable, "-I", "-B", "-X", "utf8", "-m", "modkit.studio.code_build", json.dumps(job)]
+        in_time = True
+        with printed.open("wb") as log:     # a file: a program the package leaves running would hold a pipe open
+            try:
+                subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env,
+                               timeout=BUILD_TIMEOUT_S, check=False)
+            except subprocess.TimeoutExpired:
+                in_time = False
+        return code_box.Outcome(in_time, code_box.read(printed).splitlines(), code_box.result(told))
 
 
 def run(folder: Path, doc: Any, out_dir: Path) -> BuildResult:
-    """Build the Operation's package into ``out_dir`` in a process of its own, with the Python the studio runs on. This
-    runs the package. The log is what ``modkit.ops.build`` prints, then for a failure the ``FAILED:`` line with the file
-    and line of the package it came through."""
+    """Build the Operation's package into ``out_dir`` in a process of its own, confined where that is possible
+    (``code_box``). This runs the package. The log is what ``modkit.ops.build`` prints, then for a failure the ``FAILED:``
+    line with the file and line of the package it came through."""
     made, identity = doc.implementation, doc.identity
     if bad := problem(folder, made.package):
         return BuildResult(False, str(out_dir), [f"FAILED: {bad}"])
-    with tempfile.TemporaryDirectory(prefix="warno-studio-", ignore_cleanup_errors=True) as tmp:
-        told, printed = Path(tmp) / "result.json", Path(tmp) / "log.txt"
-        job = {"code": str(folder / CODE), "package": made.package, "content": made.content, "out": str(out_dir),
-               "mod_name": identity.mod_folder, "scenario": identity.scenario, "result": str(told)}
-        # -I: nothing is imported from the working folder or PYTHONPATH. The cache prefix: a compiled file lying beside
-        # the source, which neither the history nor the digest covers, is not run in its place.
-        command = [sys.executable, "-I", "-X", "utf8", "-X", f"pycache_prefix={Path(tmp) / 'cache'}",
-                   "-m", "modkit.studio.code_build", json.dumps(job)]
-        in_time = _start(command, printed)
-        lines = printed.read_bytes().decode("utf-8", "replace").splitlines()
-        try:
-            result = json.loads(told.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            result = {"ok": False, "log": [
-                f"FAILED: the build was stopped after {BUILD_TIMEOUT_S // 60} minutes" if not in_time else
-                "FAILED: the package ended the build's process before the build was done"]}
-    return BuildResult(result["ok"], str(out_dir), [*lines, *result["log"]],
+    code = {rel.removeprefix(f"{CODE}/"): path for rel, path in files(folder).items()}
+    job = {"package": made.package, "content": made.content, "mod_name": identity.mod_folder, "scenario": identity.scenario}
+    try:
+        done = code_box.build(code, job, out_dir, BUILD_TIMEOUT_S) if confine.AVAILABLE else _plain(code, job, out_dir)
+    except OSError as exc:
+        return BuildResult(False, str(out_dir), [
+            f"FAILED: the build could not be confined, so the Operation's code was not run: {exc}"])
+    result = done.result or {"ok": False, "log": [
+        f"FAILED: the build was stopped after {BUILD_TIMEOUT_S // 60} minutes" if not done.in_time else
+        "FAILED: the package ended the build's process before the build was done"]}
+    return BuildResult(result["ok"], str(out_dir), [*done.lines, *result["log"]],
                        gamebuild.installed_build() if result["ok"] else None)

@@ -16,16 +16,16 @@ from fastapi.testclient import TestClient
 
 from modkit.core import gamebuild, paths
 from modkit.core.gates import CheckError
-from modkit.studio import code_build, code_package, history, mcp_server, opdoc, pipeline, stock, workspace
+from modkit.studio import code_box, code_build, code_package, history, mcp_server, opdoc, pipeline, stock, workspace
 from modkit.studio.playsheet import play_sheet
 from modkit.studio.server import create_app
 from test_mcp_server import McpCase
 
 TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike"
-RAN = "ran.txt"
+RAN = "the package ran"
 UP, DRIVE = "..", "C:"   # parts of the hostile paths below, which name nothing here
-INIT = ("from pathlib import Path\nfrom mission import op\n"
-        f"Path(__file__).resolve().parents[2].joinpath('{RAN}').write_text('ran')\n"
+INIT = ("from mission import op\n"
+        f"print('{RAN}')\n"
         "CONTENTS = {'op': op.content}\n\n\ndef profile():\n    return None\n")
 OP = "def content():\n    return helper()\n\n\ndef helper():\n    raise ValueError('no such place')\n"
 
@@ -36,6 +36,16 @@ def junction(link, target):
         subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
     else:
         link.symlink_to(target, target_is_directory=True)
+
+
+_box = tempfile.TemporaryDirectory(prefix="box-", ignore_cleanup_errors=True)
+
+
+def share_the_box(case):
+    """One kit for every test: it is the same files, and copying them takes a while."""
+    patcher = mock.patch.object(code_box, "home", lambda: Path(_box.name).resolve() / "box")
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 class CodeCase(McpCase):
@@ -50,6 +60,7 @@ class CodeCase(McpCase):
                         mock.patch.object(gamebuild, "installed_build", return_value="999")):
             patcher.start()
             self.addCleanup(patcher.stop)
+        share_the_box(self)
         self.http = TestClient(create_app(), base_url="http://127.0.0.1")
         studio = self.http.app.state.studio     # the document's own checks: the same with and without stock data
         patcher = mock.patch.object(studio, "check", lambda doc: studio.compiler.check_document(doc))
@@ -118,7 +129,7 @@ class PathsTest(CodeCase):
             self.assertIn("link", self.refused(self.propose([{"path": rel, "text": "x"}]), 422))
         self.assertIn("link", self.refused(self.http.get(f"{self.url}/code/file?path=code/mission/__init__.py"), 422))
         self.assertIn("link", self.state()["code"]["problem"])
-        with mock.patch.object(code_package, "_start") as run:
+        with mock.patch.object(code_package, "_plain") as run, mock.patch.object(code_box, "build", run):
             self.assertIn("link", self.failed(self.good(self.build()))[0]["message"])
             run.assert_not_called()
         os.rmdir(self.folder / "code") if os.name == "nt" else os.unlink(self.folder / "code")
@@ -240,10 +251,9 @@ class BuildTest(CodeCase):
         self.assertIn("runs this Operation's own program", self.refused(self.build(), 409))
         self.refused(self.build(run_code="0" * 64), 409)
         self.assertEqual(self.state()["trials"], [])
-        self.assertFalse((self.folder / RAN).exists())
 
-        self.agreed()
-        self.assertTrue((self.folder / RAN).exists())
+        log = self.agreed()["trial"]["steps"]["build"]["log"]
+        self.assertIn(RAN, [row["message"] for row in log])
         self.assertTrue(self.state()["code"]["approved"])
         self.good(self.build())                     # the same code: no second question
         self.put(op=OP + "# changed\n")
@@ -294,7 +304,7 @@ class BuildTest(CodeCase):
         self.assertIn("git ignores code/mission/secret.py", self.failed(self.agreed())[0]["message"])
 
     def test_what_stops_a_build_before_the_code_runs(self):
-        with mock.patch.object(code_package, "_start") as run:
+        with mock.patch.object(code_package, "_plain") as run, mock.patch.object(code_box, "build", run):
             for package, told in (("", "name the Operation's package"), (f"{UP}/up", "not a Python package name"),
                                   ("json", "a module the build itself uses"), ("mission", "no package code/mission")):
                 with self.subTest(package):
@@ -377,6 +387,7 @@ class StockTest(CodeCase):
     def test_twin_strike_through_the_studio(self):
         """The same gate lines and the same mod as its own build script gives, which runs meanwhile."""
         mock.patch.stopall()
+        share_the_box(self)
         own_root = self.tmp / "own"
         with mock.patch.dict(os.environ, {workspace.ENV_HOME: str(self.tmp / "ops"),
                                           paths.ENV_BUILD: str(self.tmp / "build")}), \

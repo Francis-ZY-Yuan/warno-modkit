@@ -198,7 +198,7 @@ class Op:
             return None
         name = made["package"]
         return {"package": name, "problem": None if name else "name the Operation's package in implementation.package",
-                "digest": f"digest-of-{name}", "approved": self.agreed == f"digest-of-{name}",
+                "digest": f"digest-of-{name}", "approved": self.agreed == f"digest-of-{name}", "confined": True,
                 "files": [f"code/{name}/__init__.py", f"code/{name}/op.py"] if name else []}
 
     def state(self) -> dict:

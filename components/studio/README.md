@@ -139,12 +139,37 @@ Operation's own folder, `code/<package>/`, and `implementation` in the document 
 `content` when it has several). It gives `CONTENTS` and `profile()`; its content's `mod_name` and `scenario` must be the
 document's `identity.mod_folder` and `identity.scenario`.
 
-**Building such an Operation runs that Operation's code on your computer**, with everything you may do there: it is a
-program, and the gates do not confine it. Build only code you or someone you trust wrote, and read what an AI proposes.
+**Building such an Operation runs that Operation's code on your computer.** It is a program. Windows confines it, and what
+that covers and does not is below; still, build only code you or someone you trust wrote, and read what an AI proposes.
 
 - It runs only when you press Build, in a process of its own, never when an Operation is opened, imported or checked or a proposal is applied.
 - Build lists the files and asks before it runs new or changed code, whoever changed it.
 - Code reached through a link, or that the Operation's history does not hold, is not built.
+
+| The program | Enforced by Windows |
+| --- | --- |
+| cannot open your files: your user folder, the game, the extraction, the checkout, other Operations | yes: an AppContainer, the sandbox of Store apps |
+| has no network, and cannot reach other programs on this computer through it | yes |
+| cannot start another program | yes |
+| cannot see your screen, keys or clipboard | yes |
+| gets none of your environment variables, nor your settings in the registry | yes |
+| writes only in its own work folder, which is removed afterwards | yes |
+| ends when the studio does, after 30 minutes at most, with 4 GB of memory at most | yes |
+
+It is **not** kept from these:
+
+- **What it makes comes out.** The mod folder is what you install and may share, and the log is read by you and by your
+  agent. It could hide something in either, such as the name of the build folder, or what it can read.
+- **It can lie about its own build.** The gates run in the same program as the code, so code written to deceive could report
+  a gate as passed. The check beside your other mods, before an install, runs outside it.
+- **It can read** Windows' and installed programs' own files, the settings for the whole computer, and files on a drive
+  without permissions (exFAT, FAT32). It can use the processor and fill the disk while it runs.
+- A hole in Windows itself.
+
+For this the studio keeps copies of Python, the kit and the stock data the gates read in `studio/.box` in your build folder,
+about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
+are not changed. If the confinement cannot be set up, the code is not run and the build says so. On a system other than
+Windows there is none, and the question before a build says that too.
 
 The build goes through the same gates, trial, install and report as any other, and a failure in the package names its file
 and line. An agent reads the files in `code/`, and no others, and proposes changes to them; nothing is written until you

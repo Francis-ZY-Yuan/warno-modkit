@@ -82,9 +82,14 @@ async function step(name, request) {
 // An Operation written as code is a program: building runs it. The modder is asked the first time and whenever the code has
 // changed since, and what they agree to is the code as it was shown to them.
 export const toAgree = () => { const code = state.loop?.code; return code && !code.problem && !code.approved ? code : null; };
+// What keeps that program in (code_box.py), and what does not: in the words of both places that ask.
+export const bounds = code => (code.confined
+  ? ['Windows confines it: it cannot open your files, use the network, start another program or see your screen.',
+    'It can still put anything into the mod you then install and into the log your AI reads, and it can claim a check passed that did not.']
+  : ['Nothing confines it on this system: it can do everything you can do here, with your files and the network.']);
 export async function build() {
   const code = toAgree();
-  if (code && !confirm(`Building runs this Operation's own code on your computer, with all you may do there. It is new, or has changed since you last agreed.\n\n${code.files.join('\n')}\n\nRun it only if you trust who wrote it, or have read it. Run it and build?`)) return false;
+  if (code && !confirm(`Building runs this Operation's own code on your computer. It is new, or has changed since you last agreed.\n\n${bounds(code).join('\n\n')}\n\n${code.files.join('\n')}\n\nRun it only if you trust who wrote it, or have read it. Run it and build?`)) return false;
   return step('build', opId => api.buildTrial(opId, code?.digest));
 }
 export const install = () => step('install', api.installTrial);
