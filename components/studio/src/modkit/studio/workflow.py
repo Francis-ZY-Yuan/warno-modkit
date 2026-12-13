@@ -68,7 +68,8 @@ def _presentation(doc: Any) -> State:
         return "empty", "No text is written yet"
     languages = sorted({lang for texts in tokens for lang in texts}, key=lambda lang: (lang != "US", lang))
     short = {lang: n for lang in languages if (n := sum(not texts.get(lang, "").strip() for texts in tokens))}
-    if doc.implementation.kind == "code" and doc.texts == opdoc.new(doc.identity.name, doc.map.stock).texts:
+    if doc.implementation.kind == "code" and doc.map.stock in opdoc.stock_maps() \
+            and doc.texts == opdoc.new(doc.identity.name, doc.map.stock).texts:
         return "started", "Still the texts of a new Operation; the mod has its package's own"
     if short:
         return "started", "Texts missing: " + ", ".join(f"{n} in {lang}" for lang, n in short.items())

@@ -88,6 +88,9 @@ class RoutesTest(unittest.TestCase):
         op = self.new()
         self.put(op, implementation={"kind": "code", "package": "mission"})
         self.assertEqual(self.steps(op)["presentation"]["state"], "started")
+        self.put(op, map={"stock": "Elsewhere", "cut": None})
+        self.assertEqual(self.steps(op)["presentation"]["state"], "ready")     # no starter to compare with, and no crash
+        self.put(op, map={"stock": "Geisa", "cut": None})
         self.ok(self.http.post(f"/api/ops/{op}/patch", json={"patch": [
             {"op": "replace", "path": "/texts/Scripting~1Dialog/ho_intro/US", "value": "Open the door."}]}))
         self.assertEqual(self.steps(op)["presentation"]["state"], "ready")
