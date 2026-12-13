@@ -668,6 +668,7 @@
   "proposals.applied": "Applied",
   "proposals.apply": "Apply",
   "proposals.applying": "Applying…",
+  "proposals.changes": "What it changes ({n})",
   "proposals.checks": "Checks:",
   "proposals.discarded": "Discarded",
   "proposals.fail": "{n} would fail",

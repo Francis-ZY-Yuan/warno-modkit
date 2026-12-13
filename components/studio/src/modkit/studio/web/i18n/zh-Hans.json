@@ -629,6 +629,7 @@
   "proposals.applied": "已应用",
   "proposals.apply": "应用",
   "proposals.applying": "正在应用…",
+  "proposals.changes": "改动内容（{n}）",
   "proposals.checks": "检查：",
   "proposals.discarded": "已放弃",
   "proposals.fail": "{n} 项将不通过",

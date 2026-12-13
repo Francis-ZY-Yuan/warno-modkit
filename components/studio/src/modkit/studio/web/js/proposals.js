@@ -3,7 +3,8 @@ import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
 import { state, update, change, fail } from './store.js';
 import { look, nameOf } from './agent.js';
-import { applied } from './patch.js';
+import { applied, keysOf } from './patch.js';
+import * as units from './units.js';
 import { isAdvice } from './checks.js';
 import { t, told } from './i18n.js';
 
@@ -50,13 +51,37 @@ function verdict(checks) {
     : h('span', { class: 'ok' }, t('proposals.pass'));
 }
 
-// The files of the Operation's code that it would write, each whole.
 const opened = new Set();
-const files = p => p.files?.length > 0 && [p.files.map(f => {
-  const key = `${p.id} ${f.path}`;
-  return h('details', { open: opened.has(key), ontoggle: e => (e.target.open ? opened.add(key) : opened.delete(key)) },
-    h('summary', { 'data-key': `file-${key}` }, t('edit.value', { what: f.path, value: f.text === null ? t('file.deleted') : f.before === null ? t('file.new') : t('file.changed') })), h('pre', {}, f.text ?? f.before));
-}), h('div', { class: 'dim' }, t('proposals.files'))];
+const fold = (key, name, ...inside) => h('details', { open: opened.has(key), ontoggle: e => (e.target.open ? opened.add(key) : opened.delete(key)) },
+  h('summary', { 'data-key': `fold-${key}` }, name), ...inside);
+
+// What each step of it writes, in full and in words, so that it can be judged before it is applied.
+const scalar = (key, v) => ((key === 'unit' || key === 'transport') && v ? units.nameOf(v) : v === null || v === '' ? t('none.short') : String(v));
+const flat = v => (Array.isArray(v) ? v.every(x => x === null || typeof x !== 'object') : v === null || typeof v !== 'object');
+function written(key, v) {
+  if (flat(v)) return Array.isArray(v) ? v.map(x => scalar(key, x)).join(', ') : scalar(key, v);
+  if (Array.isArray(v)) return v.map(x => h('div', { class: 'item' }, written(key, x)));
+  return Object.entries(v).filter(([, x]) => x !== null && x !== '' && x?.length !== 0)
+    .map(([k, x]) => h('div', {}, h('span', { class: 'dim' }, `${k.replaceAll('_', ' ')} `), written(k, x)));
+}
+function steps(p) {
+  let doc = state.doc;   // as the steps before it leave it
+  return p.patch.map(step => {
+    const { op, path, value } = step;
+    const keys = keysOf(path);
+    let had = doc;
+    for (const key of keys) had = had?.[key];
+    try { doc = applied(doc, [step]); } catch { /* Apply says so */ }
+    return h('div', { class: 'diff' }, h('b', {}, keys.filter(k => k !== '-').join(' / ').replaceAll('_', ' ')),
+      op !== 'add' && had !== undefined && h('div', { class: 'was' }, written(keys.at(-1), had)),
+      op !== 'remove' && h('div', {}, written(keys.at(-1), value)));
+  });
+}
+const changes = p => p.patch.length > 0 && fold(`${p.id} steps`, t('proposals.changes', { n: p.patch.length }), h('div', { class: 'diffs', tabindex: '0' }, steps(p)));
+
+// The files of the Operation's code that it would write, each whole.
+const files = p => p.files?.length > 0 && [p.files.map(f =>
+  fold(`${p.id} ${f.path}`, t('edit.value', { what: f.path, value: f.text === null ? t('file.deleted') : f.before === null ? t('file.new') : t('file.changed') }), h('pre', {}, f.text ?? f.before))), h('div', { class: 'dim' }, t('proposals.files'))];
 
 function card(p) {
   const stale = p.head !== state.head;   // the server refuses it too: its list positions may name other things by now
@@ -64,7 +89,7 @@ function card(p) {
   return h('div', { class: p.outcome ? 'prop done' : 'prop', 'data-key': `proposal-${p.id}` },
     h('b', {}, p.summary), h('div', { class: 'dim' }, nameOf(p.author)),
     p.outcome ? h('div', {}, p.outcome) : [
-      files(p), h('div', {}, t('proposals.checks'), ' ', verdict(p.checks)),
+      state.doc && p.head === state.head && changes(p), files(p), h('div', {}, t('proposals.checks'), ' ', verdict(p.checks)),
       stale && h('div', { class: 'caution' }, t('proposals.stale')),
       h('div', { class: 'btns' }, !stale && button(t('proposals.apply'), () => apply(p), 'go', key('apply')),
         !stale && p.patch.length > 0 && button(state.preview?.id === p.id ? t('proposals.hide') : t('proposals.show'), () => show(p), '', key('show')),
