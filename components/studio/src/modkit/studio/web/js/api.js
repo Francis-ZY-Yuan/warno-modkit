@@ -28,7 +28,8 @@ export const cuts = id => call('GET', `/maps/${encodeURIComponent(id)}/cuts`);
 export const stockZones = id => call('GET', `${op(id)}/stock-zones`);
 export const unit = id => call('GET', `/units/${encodeURIComponent(id)}`);
 export const symbols = () => call('GET', '/symbols');
-export const units = (q, limit = 30) => call('GET', `/units?q=${encodeURIComponent(q)}&limit=${limit}`);
+export const units = () => call('GET', '/units?limit=5000');   // all of them
+export const unitFacets = () => call('GET', '/units/facets');
 export const ops = () => call('GET', '/ops');
 export const createOp = (name, map) => call('POST', '/ops', { name, map });
 export const getOp = id => call('GET', op(id));

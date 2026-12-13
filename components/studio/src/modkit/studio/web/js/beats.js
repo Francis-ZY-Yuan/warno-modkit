@@ -148,7 +148,7 @@ function waveUnits(b) {
       unitField(key('unit'), u.unit, id => (id ? set('unit', id) : false), { side, 'aria-label': 'Unit' }), about(u.unit, unitOf(u.unit), side),
       h('div', { class: 'with' }, h('label', {}, '×', field(key('count'), String(u.count ?? 1), v => { set('count', Number(v)); return true; },
         { type: 'number', required: true, min: 1, step: 1, 'aria-label': `Count of ${nameOf(u.unit)}` })),
-      h('label', {}, 'in', unitField(key('transport'), u.transport ?? '', id => { set('transport', id || null); }, { side, placeholder: 'no transport', 'aria-label': `Transport of ${nameOf(u.unit)}` })))),
+      h('label', {}, 'in', unitField(key('transport'), u.transport ?? '', id => { set('transport', id || null); }, { side, carries: u.unit, placeholder: 'no transport', 'aria-label': `Transport of ${nameOf(u.unit)}` })))),
     button('✕', () => change(`without ${u.unit}`, (doc, list) => (still(doc, [...list, i], u) ? [{ op: 'remove', path: pointer(...list, i) }] : null)), 'bare',
       { disabled: units.length < 2, title: units.length < 2 ? 'A wave needs a unit' : 'Remove', 'aria-label': `Remove ${nameOf(u.unit)}` }));
   };
@@ -158,7 +158,7 @@ function waveUnits(b) {
       change(`add ${id}`, (doc, list) => [at(doc, list) ? { op: 'add', path: pointer(...list, '-'), value: { unit: id, count: 1, transport: null } }
         : { op: 'add', path: pointer(...list), value: [{ unit: id, count: 1, transport: null }] }]);
       return true;
-    }, { side, placeholder: 'Add a unit: type its name', 'aria-label': `Add a unit to ${titleOf(b)}` }))];
+    }, { side, placeholder: 'Add a unit', 'aria-label': `Add a unit to ${titleOf(b)}` }))];
 }
 
 // The places a wave drives through, in order; none: straight to the place the mission holds.
@@ -220,7 +220,7 @@ export function beatTable({ flow }) {
   })),
   h('div', { class: 'under' },
     doc.points.length ? h('div', { class: 'add' }, unitField('wave-add', '', id => { if (!id) return false; addWave(id); return true; },
-      { side: 'enemy', placeholder: 'Add a wave: type the name of its first unit', 'aria-label': 'Add a wave by its first unit' }))
+      { side: 'enemy', placeholder: 'Add a wave: choose its first unit', 'aria-label': 'Add a wave by its first unit' }))
       : h('p', { class: 'dim' }, 'Add a point on the map first: a wave needs one to appear at.'),
     h('div', { class: 'add' }, field('message-add', '', typed => { if (!typed.trim()) return false; addMessage(typed.trim()); return true; },
       { placeholder: 'Add a message: type what it says', 'aria-label': 'Add a message' })))];

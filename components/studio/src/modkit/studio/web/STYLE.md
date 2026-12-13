@@ -39,7 +39,8 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `h5` | A panel's heading |
 | `.row`, `.pair`, `.btns` | A label and its field; two fields side by side; a line of buttons |
 | `table`, `td.num`, `td.act`, `td.key`, `tr.on` | A ledger: the fields show their border on hover. A number; the remove button; a token; the selected row |
-| `.add`, `.combo` | The dashed "add one" field under a table; a search field with its list |
+| `.add` | The dashed "add one" field under a table |
+| `.combo`, `.unitpick`, `#chooser` | A unit field, and the sheet it opens: the hierarchy of side, nation and division (`.branches`), the game's kinds (`.unitkinds`), the units, and all that is known of one (`.detail`). `unitField()` in `js/combo.js` makes the field; use it wherever a unit is chosen. `js/chooser.js` |
 | `.beat`, `.layer` | An entry and a switch in the left column |
 | `.card`, `.who`, `.about` | A unit's picture or "No picture", then its name over its symbol, kind and id. `card()` and `about()` in `js/units.js` make them; show a unit this way wherever there is one |
 | `#route`, `.tabs`, `.standing` | The eight steps, each with its state in a word and its reason; under them the open step's reason in full. `js/route.js` |

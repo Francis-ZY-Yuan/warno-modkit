@@ -37,7 +37,7 @@ Operation are its eight steps, each with how far it is and why. Nothing forces t
 | **Brief** | what the Operation is for: intent, goals, non-goals, anti-goals, risks |
 | **Map and zones** | the playable area, zones, points, arrivals, and the plan: arrows, circles, units and words, phase by phase |
 | **Phases and objectives** | the phases with what ends each and its deadline, objectives, endings, difficulty, economy |
-| **Forces and deck** | who stands on the map from the start, the deck (count, transport, experience, page), arrivals, and the design's order of battle; units are picked by name |
+| **Forces and deck** | who stands on the map from the start, the deck (count, transport, experience, page), arrivals, and the design's order of battle; a unit is chosen by side, nation, division and kind, or by its name, with its cost and the divisions that field it in view |
 | **Presentation** | every text, in any language |
 | **Implementation** | a [recipe](#the-document) (what to hold and how long, waves and messages) or [code](#an-operation-written-as-code) |
 | **Build and trial** | the [trial loop](#build-and-play) |

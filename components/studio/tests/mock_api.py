@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.studio import design, design_page, pipeline, playsheet, symbols, workflow
+from modkit.studio import design, design_page, pipeline, playsheet, stock, symbols, workflow
 from modkit.studio.opdoc import OpDoc
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
@@ -26,9 +26,12 @@ LEFT, TOP, RIGHT, BOTTOM = 60, 90, 708, 930
 MAP = {"id": "DemoValley", "size": [768, 1024],
        "playable": [[LEFT, TOP], [RIGHT, TOP], [RIGHT, BOTTOM], [LEFT, BOTTOM]]}
 KINDS = {"Tank": "Armor", "Rifles": "Infantry", "Truck": "Transport", "Scout": "Reco", "Gun": "Howitzer"}   # in the game's words
+CATEGORY = {"Tank": "tanks", "Rifles": "infantry", "Truck": "tanks", "Scout": "recon", "Gun": "artillery"}
 UNITS = [{"id": f"Demo_{name}_{n}", "label": f"Demo {name} {n}", "name": f"{name} Mk {n}",
           "side": "PACT" if n == 3 else "NATO", "kind": symbols.KINDS[kind][0], "symbol": symbols.KINDS[kind][1],
-          "image": f"/api/units/Demo_{name}_{n}/image" if n < 3 else None}   # the third of each has no picture
+          "image": f"/api/units/Demo_{name}_{n}/image" if n < 3 else None,   # the third of each has no picture
+          "nation": "SOV" if n == 3 else "US", "category": CATEGORY[name], "cost": 40 * n, "command": name == "Scout" and n == 1,
+          "carries": name == "Truck", "divisions": [{"id": "DEMO_1", "cards": 2, "per_card": 4}] if n == 1 else []}
          for name, kind in KINDS.items() for n in (1, 2, 3)]
 CUTS = sorted(([x0, y0, x1, y1] for x0 in range(LEFT, RIGHT, 108) for x1 in range(x0 + 108, RIGHT + 1, 108)
                for y0 in range(TOP, BOTTOM, 120) for y1 in range(y0 + 120, BOTTOM + 1, 120)),
@@ -262,6 +265,15 @@ def create_mock() -> FastAPI:
     @app.get("/api/units")
     def units(q: str = "", limit: int = 50):
         return [u for u in UNITS if q.lower() in f"{u['id']} {u['label']} {u['name']}".lower()][:limit]
+
+    @app.get("/api/units/facets")
+    def unit_facets():
+        def count(key, value):
+            return sum(u[key] == value for u in UNITS)
+        return {"total": len(UNITS), "sides": [{"id": s, "name": s, "count": count("side", s)} for s in ("NATO", "PACT")],
+                "nations": [{"id": n, "name": f"Demo nation {n}", "side": s, "count": count("nation", n)} for n, s in (("US", "NATO"), ("SOV", "PACT"))],
+                "divisions": [{"id": "DEMO_1", "name": "1st Demo Division", "side": "NATO", "nation": "US", "count": len(KINDS)}],
+                "categories": [{"id": key, "name": name, "count": count("category", key)} for key, name in stock.CATEGORIES.values()]}
 
     @app.get("/api/units/{unit_id}")
     def unit(unit_id: str):

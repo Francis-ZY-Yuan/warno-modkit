@@ -38,7 +38,7 @@ function table({ list, title, where, spawn, none }) {
       h('td', { class: 'unit' }, h('div', {}, card(unit), h('div', { class: 'who' },
         unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { side, 'aria-label': 'Unit' }), about(r.unit, unit, side)))),
       number('count', 1),
-      h('td', { class: 'transport' }, spawn && !r.transport ? h('span', { class: 'dim', title: 'A unit that is there from the start stands on its own. Give its carrier a row too.' }, 'Has its own row') : unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { side, placeholder: 'none', 'aria-label': `Transport of ${name}` }),
+      h('td', { class: 'transport' }, spawn && !r.transport ? h('span', { class: 'dim', title: 'A unit that is there from the start stands on its own. Give its carrier a row too.' }, 'Has its own row') : unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { side, carries: r.unit, placeholder: 'none', 'aria-label': `Transport of ${name}` }),
         r.transport && about(r.transport, unitOf(r.transport), side)),
       number('xp', 0, 3),
       !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${name}` })),
@@ -61,7 +61,7 @@ function table({ list, title, where, spawn, none }) {
       : h('p', { class: 'dim' }, none),
     h('div', { class: 'add' }, spawn && !spawns.length
       ? h('p', { class: 'dim' }, 'Add a point on the map first: units need one to spawn at.')
-      : unitField(`${list}-add`, '', add, { side, placeholder: 'Add a unit: type its name', 'aria-label': `Add a unit to ${where}` }))];
+      : unitField(`${list}-add`, '', add, { side, placeholder: 'Add a unit', 'aria-label': `Add a unit to ${where}` }))];
 }
 
 let last = null;   // the selection already scrolled to

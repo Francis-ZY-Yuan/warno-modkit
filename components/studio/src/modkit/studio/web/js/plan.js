@@ -86,7 +86,7 @@ function palette(tool, take) {
         h('img', { src: symbolUrl(symbol, side, ground), alt: '' }));
     })),
     h('b', {}, 'Unit of the game'),
-    unitField('mark-unit', unit, id => { unit = id; take(id ? { kind: 'units', unit: id, style: pen } : null); }, { side, placeholder: 'Search by name', 'aria-label': 'Unit to place' }),
+    unitField('mark-unit', unit, id => { unit = id; take(id ? { kind: 'units', unit: id, style: pen } : null); }, { side, placeholder: 'Choose a unit', 'aria-label': 'Unit to place' }),
     unit && button(`Place ${chosen?.name ?? unit}`, pick({ kind: 'units', unit }), on({ kind: 'units', unit }) ? 'on' : '', { 'data-key': 'mark-unit-place' })];
 }
 
@@ -119,7 +119,7 @@ export function markPanel(m) {
       v => { const to = sideOfStyle(doc, v); set({ style: v, ...(symbol && m.side && to && { side: to }) }, 'Set the style'); })),
     symbol && row('Kind', choice(key('symbol'), m.unit ? 'unit' : m.symbol ?? '', [['', 'Plain counters'], ...(m.unit ? [['unit', 'As the unit']] : []), ...symbolKinds()],
       v => { if (v !== 'unit') set({ symbol: v || null, unit: null, side: v ? side : null }, 'Set the kind'); })),
-    symbol && row('Unit', unitField(key('unit'), m.unit ?? '', id => set({ unit: id || null, symbol: id ? null : m.symbol ?? null, side: id ? side : m.side ?? null }, 'Set the unit'), { side, placeholder: 'Search by name' })),
+    symbol && row('Unit', unitField(key('unit'), m.unit ?? '', id => set({ unit: id || null, symbol: id ? null : m.symbol ?? null, side: id ? side : m.side ?? null }, 'Set the unit'), { side, placeholder: 'Choose a unit' })),
     symbol && (m.unit || m.symbol) && row('Side', choice(key('side'), side, SIDES, v => set({ side: v, ...(styleOfSide(doc, v) && { style: styleOfSide(doc, v) }) }, 'Set the side'))),
     symbol && row('Count', whole('count', m.count ?? 1, 60, count => set({ count }, 'Set the count'))),
     m.kind === 'label' && row('Size', choice(key('size'), m.size ?? 'small', ['small', 'large'], size => set({ size }, 'Set the size'))),

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from modkit.core import trad
 from modkit.ops import storyboard
-from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks
+from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks, stock
 from modkit.studio.server import create_app
 
 SCRIPTS = sorted((mock_api.WEB / "js").glob("*.js"))
@@ -45,7 +45,7 @@ class TestMapAndForces(unittest.TestCase):
 
     def test_its_calls_are_routes_of_the_server_and_the_mock(self):
         calls = re.findall(r"call\('GET', [`'](/(?:maps|units|symbols)[^`'?]*)", self.js["api"])
-        self.assertEqual(len(calls), 5)
+        self.assertEqual(len(calls), 6)
         for app in (create_app(), mock_api.create_mock()):
             served = {re.sub(r"\{\w+\}", "{}", path) for path in app.openapi()["paths"]}
             for path in calls:
@@ -68,7 +68,7 @@ class TestMapAndForces(unittest.TestCase):
             self.assertRegex(style, rf"\.handle\.{grip}\b[^}}]*cursor:\w+-resize")
 
     def test_every_unit_is_shown_by_name_and_picture(self):
-        for name in ("forces", "combo"):
+        for name in ("forces", "chooser"):
             self.assertRegex(self.js[name], r"\bcard\(")
             self.assertRegex(self.js[name], r"\babout\(")
         self.assertIn("No picture", self.js["units"])
@@ -101,7 +101,23 @@ class TestForcesByHand(unittest.TestCase):
 
     def test_no_redraw_takes_an_open_list(self):
         self.assertIn("if (pressed || picking) return;", self.js["store"])
-        self.assertIn("hold(false)", re.search(r"const close = .+", self.js["combo"]).group(0))
+        chooser = self.js["chooser"]
+        self.assertIn("hold(true)", chooser)
+        self.assertIn("hold(false)", re.search(r"function closing\(\).+?\n\}", chooser, re.S).group(0))
+        self.assertIn("if (e.newState === 'closed') closing();", chooser)   # however it closes
+
+    def test_the_chooser_reads_the_fields_of_the_unit_list(self):
+        http = TestClient(mock_api.create_mock())
+        facets, unit = http.get("/api/units/facets").json(), http.get("/api/units").json()[0]
+        self.assertEqual(set(unit), set(stock._row("A", None, {}, (), {})))
+        for name in ("nation", "category", "cost", "command", "carries", "divisions"):
+            self.assertIn(name, unit)
+            self.assertRegex(self.js["chooser"], rf"\bu\.{name}\b")
+        for name in set(facets) - {"total"}:
+            self.assertIn(f"facets.{name}", self.js["chooser"])
+        for path in SCRIPTS:    # one way to pick a unit: nothing else reads the list
+            if path.stem not in ("chooser", "api"):
+                self.assertNotIn("api.units(", path.read_text("utf-8"), path.name)
 
 
     def test_boxes_move_and_resize_by_key(self):

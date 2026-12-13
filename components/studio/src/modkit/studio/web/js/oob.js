@@ -53,7 +53,7 @@ function group(list, k, groups, side) {
       if (!id) return false;
       add([...path, 'units'], [1, nameOf(id), id], `Add ${id} to ${g.name}`);
       return true;
-    }, { side, placeholder: 'Add a unit: type its name', 'aria-label': `Add a unit to ${g.name}` })));
+    }, { side, placeholder: 'Add a unit', 'aria-label': `Add a unit to ${g.name}` })));
 }
 
 export function drawOob(doc) {

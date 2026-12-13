@@ -67,9 +67,9 @@ export function readable(text, ids) {
   });
 }
 
-// The card picture, over the words that stay when there is none.
-export const card = unit => h('span', { class: 'card' }, 'No picture',
-  unit?.image && h('img', { src: unit.image.replace(/^\//, ''), alt: '', loading: 'lazy', onerror: e => e.target.remove() }));
+// The card picture, or the words that there is none.
+export const card = unit => h('span', { class: 'card' }, unit?.image
+  ? h('img', { src: unit.image.replace(/^\//, ''), alt: '', loading: 'lazy', onerror: e => e.target.replaceWith('No picture') }) : 'No picture');
 
 const words = kind => (kind ? kind.replaceAll('_', ' ') : '');
 

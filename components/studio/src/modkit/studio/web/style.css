@@ -240,7 +240,7 @@ svg .stockzone{fill:#d6c35a14;stroke:#d6c35a;stroke-width:1.5;pointer-events:non
 .kit label{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center} .kit b{font:600 var(--size-m) var(--face)}
 .kit .shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px} .kit .shapes button{padding-left:2px;padding-right:2px}
 .kit .symbols{display:grid;grid-template-columns:repeat(5,1fr);gap:4px} .kit .symbols button{padding:1px;min-height:34px} .kit .symbols img{display:block;width:100%;height:30px}
-.kit .combo input{width:100%} .kit .combo ul{position:static;width:auto;max-height:200px;box-shadow:none}
+
 #map .planbar{border-top:1px solid var(--line);background:var(--table);padding:6px 10px;display:grid;gap:5px}
 .planbar .stepper{display:flex;gap:4px;min-width:0} .planbar .chips{position:relative;display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin} .planbar .chips button{flex:none}
 .planbar .now{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline} .planbar .now b{font:600 var(--size-l) var(--face)}
@@ -279,7 +279,7 @@ svg .stockzone{fill:#d6c35a14;stroke:#d6c35a;stroke-width:1.5;pointer-events:non
 table{border-collapse:collapse;width:100%}
 th{text-align:left;color:var(--ink-dim);font-weight:400;padding:4px 6px}
 td{padding:4px 6px;border-top:1px solid var(--line);vertical-align:top}
-td>input,td>select,td>textarea,td .combo input{width:100%}
+td>input,td>select,td>textarea{width:100%}
 .page td :is(input,select,textarea){border-color:transparent}
 .page td :is(input,select,textarea):hover{border-color:var(--edge)}
 td.num{width:74px} td.act{width:38px} td.spawn{width:150px}
@@ -299,7 +299,7 @@ td.key{width:190px;overflow-wrap:anywhere;color:var(--ink-dim);padding-top:9px}
 .about .symbol{width:26px;height:26px;margin:-3px 0}
 .about small{font-size:11px;overflow-wrap:anywhere;min-width:0}
 table.units td.unit{width:44%} td.unit>div{display:flex;gap:10px;align-items:center}
-table.units td.unit .combo input{font:600 14px var(--face)}
+table.units td.unit .unitpick{font:600 14px/1.4 var(--face)}
 table.units .about{padding-left:8px}
 table.units td:not(.unit){padding-top:8px}
 table.units td.act{width:96px;white-space:nowrap} .arrivals td.act{width:172px;white-space:nowrap;text-align:right} .arrivals .pair input{width:50%} .arrivals td:nth-child(2){width:104px}
@@ -308,17 +308,16 @@ table.units td.act{width:96px;white-space:nowrap} .arrivals td.act{width:172px;w
 .grouphead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:start} .grouphead.force{grid-template-columns:minmax(0,1fr) auto;margin-bottom:8px}
 .oob>:is(.grouphead,.group) textarea:not(:hover,:focus),.group .grouphead textarea:not(:hover,:focus){border-color:transparent}
 .grouphead .name{font:600 14px/1.4 var(--face)} .force .name{font-size:var(--size-l)}
-td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
-.combo ul{width:min(420px,80cqi)}
+td.transport{width:22%}
 @container (max-width:900px){
   table.units td.num{width:60px;min-width:56px} table.units td:is(.spawn,.deckpage){width:118px;min-width:104px} table.units td.unit{width:42%} td.transport{width:18%}
-  table.units td.unit .combo input{padding-left:5px;padding-right:3px} table.units .about{padding-left:6px}
+  table.units .unitpick{padding-left:5px;padding-right:3px} table.units .about{padding-left:6px}
   .card{width:84px;height:43px}
 }
 @container (max-width:700px){
   .page{padding:14px 10px}
   th,td{padding-left:3px;padding-right:3px}
-  td>input,td>select,td .combo input{padding-left:5px;padding-right:3px}
+  td>input,td>select{padding-left:5px;padding-right:3px}
   .card{width:72px;height:37px}
   table.units td.act{width:44px;white-space:normal} td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
   td.key{width:130px} #texts .key{left:-10px}
@@ -332,12 +331,31 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
 .add{margin-top:8px;max-width:420px;display:flex;gap:6px}
 .add>*{flex:1}
 .add input{border-style:dashed}
-.combo{position:relative}
-.add .combo input{width:100%}
-.combo ul{position:absolute;z-index:5;left:0;top:100%;min-width:100%;max-height:300px;overflow:auto;margin:2px 0 0;padding:3px;list-style:none;background:var(--raised);border:1px solid var(--edge);border-radius:var(--round);box-shadow:var(--lift)}
-.combo li{display:flex;gap:10px;align-items:center;padding:4px 7px;cursor:pointer}
-.combo li.on,.combo li:hover{background:var(--mark);color:var(--mark-ink)}
-.combo li:is(.on,:hover) :is(small,.about){color:inherit}
+.unitpick{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:4px 8px;text-align:left;background:var(--well);font:var(--size-m)/1.4 var(--face)}
+.unitpick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unitpick::after{content:"";flex:none;width:6px;height:6px;margin:-3px 2px 0;border:solid var(--ink-dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.page td .unitpick:not(:hover,[aria-expanded=true]){border-color:transparent} .unitpick.empty span{color:var(--ink-dim)} .add .unitpick{border-style:dashed} .unitpick[aria-expanded=true]{border-color:var(--mark)}
+/* The chooser: the hierarchy, the units, and all that is known of one, under the kinds and the search. */
+#chooser{position:fixed;inset:auto;margin:0;padding:10px;width:min(920px,calc(100vw - 16px));height:min(580px,calc(100vh - 16px));overflow:hidden;background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:var(--round);box-shadow:var(--lift)}
+#chooser:popover-open{display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,220px) minmax(0,1fr) minmax(0,232px);gap:8px 10px}
+#chooser .find{grid-column:1/-1;display:flex;gap:10px;align-items:center} #chooser .find input{flex:0 1 300px;min-width:0} #chooser .find .dim{flex:1}
+.unitkinds{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px} .unitkinds button{padding:3px 8px} .unitkinds small{margin-left:5px;opacity:.75} .unitkinds .apart{margin-left:10px}
+.branches,#chooser-list{overflow:auto;margin:0;padding:3px;background:var(--well);border-radius:var(--round)}
+.branches>div{display:flex;gap:6px;align-items:baseline;padding:3px 6px;cursor:pointer;font:var(--size-m)/1.35 var(--face)} .branches span{flex:1;min-width:0} .branches small{color:var(--ink-dim)}
+.branches .l2{padding-left:18px} .branches .l3{padding-left:30px;font-size:var(--size-s)} .branches .none{opacity:.5}
+.branches>div:hover,#chooser-list li.now{background:var(--raised)} .branches>.on{background:var(--mark-wash);box-shadow:inset 3px 0 var(--mark)}
+#chooser-list{list-style:none}
+#chooser-list li{display:flex;gap:10px;align-items:center;padding:4px 7px;cursor:pointer;scroll-margin:26px 0 0;content-visibility:auto;contain-intrinsic-height:auto 58px}
+#chooser-list li.on{background:var(--mark);color:var(--mark-ink)} #chooser-list li.on :is(small,.about){color:inherit}
+#chooser-list .head{position:sticky;top:-3px;z-index:1;cursor:default;padding:4px 7px;background:var(--well);color:var(--ink-dim);font:600 var(--size-s)/1.3 var(--face);contain-intrinsic-height:auto none}
+#chooser-list .nothing,#chooser-list .nothing:hover{justify-content:center;padding:24px 7px;cursor:default;background:none}
+#chooser .cost{flex:none;font:var(--size-m)/1.35 var(--face)}
+#chooser .detail{overflow:auto} #chooser .detail .card{width:100%;height:auto;aspect-ratio:360/184;margin-bottom:8px} .detail .who b{font-size:var(--size-l)}
+.detail .facts{gap:3px 12px;margin:10px 0}
+.detail ul{margin:4px 0 0;padding:0;list-style:none;font-size:var(--size-s)} .detail li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-top:1px solid var(--line)} .detail li small{flex:none;color:var(--ink-dim)}
+#chooser .wait{display:none;grid-column:1/-1;margin:20px} #chooser.waiting :is(.unitkinds,.branches,#chooser-list,.detail){display:none} #chooser.waiting .wait{display:block}
+@media (max-width:860px){#chooser:popover-open{grid-template-columns:minmax(0,190px) minmax(0,1fr) minmax(0,196px)} #chooser-list .card{width:72px;height:37px}}
+@media (max-width:640px){#chooser:popover-open{grid-template-columns:minmax(0,150px) minmax(0,1fr)} #chooser .detail{display:none}}
 
 /* ---- the design's pages: the brief, the phases, the implementation, ship */
 .page textarea{field-sizing:content;resize:none;display:block;width:100%;min-height:29px;height:auto;max-height:420px}
@@ -381,7 +399,7 @@ table.design{table-layout:fixed}
 .page .more .settings :is(input,select,textarea){border-color:var(--edge)}
 .stops{display:flex;flex-wrap:wrap;gap:4px} .stops select{width:auto;max-width:100%} .stop{display:inline-flex;align-items:center;padding-left:8px;background:var(--raised);border-radius:var(--round)}
 .waveunits{margin:8px 0 0;padding:0;list-style:none} .waveunits li{display:flex;gap:10px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
-.waveunits .combo input{width:100%} .with{display:flex;gap:10px;margin-top:4px} .with label{display:flex;gap:5px;align-items:center;color:var(--ink-dim)} .with label:last-child{flex:1} .with .combo{flex:1} .with input[type=number]{width:60px}
+.with{display:flex;gap:10px;margin-top:4px} .with label{display:flex;gap:5px;align-items:center;color:var(--ink-dim)} .with label:last-child{flex:1} .with .combo{flex:1} .with input[type=number]{width:60px}
 #inspector .waveunits .card{width:64px;height:33px}
 .beats td.when{width:84px} .beats td.kind{width:90px;padding-top:9px} .beats td.act{width:190px;white-space:nowrap;text-align:right} .beats .what button{display:block;width:100%;text-align:left;color:var(--ink)} .beats .what small{display:block;font-family:var(--text)}
 .beats tbody.on td{background:var(--mark-wash)} .beats .more>td{border-top:0;padding:4px 12px 16px 94px}
