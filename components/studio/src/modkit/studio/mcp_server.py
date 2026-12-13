@@ -52,6 +52,12 @@ WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_worl
 
 Op = Annotated[str, Field(description="The Operation's id, from list_operations.")]
 CommentId = Annotated[str, Field(description="The comment's id, from list_comments.")]
+Nation = Annotated[str | None, Field(description="The game's code of a country, such as US, SOV, RFA or DDR. A code that \
+is not one is answered with those there are.")]
+Division = Annotated[str | None, Field(description="A division's id, as the units' rows give it: only units its deck may \
+hold. 'none': units in no division. An id that is not one is answered with those there are.")]
+Category = Annotated[Literal["logistics", "recon", "infantry", "tanks", "artillery", "anti_air", "helicopters", "aircraft"] | None,
+                     Field(description="The row of the game's deck screen the unit is in.")]
 Patch = Annotated[list[dict[str, Any]], WithJsonSchema(tools.PATCH_SCHEMA)]
 
 
@@ -136,8 +142,10 @@ def create_server(http: httpx.Client) -> MCPServer:
         return api.call("GET", "/maps")
 
     @server.tool(annotations=READS, description=ABOUT["search_units"])
-    def search_units(q: str) -> list[dict[str, Any]]:
-        return api.call("GET", "/units", params={"q": q})
+    def search_units(q: str = "", side: Literal["NATO", "PACT"] | None = None, nation: Nation = None,
+                     division: Division = None, category: Category = None) -> list[dict[str, Any]]:
+        wanted = {"q": q, "side": side, "nation": nation, "division": division, "category": category}
+        return api.call("GET", "/units", params={k: v for k, v in wanted.items() if v is not None})
 
     @server.tool(annotations=READS, description=ABOUT["search_knowledge"])
     def search_knowledge(q: str) -> list[dict[str, Any]]:

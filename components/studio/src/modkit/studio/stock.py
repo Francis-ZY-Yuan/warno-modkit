@@ -4,13 +4,14 @@ folder.
 """
 from __future__ import annotations
 
+import collections
 import functools
 import os
 import re
 import tempfile
 import threading
 import zipfile
-from collections.abc import Container, Sequence
+from collections.abc import Callable, Container, Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -27,7 +28,17 @@ from modkit.studio.opdoc import stock_maps
 
 PICTURES = ("Preview", "Minimap")
 LANG = "US"   # the language of the units' names, as the game's dictionaries name it
-BUTTON_TEXTURES = "GameData/Generated/UserInterface/Textures/ButtonTexturesUnites.ndf"   # in the unit archive
+# In the unit archive:
+BUTTON_TEXTURES = "GameData/Generated/UserInterface/Textures/ButtonTexturesUnites.ndf"
+DIVISIONS = "GameData/Generated/Gameplay/Decks/Divisions.ndf"
+DIVISION_RULES = "GameData/Generated/Gameplay/Decks/DivisionRules.ndf"
+COUNTRIES = "GameData/Generated/UserInterface/UISpecificCountriesInfos.ndf"
+MENU_DIC = "localisation/Localisation/Localisation/Core/INTERFACE_OUTGAME-{lang}.dic"   # it names the countries
+# The game's own categories (a unit's Factory, the rows of its deck screen), in the order shown -> (id, name).
+CATEGORIES = {"Logistic": ("logistics", "Logistics"), "Recons": ("recon", "Recon"), "Infantry": ("infantry", "Infantry"),
+              "Tanks": ("tanks", "Tanks"), "Art": ("artillery", "Artillery"), "DCA": ("anti_air", "Anti-air"),
+              "Helis": ("helicopters", "Helicopters"), "Planes": ("aircraft", "Aircraft")}
+NO_DIVISION = "none"   # the `division` filter for the units that no division fields
 
 
 def setup_problem() -> str | None:
@@ -58,9 +69,10 @@ def _install_found() -> bool:
 
 
 def warm() -> None:
-    """Survey the stock files now, which the gates otherwise do at the first check; ``modkit.ops`` keeps the results for
-    the life of the process."""
+    """Survey the stock files now, which the unit chooser and the gates otherwise do at the first use; the results are
+    kept for the life of the process."""
     if setup_problem() is None:
+        units(limit=1)
         gates.stock_classes()
         gates.stock_decks()
         for map_id in stock_maps():
@@ -158,6 +170,11 @@ class Unit(NamedTuple):
     symbol: str          # a key of symbols.ICONS
     name_token: str      # its name in the game's UNITS dictionary
     picture: str         # the path of its card's picture, as the game's texture bank names it
+    nation: str          # its MotherCountry, "US"
+    category: str        # an id of CATEGORIES, "" for a Factory that is not there
+    cost: int | None     # its price in command points
+    command: bool        # it has the commander module: the zone capture counts it [[zone-capture-command-units]]
+    carries: bool        # it has the transporter module: it carries troops
 
 
 @functools.lru_cache(maxsize=1)
@@ -180,13 +197,76 @@ def _units(archive: str, _mtime: int) -> dict[str, Unit]:
             kind, symbol = symbols.DRONE
         out[unit] = Unit(field(r"TWargameCoalition/(\w+)", body), kind, symbol,
                          field(r"NameToken\s*=\s*'(\w+)'", body),
-                         pictures.get(field(r"ButtonTexture\s*=\s*'(\w+)'", body), ""))
+                         pictures.get(field(r"ButtonTexture\s*=\s*'(\w+)'", body), ""),
+                         field(r"MotherCountry\s*=\s*'(\w+)'", body),
+                         CATEGORIES.get(field(r"FactoryType\s*=\s*Factory/(\w+)", body), ("", ""))[0],
+                         int(cost) if (cost := field(r"Resource_CommandPoints,\s*(\d+)", body)) else None,
+                         gates.COMMANDER_MODULE in body, "TTransporterModuleDescriptor" in body)
     return out
 
 
-def _database() -> dict[str, Unit]:
+def _archive() -> tuple[str, int]:
     archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
-    return _units(archive, os.stat(archive).st_mtime_ns)
+    return archive, os.stat(archive).st_mtime_ns
+
+
+_READING = threading.Lock()   # the page asks for units many times while the first answer is still being read
+
+
+def _database() -> dict[str, Unit]:
+    with _READING:
+        return _units(*_archive())
+
+
+class Division(NamedTuple):
+    """A division the modder can build a deck of."""
+    name_token: str                                   # its name in the game's UNITS dictionary
+    side: str
+    nation: str
+    fields: dict[str, tuple[int | None, int | None]]  # unit -> (cards, units per card); (None, None): only as a transport
+
+
+@functools.lru_cache(maxsize=1)
+def _divisions(archive: str, _mtime: int) -> tuple[dict[str, Division], dict[str, tuple[str, str]]]:
+    """(the divisions of the game's deck screen by id, in its order; each country's (name token, side) by code). The
+    database also holds the campaigns' divisions, which are not tagged DEFAULT and are left out."""
+    with zipfile.ZipFile(archive) as z:
+        heads, rules, countries = (z.read(n).decode("utf-8", "replace") for n in (DIVISIONS, DIVISION_RULES, COUNTRIES))
+    by_rule = dict(gates.top_blocks(rules))
+    found = []
+    for _, body in gates.top_blocks(heads):
+        value = dict(re.findall(r"""^\s*(\w+)\s*=\s*['"]?([^'"\s]+)""", body, re.M))
+        if not re.search(r"DivisionTags\s*=\s*\[[^\]]*'DEFAULT'", body):
+            continue
+        fields: dict[str, tuple[int | None, int | None]] = {}
+        for rule in by_rule.get(value["DivisionRule"], "").split("TDeckUniteRule")[1:]:
+            unit, *transports = re.findall(r"Descriptor_Unit_(\w+)", rule)
+            cards, per_card = re.search(r"MaxPackNumber\s*=\s*(\d+)", rule), re.search(r"NumberOfUnitInPack\s*=\s*(\d+)", rule)
+            fields[unit] = (int(cards[1]), int(per_card[1])) if cards and per_card else (None, None)
+            for transport in transports:
+                fields.setdefault(transport, (None, None))
+        found.append((float(value.get("InterfaceOrder", 0)), value["CfgName"].removesuffix("_multi"),
+                      Division(value["DivisionName"], value["DivisionCoalition"].rpartition("/")[2], value["CountryId"], fields)))
+    nations = {code: (token, side) for code, token, side in re.findall(
+        r'Country\s*=\s*"(\w+)"\s*NameToken\s*=\s*"(\w+)"\s*Coalition\s*=\s*TWargameCoalition/(\w+)', countries)}
+    return {key: division for _, key, division in sorted(found, key=lambda f: f[:2])}, nations
+
+
+def _groups() -> tuple[dict[str, Division], dict[str, tuple[str, str]]]:
+    try:
+        return _divisions(*_archive())
+    except KeyError:    # an archive without these files: units are still found, by side and kind
+        return {}, {}
+
+
+@functools.lru_cache(maxsize=1)
+def _fielded(archive: str, mtime: int) -> dict[str, list[dict]]:
+    """Unit -> ``[{id, cards, per_card}]``, the divisions that field it."""
+    out = collections.defaultdict(list)
+    for key, division in _divisions(archive, mtime)[0].items():
+        for unit, (cards, per_card) in division.fields.items():
+            out[unit].append({"id": key, "cards": cards, "per_card": per_card})
+    return dict(out)
 
 
 @functools.lru_cache(maxsize=2)
@@ -195,33 +275,40 @@ def _dictionary(path: str, _mtime: int) -> dict[int, str]:
         return dict(trad.read_dic(fh.read()))
 
 
-def _names(lang: str) -> dict[int, str]:
-    """The game's UNITS dictionary in `lang`, by token hash; empty when the extraction lacks it."""
+def _names(lang: str, dic: str = LIST_DICS["UNITS"]) -> dict[int, str]:
+    """The game's dictionary `dic` in `lang`, by token hash; empty when the extraction lacks it."""
     if not re.fullmatch(r"[A-Z]{2,3}", lang):
         return {}
     try:
-        path = extracted(LIST_DICS["UNITS"].format(lang=lang))
+        path = extracted(dic.format(lang=lang))
         return _dictionary(path, os.stat(path).st_mtime_ns)
     except (paths.NotConfigured, OSError):
         return {}
 
 
-def _row(unit: str, info: Unit | None, names: dict[int, str], pictured: Container[str]) -> dict:
+def _row(unit: str, info: Unit | None, names: dict[int, str], pictured: Container[str], fielded: dict[str, list]) -> dict:
     label = unit.replace("_", " ")
     name = names.get(trad.token_key(info.name_token), "") if info and info.name_token else ""
     return {"id": unit, "label": label, "name": name.strip() or label,
             "side": info.side if info else None, "kind": info.kind if info else None,
             "symbol": info.symbol if info else None,
-            "image": f"/api/units/{unit}/image" if info and info.picture in pictured else None}
+            "image": f"/api/units/{unit}/image" if info and info.picture in pictured else None,
+            "nation": info.nation if info else None, "category": (info.category or None) if info else None,
+            "cost": info.cost if info else None, "command": bool(info and info.command),
+            "carries": bool(info and info.carries), "divisions": fielded.get(unit, [])}
 
 
-def units(q: str = "", limit: int = 50, lang: str = LANG) -> list[dict]:
-    """``[{id, label, name, side, kind, symbol, image}]``: up to `limit` units of the game's unit database whose id or
-    name holds every word of `q`: the unit `q` names first, then those that start with its first word. A document names
-    a unit by its id; the label is the id spaced out; the name is the game's own in `lang` (the label when the
-    extraction lacks it); `symbol` is a key of ``symbols.ICONS``; `image` a URL, or None for a unit with no picture."""
-    words, names, database = q.lower().replace("_", " ").split(), _names(lang), _database()
-    pictured = _atlas()
+def _who_fields() -> dict[str, list[dict]]:
+    _groups()
+    try:
+        return _fielded(*_archive())
+    except KeyError:
+        return {}
+
+
+def _matching(q: str, names: dict[int, str]) -> list[str]:
+    """The units whose id or name holds every word of `q`, the best match first."""
+    words, database = q.lower().replace("_", " ").split(), _database()
     hits = []
     for unit in unit_ids():
         info = database.get(unit)
@@ -232,14 +319,81 @@ def units(q: str = "", limit: int = 50, lang: str = LANG) -> list[dict]:
     if words:
         hits.sort(key=lambda h: ("_".join(words) != h[0].lower() and " ".join(words) != h[1],
                                  not h[0].lower().startswith(words[0]) and not h[1].startswith(words[0])))
-    return [_row(unit, database.get(unit), names, pictured) for unit, _ in hits[:max(limit, 0)]]
+    return [unit for unit, _ in hits]
+
+
+FILTERS = ("side", "nation", "division", "category")
+
+
+def _tests(wanted: dict[str, str | None]) -> dict[str, Callable[[str], bool]]:
+    """A test of a unit's id for each filter that is set. ValueError, with the values there are, for one that is not."""
+    database, fielded = _database(), _who_fields()
+    there = {"side": {u.side for u in database.values()}, "nation": {u.nation for u in database.values()},
+             "division": {*_groups()[0], NO_DIVISION}, "category": {key for key, _ in CATEGORIES.values()}}
+    for name, value in wanted.items():
+        if value and value not in there[name]:
+            raise ValueError(f"no {name} {value}; there are: {', '.join(sorted(there[name] - {''}))}")
+
+    def test(name: str, value: str) -> Callable[[str], bool]:
+        if name != "division":
+            return lambda unit: unit in database and getattr(database[unit], name) == value
+        if value == NO_DIVISION:
+            return lambda unit: unit not in fielded
+        return lambda unit: any(d["id"] == value for d in fielded.get(unit, ()))
+    return {name: test(name, value) for name, value in wanted.items() if value}
+
+
+def units(q: str = "", limit: int = 50, lang: str = LANG, *, side: str | None = None, nation: str | None = None,
+          division: str | None = None, category: str | None = None) -> list[dict]:
+    """Up to `limit` units of the game's unit database whose id or name holds every word of `q` and that pass every
+    filter: the unit `q` names first, then those that start with its first word. ``[{id, label, name, side, kind,
+    symbol, image, nation, category, cost, command, carries, divisions: [{id, cards, per_card}]}]``.
+
+    A document names a unit by its id; the label is the id spaced out; the name is the game's own in `lang` (the label
+    when the extraction lacks it); `symbol` is a key of ``symbols.ICONS``; `image` a URL, or None for a unit with no
+    picture; `category` an id of ``CATEGORIES``. `cards` and `per_card` are what a division's deck may hold of it (the
+    units per card before veterancy takes some away), both None for a unit it has only as another's transport.
+    ValueError for a filter's value that the game does not have; ``division="none"`` is the units in no division."""
+    names, tests = _names(lang), _tests({"side": side, "nation": nation, "division": division, "category": category})
+    database, pictured, fielded = _database(), _atlas(), _who_fields()
+    hits = [unit for unit in _matching(q, names) if all(test(unit) for test in tests.values())]
+    return [_row(unit, database.get(unit), names, pictured, fielded) for unit in hits[:max(limit, 0)]]
+
+
+def unit_facets(q: str = "", lang: str = LANG, **wanted: str | None) -> dict:
+    """What the units can be filtered by, named in `lang`, each with how many units it would leave: ``{total, sides:
+    [{id, name, count}], nations: [{id, name, side, count}], divisions: [{id, name, side, nation, count}], categories:
+    [{id, name, count}]}``. `wanted` are the filters of ``units``; a count heeds all of them but its own kind's."""
+    names, tests = _names(lang), _tests(wanted)
+    database, (divisions, countries), fielded = _database(), _groups(), _who_fields()
+    menu, hits = _names(lang, MENU_DIC), _matching(q, names)
+
+    def count(facet: str, of: Callable[[str], Iterable[str]]) -> collections.Counter:
+        others = [test for name, test in tests.items() if name != facet]
+        return collections.Counter(key for unit in hits if all(test(unit) for test in others) for key in of(unit))
+
+    by = {facet: count(facet, lambda unit, f=facet: [getattr(database[unit], f)] if unit in database else [])
+          for facet in ("side", "nation", "category")}
+    by["division"] = count("division", lambda unit: [d["id"] for d in fielded.get(unit, ())] or [NO_DIVISION])
+    sides = {info.nation: info.side for info in database.values() if info.nation}
+    nations = [{"id": code, "name": menu.get(trad.token_key(countries[code][0]), "") if code in countries else "",
+                "side": sides[code], "count": by["nation"][code]} for code in sides]
+    for nation in nations:
+        nation["name"] = nation["name"] or nation["id"]
+    return {"total": sum(all(test(unit) for test in tests.values()) for unit in hits),
+            "sides": [{"id": side, "name": side, "count": by["side"][side]} for side in sorted(set(sides.values()))],
+            "nations": sorted(nations, key=lambda n: (n["side"], n["name"])),
+            "divisions": [{"id": key, "name": names.get(trad.token_key(d.name_token), "").strip() or key.replace("_", " "),
+                           "side": d.side, "nation": d.nation, "count": by["division"][key]}
+                          for key, d in divisions.items()],
+            "categories": [{"id": key, "name": name, "count": by["category"][key]} for key, name in CATEGORIES.values()]}
 
 
 def unit(unit_id: str, lang: str = LANG) -> dict:
     """``units``' row of one unit; KeyError for an unknown one."""
     if unit_id not in unit_ids():
         raise KeyError(unit_id)
-    return _row(unit_id, _database().get(unit_id), _names(lang), _atlas())
+    return _row(unit_id, _database().get(unit_id), _names(lang), _atlas(), _who_fields())
 
 
 # --------------------------------------------------------------------------- the units' pictures

@@ -89,6 +89,42 @@ class WithStock(unittest.TestCase):
             stock.unit("No_Such_Unit")
 
     @GAME
+    def test_every_unit_has_a_nation_a_category_and_a_cost(self):
+        rows = stock.units(limit=9999)
+        self.assertEqual([r["id"] for r in rows if not (r["nation"] and r["category"] and r["cost"])], [])
+        self.assertEqual({r["category"] for r in rows}, {key for key, _ in stock.CATEGORIES.values()})
+        self.assertTrue(stock.unit("T80BV_CMD_SOV")["command"])
+        self.assertFalse(stock.unit("T80BV_SOV")["command"])
+        self.assertTrue(stock.unit("M113A3_US")["carries"])
+
+    @GAME
+    def test_filters_combine(self):
+        want = {"side": "PACT", "nation": "SOV", "category": "tanks", "division": "SOV_79_Gds_Tank"}
+        hits = stock.units("t80", 9999, **want)
+        self.assertIn("T80BV_SOV", [h["id"] for h in hits])
+        for h in hits:
+            self.assertEqual((h["side"], h["nation"], h["category"]), ("PACT", "SOV", "tanks"))
+            self.assertIn("SOV_79_Gds_Tank", [d["id"] for d in h["divisions"]])
+        self.assertTrue(all(not h["divisions"] for h in stock.units(limit=99, division="none")))
+        for name in want:
+            with self.subTest(filter=name), self.assertRaisesRegex(ValueError, f"no {name} Atlantis; there are: "):
+                stock.units(**{name: "Atlantis"})
+
+    @GAME
+    def test_facets_count_what_each_choice_would_leave(self):
+        want = {"nation": "SOV", "category": "tanks"}
+        facets = stock.unit_facets(**want)
+        self.assertEqual(facets["total"], len(stock.units(limit=9999, **want)))
+        for facet, name in (("nations", "nation"), ("categories", "category"), ("divisions", "division")):
+            for row in facets[facet][::7]:
+                with self.subTest(facet=facet, id=row["id"]):
+                    self.assertEqual(row["count"], len(stock.units(limit=9999, **{**want, name: row["id"]})))
+        sides = {d["id"]: d["side"] for d in facets["divisions"]}
+        self.assertGreater(len(sides), 50)
+        for r in stock.units(limit=9999):    # no division fields a unit of the other side
+            self.assertLessEqual({sides[d["id"]] for d in r["divisions"]}, {r["side"]})
+
+    @GAME
     @NAMES
     def test_names_are_the_games_own_and_found(self):
         unit = stock.unit("M1A1HA_Abrams_US")
@@ -137,7 +173,11 @@ class Symbols(unittest.TestCase):
 
 class Routes(unittest.TestCase):
     def setUp(self):
-        fake = SimpleNamespace(unit=lambda u, lang: {"id": {"A": "A"}[u], "name": lang},
+        def listed(q, limit, lang, **wanted):
+            if wanted["nation"] == "Atlantis":
+                raise ValueError("no nation Atlantis")
+            return [{"q": q, "limit": limit, "lang": lang, **wanted}]
+        fake = SimpleNamespace(units=listed, unit_facets=lambda q, lang, **wanted: {"q": q, "lang": lang, **wanted}, unit=lambda u, lang: {"id": {"A": "A"}[u], "name": lang},
                                unit_picture=lambda u: {"A": b"png"}[u], cuts=lambda m: {"M": [[0, 0, 1, 1]]}[m])
         app = FastAPI()
         app.include_router(routes_stock.routes(fake))
@@ -149,6 +189,13 @@ class Routes(unittest.TestCase):
         self.assertEqual((image.content, image.headers["content-type"]), (b"png", "image/png"))
         self.assertEqual(self.http.get("/api/maps/M/cuts").json(), {"boxes": [[0, 0, 1, 1]]})
         self.assertEqual(self.http.get("/api/symbols").json(), symbols.table())
+
+    def test_the_list_and_its_facets(self):
+        wanted = {"side": "NATO", "nation": None, "division": "D", "category": "tanks"}
+        ask = "q=a&lang=FR&side=NATO&division=D&category=tanks"
+        self.assertEqual(self.http.get(f"/api/units?limit=3&{ask}").json(), [{"q": "a", "limit": 3, "lang": "FR", **wanted}])
+        self.assertEqual(self.http.get(f"/api/units/facets?{ask}").json(), {"q": "a", "lang": "FR", **wanted})
+        self.assertEqual(self.http.get("/api/units?nation=Atlantis").status_code, 422)
 
     def test_unknown(self):
         for path in ("units/B", "units/B/image", "maps/N/cuts"):

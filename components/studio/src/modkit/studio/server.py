@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -366,10 +366,6 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
             return Response(studio.stock.map_picture(map_id, kind), media_type="image/png")
         except (LookupError, ValueError, FileNotFoundError) as exc:
             raise HTTPException(404, f"no {kind} picture of {map_id}: {exc}") from exc
-
-    @app.get("/api/units")
-    def units(q: str = "", limit: Annotated[int, Query(ge=1, le=5000)] = 50):
-        return studio.stock.units(q, limit)
 
     app.include_router(stock_routes(studio.stock))
 

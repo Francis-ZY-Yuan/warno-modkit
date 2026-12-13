@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import mcp_server, opdoc, workspace
+from modkit.studio import mcp_server, opdoc, stock, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
 
@@ -94,6 +94,14 @@ class FakeStudio(McpCase):
         self.assertEqual([s[:2] for s in self.sent], [
             ("GET", "/api/ops"), ("GET", "/api/maps"), ("GET", "/api/units?q=a+b"),
             ("GET", "/api/ops/a%2Fx/checks"), ("GET", "/api/ops/a/history")])
+
+    def test_units_are_filtered_as_on_the_page(self):
+        server = self.fake([])
+        self.ok(server, "search_units", side="PACT", nation="SOV", category="tanks")
+        self.assertEqual(self.sent[0][1], "/api/units?q=&side=PACT&nation=SOV&category=tanks")
+        listed = ask(server, lambda client: client.list_tools()).tools
+        (tool,) = [t for t in listed if t.name == "search_units"]
+        self.assertIn(str([key for key, _ in stock.CATEGORIES.values()])[1:-1].replace("'", '"'), json.dumps(tool.input_schema))
 
     def test_the_rules_name_every_field_of_the_document(self):
         for field in set(opdoc.OpDoc.model_fields) - {"format", "game_build"}:

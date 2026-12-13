@@ -2,9 +2,9 @@
 (``modkit.studio.server`` includes them)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from modkit.studio import symbols
@@ -12,9 +12,31 @@ from modkit.studio import symbols
 DAY = "max-age=86400"
 
 
+def _wanted(side: str | None = None, nation: str | None = None, division: str | None = None,
+            category: str | None = None) -> dict[str, str | None]:
+    return {"side": side, "nation": nation, "division": division, "category": category}
+
+
+Wanted = Annotated[dict, Depends(_wanted)]   # the filters of the unit list
+
+
 def routes(stock: Any) -> APIRouter:
     """The router, over `stock` (``modkit.studio.stock`` or a stand-in for it)."""
     router = APIRouter(prefix="/api")
+
+    @router.get("/units")
+    def units(wanted: Wanted, q: str = "", limit: Annotated[int, Query(ge=1, le=5000)] = 50, lang: str = "US") -> list[dict]:
+        try:
+            return stock.units(q, limit, lang, **wanted)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @router.get("/units/facets")   # before the route of one unit, which would take it for an id
+    def facets(wanted: Wanted, q: str = "", lang: str = "US") -> dict:
+        try:
+            return stock.unit_facets(q, lang, **wanted)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @router.get("/units/{unit_id}")
     def unit(unit_id: str, lang: str = "US") -> dict:
