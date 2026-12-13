@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+from collections.abc import Callable
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
@@ -21,7 +22,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.studio import agent_status
+from modkit.studio import agent_status, library
 from modkit.studio.__main__ import DEFAULT_PORT
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import HOST
@@ -164,6 +165,39 @@ def create_server(http: httpx.Client) -> MCPServer:
     @server.tool(annotations=READS, description=ABOUT["search_knowledge"])
     def search_knowledge(q: str) -> list[dict[str, Any]]:
         return tools.search_knowledge(q)
+
+    def shelf[T](call: Callable[..., T], *args: Any) -> T:
+        try:
+            return call(*args)
+        except library.LibraryError as exc:
+            raise ToolError(str(exc)) from None
+
+    @server.tool(annotations=READS, description="One knowledge record in full, by its id: what the game does, the shape "
+                 "that works and the traps. search_knowledge gives summaries only.")
+    def read_knowledge(id: Annotated[str, Field(description="A record's id, from search_knowledge or a [[citation]].")]) \
+            -> dict[str, Any]:
+        return shelf(library.record, id)
+
+    # The toolkit's own text, for writing an Operation as code
+
+    @server.tool(annotations=READS, description="What there is to read about making an Operation as code: guides, the "
+                 "toolkit's modules, worked examples, and the fields of the document with each beat's parameters.")
+    def list_library() -> list[dict[str, Any]]:
+        return library.listing()
+
+    @server.tool(annotations=READS, description="One text of the library. A toolkit module (ops/..., core/...) comes as "
+                 "an outline: every function and class with its signature and what it does; define gives one of them in "
+                 "full. A long text comes in parts: go on from next_line.")
+    def read_library(file: Annotated[str, Field(description="Its name from list_library.")],
+                     define: Annotated[str | None, Field(description="In a .py file, the one function, class or constant "
+                                                         "to read whole.")] = None,
+                     from_line: int = 1) -> dict[str, Any]:
+        return shelf(library.read, file, define, from_line)
+
+    @server.tool(annotations=READS, description="Find a word or a name in the library: each line that holds it, with its "
+                 "file and the definition it is in. Use it to see how a function is called in the examples.")
+    def search_library(q: str) -> list[dict[str, Any]]:
+        return shelf(library.search, q)
 
     @server.tool(annotations=READS, description=ABOUT["run_checks"])
     def run_checks(op: Op, patch: Patch) -> list[dict[str, Any]]:
