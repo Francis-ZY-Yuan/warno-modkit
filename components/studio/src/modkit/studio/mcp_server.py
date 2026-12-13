@@ -56,6 +56,13 @@ read_code and propose_code reach it, and nothing outside code/. It runs on the m
 then: you cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
 functions that make its contents by name, and profile(); the content's mod_name and scenario are the document's \
 identity.mod_folder and identity.scenario. A failed build's log names the file and line.
+- The modder sees the design on the page, not the code, so keep the document true to a mission written as code too. Its \
+forces, deck, flow and texts are not in that mod: remove what a new document starts with there (the flow and the texts the \
+checks need may stay, the texts reworded as the mission's), and write who fights in an order of battle, a section of \
+page.sections: {heading, oob: [{title, tag, style, groups: [{name, when, note, units: [[count, name, unit id], ...]}]}]}, one \
+entry per side, style a key of styles.
+- When you settle where a place the modder named lies, give it a point with that name as its label, and tell the modder which \
+place you took for each and which you were unsure of: they can see the map, and correct it with a comment.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
 """
 

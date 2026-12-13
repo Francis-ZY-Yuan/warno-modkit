@@ -84,6 +84,14 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(step["state"], "started")
         self.assertRegex(step["reason"], r"^Texts missing: \d+ in SC$")
 
+    def test_code_with_the_starters_texts(self):
+        op = self.new()
+        self.put(op, implementation={"kind": "code", "package": "mission"})
+        self.assertEqual(self.steps(op)["presentation"]["state"], "started")
+        self.ok(self.http.post(f"/api/ops/{op}/patch", json={"patch": [
+            {"op": "replace", "path": "/texts/Scripting~1Dialog/ho_intro/US", "value": "Open the door."}]}))
+        self.assertEqual(self.steps(op)["presentation"]["state"], "ready")
+
     def test_import_twin_strike(self):
         raw = json.loads(TWIN_STRIKE.read_text(encoding="utf-8"))
         made = self.ok(self.http.post("/api/ops/import-storyboard", json=raw))
