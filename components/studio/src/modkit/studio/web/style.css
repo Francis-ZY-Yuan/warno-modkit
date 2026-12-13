@@ -187,6 +187,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #map .tools button{pointer-events:auto;box-shadow:0 1px 4px #0006}
 #map .hint{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);background:var(--well);border:1px solid var(--line);padding:3px 9px;font-family:var(--face);pointer-events:none}
 #map .hint:empty{display:none}
+#boot{padding:24px;font-family:var(--face)}
 svg text{font:13px var(--face);fill:#fff;stroke:#10140e;stroke-width:3px;paint-order:stroke;pointer-events:none}
 svg .frame{fill:none;stroke:var(--ink);stroke-width:1.5;pointer-events:none}
 svg .grid{stroke:var(--ink);stroke-opacity:.13;pointer-events:none}

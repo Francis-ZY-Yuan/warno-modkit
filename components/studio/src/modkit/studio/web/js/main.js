@@ -29,6 +29,7 @@ const PAGES = { brief: drawBrief, map: drawMap, phases: drawPhases, forces: draw
   implementation: drawImplementation, build: drawBuild, ship: drawShip, history: drawHistory };
 
 function draw() {
+  $('boot')?.remove();
   const open = Boolean(state.doc);
   $('start').hidden = open;
   $('editor').hidden = !open;
