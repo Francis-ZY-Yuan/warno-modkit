@@ -8,7 +8,7 @@ import { addCorner, removeCorner, removeItemAsked, setCut } from './map.js';
 import { markPanel } from './plan.js';
 import { beatPanel, kindOf, missionPanel, titleOf } from './beats.js';
 import { arrivalPanel, arrivalsOf } from './arrivals.js';
-import { boxOf, cutLimits, isBox, sized, wholeArea } from './boxes.js';
+import { boxOf, isBox, sized, wholeArea } from './boxes.js';
 
 function renamer(type, item) {
   return field(`id-${item.id}`, item.id, typed => {
@@ -78,8 +78,7 @@ const PANELS = {
     return [h('h5', {}, 'Playable area'),
       row('Area', box ? 'A part of the map' : 'The whole map'), row('Size', sized(at)),
       row('Top left', `x ${Math.round(at[0])}, y ${Math.round(at[1])}`),
-      h('p', { class: 'dim' }, 'Drag its handles on the map. Only some areas can be cut out of a map, so it takes the nearest of those. Zones and points left outside stay where they are, and the checks name them.'),
-      cutLimits() && h('p', { class: 'caution' }, cutLimits()),
+      h('p', { class: 'dim' }, 'Choose another in the list beside the map, or click one on the map. Zones and points left outside stay where they are, and the checks name them.'),
       box && h('div', { class: 'btns' }, button('Play on the whole map', () => setCut(null)))];
   },
   // The Implementation page has the same panels in its own rows.

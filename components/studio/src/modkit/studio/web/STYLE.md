@@ -68,7 +68,8 @@ type size in `theme.css` or not at all. Both are plain CSS: no build step, and n
 | `svg .stockzone` | A zone of the map itself that the plan names; it cannot be edited |
 | `.kit`, `.planbar` | The palette beside the map's tools, and the phases under the map. `js/plan.js` |
 | `svg .handle`, `.reach` | What a finger can drag on the map: a small mark over a 26 px square. `handle()` in `js/shapes.js` |
-| `svg .cut .unplayed .pulled` | The playable area, the ground outside it, and the box as the modder drags it |
+| `svg .cut .unplayed .allowed .offer` | The playable area, the ground outside it, the areas a map allows, and the one a click would take |
+| `.areas`, `.area`, `.spot` | The list of those areas beside the map (`js/areas.js`): a row each, with its place on a small map. It is chosen, never dragged |
 | `svg .player .enemy .arrival .proposed .sel .ref` | Whose it is and its state, on a `.zone`, `.route`, `.head` or `.unit` |
 
 Body classes from `js/layout.js`: `two-rows` (below 1400 px), `narrow` (1100), `stack` (1000), `drawer` (900),

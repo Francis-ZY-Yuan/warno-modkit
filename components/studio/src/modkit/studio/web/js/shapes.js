@@ -5,7 +5,7 @@ import { s } from './dom.js';
 import { state } from './store.js';
 import { pointer } from './patch.js';
 import { refersTo, same, SIDES } from './doc.js';
-import { boxOf, gripAt, GRIPS, isBox, sized } from './boxes.js';
+import { boxOf, gripAt, GRIPS, isBox, sameBox, sized } from './boxes.js';
 
 export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
 
@@ -43,8 +43,9 @@ export const square = ([x, y], cls, r = 5) => s('rect', { x: x - r, y: y - r, wi
 
 // `draft` is what is being dragged (map.js): it stands in for the document's own position. `area` is the box that is
 // played on: the document's cut, or the whole map's. `plan` is what markshapes.js made of the marks, and `stock` the
-// map's own zones that the document names.
-export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan, stock }) {
+// map's own zones that the document names. `cuts` are the areas to
+// choose from, while one is chosen, and `offer` the one a click would take.
+export function overlay({ toScreen, draft, cuts, offer, playable, area, size: sheetSize, plan, stock }) {
   const { doc, layers, sel, preview } = state;
   const beat = sel?.type === 'beat' ? doc.flow.beats.find(b => b.id === sel.id) : sel?.type === 'flow' ? doc.flow : null;
   const path = ring => ring.map(p => toScreen(p).join()).join(' ');
@@ -148,26 +149,20 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan
     return arrows(stops.map(p => (of === doc ? pointAt(p) : p.at)), cls);
   }
 
-  const pulled = draft?.type === 'cut' ? draft : null;   // the box as it is dragged, and where it would come to lie
-  const played = pulled ? pulled.snap ?? pulled.box : area;
+  const frame = ({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}Z`;
 
   function cut() {
-    const r = rect(played);
-    const cutNow = pulled || doc.map.cut;
-    const sheet = rect([0, 0, ...sheetSize]);
-    const frame = ({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h${-width}Z`;
+    const r = rect(area);
+    const { cut: now } = doc.map;
+    const choosing = sel?.type === 'cut';
     return s('g', { 'data-ptr': pointer('map', 'cut') },
-      cutNow && s('path', { d: frame(sheet) + frame(r), 'fill-rule': 'evenodd', class: 'unplayed' }),
-      s('rect', { ...r, class: `cut${sel?.type === 'cut' ? ' sel' : ''}${cutNow ? '' : ' whole'}` }),
-      pulled && s('rect', { ...rect(pulled.box), class: 'pulled' }),
-      s('rect', { ...r, class: 'edge', 'data-hit': 'cut' }),
-      s('text', cutNow && r.y > MARGIN.y + 24 ? { x: r.x, y: r.y - 12 } : { x: r.x + 12, y: r.y + 20 }, cutNow ? `Playable area, ${sized(played)}` : 'Playable area: the whole map'));
+      now && s('path', { d: frame(rect([0, 0, ...sheetSize])) + frame(r), 'fill-rule': 'evenodd', class: `unplayed${choosing ? ' choosing' : ''}` }),
+      cuts && s('path', { d: cuts.map(box => frame(rect(box))).join(''), class: 'allowed' }),
+      s('rect', { ...r, class: `cut${choosing ? ' sel' : ''}${now ? '' : ' whole'}` }),
+      offer && !sameBox(offer, now) && s('rect', { ...rect(offer), class: 'offer' }),
+      s('rect', { ...r, class: 'edge', 'data-hit': 'cut' }, s('title', {}, 'Choose the playable area')),
+      s('text', now && r.y > MARGIN.y + 24 ? { x: r.x, y: r.y - 12 } : { x: r.x + 12, y: r.y + 20 }, now ? `Playable area, ${sized(area)}` : 'Playable area: the whole map'));
   }
-
-  const cutHandles = () => gripsOf(pulled ? pulled.box : area).map(grip => {
-    const at = toScreen(gripAt(pulled ? pulled.box : area, grip));
-    return handle(at, square(at, 'cutgrip', sel?.type === 'cut' ? 6 : 4), { 'data-hit': 'cut', 'data-grip': grip }, 'Resize the playable area');
-  });
 
   // What a proposal adds, moves or removes, over what is there now.
   function ghosts(next) {
@@ -208,7 +203,6 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan
     layers.Arrivals && doc.arrivals?.map(a => arrival(arrivalNow(a), 'arrival')),
     layers.Marks && plan.marks,
     layers.Units && doc.points.map(units),
-    layers['Playable area'] && cutHandles(),
     layers.Zones && handles(),
     layers.Arrivals && doc.arrivals?.map(arrivalHandles),
     layers.Points && doc.points.map(point),

@@ -51,10 +51,12 @@ class TestMapAndForces(unittest.TestCase):
             for path in calls:
                 self.assertIn("/api" + re.sub(r"\$\{\w+\(\w+\)\}", "{}", path), served)
 
-    def test_a_dragged_area_gives_way_to_one_the_map_allows(self):
-        settle = re.search(r"async function settleCut\(.+?\n\}", self.js["map"], re.S).group(0)
-        self.assertIn("nearest(boxes, box)", settle)
-        self.assertNotIn("setCut(box)", settle)
+    def test_the_playable_area_is_chosen_not_dragged(self):
+        self.assertIn("&& hit !== 'cut'", re.search(r"const holds = .+?;", self.js["map"], re.S).group(0))
+        self.assertIn("boxAt(areas(), ", self.js["map"])   # the map offers what the list does
+        self.assertIn("choose: chooseArea", self.js["map"])
+        self.assertNotIn("data-grip", re.search(r"function cut\(\).+?\n  \}", self.js["shapes"], re.S).group(0))
+        self.assertIn("Only these areas are offered", self.js["areas"])
         self.assertRegex(self.js["map"], r"put\(doc\.map, 'cut', box, 'map'\)")
         self.assertIn("top === 'map' && a === 'cut'", self.js["doc"])   # its failed check leads to it
 
@@ -104,7 +106,7 @@ class TestForcesByHand(unittest.TestCase):
 
     def test_boxes_move_and_resize_by_key(self):
         nudge = re.search(r"function nudge\(e\).+?\n\}", self.js["map"], re.S).group(0)
-        self.assertIn("stepCut(cutsNow()", nudge)   # only an area the map allows
+        self.assertIn("!['zone', 'point'].includes(sel?.type)", nudge)   # the playable area is chosen from a list
         self.assertNotIn("edit(", nudge)            # presses that follow each other are one change, made by settleNudge
         self.assertIn("if (nudge(e)) return;", self.js["map"])
 

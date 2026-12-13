@@ -162,7 +162,18 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 
 /* ---- the map sheet */
 #map{position:absolute;inset:0;background:var(--well)}
-#map{display:flex;flex-direction:column} #map .sheet{position:relative;flex:1;min-height:0}
+#map{display:flex;flex-direction:column} #map .table{flex:1;min-height:0;display:flex} #map .sheet{position:relative;flex:1;min-width:0}
+#map .areas{width:244px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+#map .areas[hidden]{display:none}
+.areahead{padding:12px 12px 8px;border-bottom:1px solid var(--line)} .areahead p{font-size:var(--size-s)}
+.least{display:flex;gap:6px;align-items:center;font-family:var(--face);color:var(--ink-dim)} .least input{width:62px;color:var(--ink)}
+.arearows{flex:1;min-height:0;overflow:auto;padding:8px;display:grid;gap:4px;align-content:start}
+.area{display:flex;gap:10px;align-items:center;text-align:left;background:none;border-color:transparent;padding:4px 6px;width:100%}
+.area b{display:block;font-weight:600} .area small{display:block;color:var(--ink-dim);font:var(--size-s)/1.35 var(--text)}
+.area.lit,.area:hover:not(:disabled){background:var(--raised)} .area[aria-pressed=true]{background:var(--mark-wash);border-color:var(--mark)}
+.spot{position:relative;flex:none;height:58px;overflow:hidden;background:var(--well)}
+.spot .ground{position:absolute;inset:0;background-size:100% 100%;filter:var(--map-light) brightness(.6)}
+.spot i{position:absolute;min-width:3px;min-height:3px;background:var(--mark)}
 #map svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab;user-select:none}
 #map svg.panning{cursor:grabbing}
 #map svg.adding,#map svg.adding *{cursor:crosshair}
@@ -179,10 +190,11 @@ svg .gridnum{font-size:11px;fill:var(--ink-dim);stroke:var(--well)}
 svg .playable{fill:none;stroke:#fff;stroke-opacity:.8;stroke-width:1.5;stroke-dasharray:2 4;pointer-events:none}
 svg .cut{fill:none;stroke:var(--mark);stroke-width:1.5;pointer-events:none} svg .cut.sel{stroke-width:3} svg .cut.whole:not(.sel){stroke-opacity:.6}
 svg .unplayed{fill:var(--well);fill-opacity:.55;pointer-events:none}
-svg .pulled{fill:none;stroke:#fff;stroke-dasharray:4 4;pointer-events:none}
-svg .edge{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:move}
+svg .unplayed.choosing{fill-opacity:.3}
+svg .allowed{fill:none;stroke:var(--ink);stroke-opacity:.28;stroke-width:1;pointer-events:none}
+svg .offer{fill:var(--mark-wash);stroke:var(--mark);stroke-width:2;stroke-dasharray:7 4;pointer-events:none}
+svg .edge{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
 svg .reach{fill:transparent} svg .handle>:not(.reach){pointer-events:none}
-svg .cutgrip{fill:var(--mark);stroke:var(--mark-ink);stroke-width:1.5}
 svg .handle.n,svg .handle.s{cursor:ns-resize} svg .handle.e,svg .handle.w{cursor:ew-resize}
 svg .handle.nw,svg .handle.se{cursor:nwse-resize} svg .handle.ne,svg .handle.sw{cursor:nesw-resize}
 svg .player{stroke:var(--friend);fill:var(--friend-fill)} svg .enemy{stroke:var(--foe);fill:var(--foe-fill)}

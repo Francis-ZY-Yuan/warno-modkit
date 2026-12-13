@@ -1,5 +1,5 @@
-// Boxes on the map, [x0, y0, x1, y1] in minimap px, as the modder drags them: the playable area, and zones whose ring
-// is a rectangle. A grip is named by the edges it moves: 'n', 'se' and so on.
+// Boxes on the map, [x0, y0, x1, y1] in minimap px, the playable area, and zones whose ring is a
+// rectangle, which the modder drags. A grip is named by the edges it moves: 'n', 'se' and so on.
 import * as api from './api.js';
 import { state, update } from './store.js';
 
@@ -62,28 +62,10 @@ export function readCuts() {
   return Promise.resolve(allowed.get(id));
 }
 
-// The allowed box whose farthest edge moves least: what the server's own check names as the nearest.
-export function nearest(boxes, to) {
-  const far = box => Math.max(...box.map((v, i) => Math.abs(v - to[i])));
-  return boxes.reduce((best, box) => (best && far(best) <= far(box) ? best : box), undefined);
-}
+export const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);   // a document may name an edge by its whole pixel
 
-// The allowed box a key press leads to: the nearest with its right or bottom side farther that way (`sides` [2], or
-// [0, 2] to move both). `axis` is 0 or 1, `way` -1 or 1.
-export function stepCut(boxes, from, axis, way, sides) {
-  const there = boxes.filter(box => sides.every(side => (box[side + axis] - from[side + axis]) * way > 0.5));
-  const off = box => box.map((v, i) => Math.abs(v - from[i]));
-  const worse = (a, b) => Math.max(...a) - Math.max(...b) || a.reduce((x, y) => x + y) - b.reduce((x, y) => x + y);   // then the other sides stay
-  return there.reduce((best, box) => (best && worse(off(best), off(box)) <= 0 ? best : box), undefined);
-}
-
-// What the map allows, in words, when that is not what the modder would expect.
-export function cutLimits() {
-  const boxes = cutsNow();
-  if (!boxes) return 'Reading which areas this map allows…';
-  if (!boxes.length) return 'This map cannot be cut to a smaller area.';
-  const room = ([x0, y0, x1, y1]) => (x1 - x0) * (y1 - y0);
-  const part = room(boxes[0]) / room(wholeArea());
-  return part < 1 / 4 ? `This map allows only small areas: the largest is ${sized(boxes[0])}.`
-    : part < 1 / 2 ? `The largest area this map allows is ${sized(boxes[0])}.` : '';
+// What a click at `at` takes: the largest allowed box there, or the next smaller one when `now` is one of them.
+export function boxAt(boxes, at, now) {
+  const there = boxes.filter(([x0, y0, x1, y1]) => at[0] >= x0 && at[0] <= x1 && at[1] >= y0 && at[1] <= y1);
+  return there[(there.findIndex(box => sameBox(box, now)) + 1) % there.length];
 }

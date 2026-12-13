@@ -4,7 +4,8 @@ import { h, s, button, refresh, toast } from './dom.js';
 import { state, update, select, edit, fail } from './store.js';
 import { freeId, removeItem, same, setMember, uses } from './doc.js';
 import { pointer, put } from './patch.js';
-import { boxOf, cutLimits, cutsNow, gripAt, isBox, moveBox, nearest, readCuts, resizeBox, stepCut, ringOn, sized, stockMap, wholeArea, within } from './boxes.js';
+import { boxAt, boxOf, cutsNow, gripAt, isBox, readCuts, resizeBox, ringOn, sameBox, sized, stockMap, wholeArea, within } from './boxes.js';
+import { areas, drawAreas, reveal } from './areas.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
 import { arrivalOf, removeArrival, setArrival } from './arrivals.js';
@@ -13,13 +14,13 @@ import { drawPalette, drawPhases, toolHint } from './plan.js';
 
 const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
-let draft = null;                    // what is being dragged, where it is now: {type: 'point', id, at}, {type: 'zone', id, ring}, {type: 'cut', box, snap} or {type: 'mark', mark}, each with the words for it in `said`
+let draft = null;                    // what is being dragged, where it is now: {type: 'point', id, at}, {type: 'zone', id, ring} or {type: 'mark', mark}, each with the words for it in `said`
 let tool = null;                     // 'point' or 'zone': the next click adds one; or a mark to make: {kind, style, symbol, unit} of plan.js
 let planning = false;                // the palette is open
 let wide = false;                    // fitted to the whole sheet, not to the playable area
-let svg, hint, tools, kit, phases;
+let svg, hint, tools, kit, phases, list;
 
-export const fitMap = () => { view.k = 0; view.own = false; wide = false; stock = []; asked = null; draft = null; outcome = null; drag = null; tool = null; };
+export const fitMap = () => { view.k = 0; view.own = false; wide = false; stock = []; asked = null; draft = null; offer = null; drag = null; tool = null; };
 
 const size = () => stockMap()?.size ?? [1000, 1000];
 const toScreen = ([x, y]) => [x * view.k + view.x, y * view.k + view.y];
@@ -44,8 +45,9 @@ function fit() {
   const [w, t] = [x1 - x0, y1 - y0];
   const edge = cut && !wide ? 30 : 12;   // room around a cut for its name and its handles
   const box = svg.getBoundingClientRect();
-  view.k = Math.max(0.05, Math.min((box.width - MARGIN.x - 2 * edge) / w, (box.height - MARGIN.y - 2 * edge) / t));
-  view.x = (box.width + MARGIN.x - w * view.k) / 2 - x0 * view.k;
+  const beside = chose ? tools.offsetWidth : 0;   // the buttons must not cover an area to choose
+  view.k = Math.max(0.05, Math.min((box.width - beside - MARGIN.x - 2 * edge) / w, (box.height - MARGIN.y - 2 * edge) / t));
+  view.x = (box.width + beside + MARGIN.x - w * view.k) / 2 - x0 * view.k;
   view.y = (box.height + MARGIN.y - t * view.k) / 2 - y0 * view.k;
 }
 
@@ -62,7 +64,7 @@ function zoom(factor, at) {
 
 // ---- edits
 
-function commit({ type, id, at, ring, box, mark, arrival }, { hit, corner, grip, part }) {
+function commit({ type, id, at, ring, mark, arrival }, { hit, corner, grip, part }) {
   if (type === 'mark') {
     if (!markOf(state.doc, mark.id)) { addMark(mark); return; }
     const { at: from, via, to, r, text_at } = mark;
@@ -71,7 +73,6 @@ function commit({ type, id, at, ring, box, mark, arrival }, { hit, corner, grip,
     return;
   }
   if (type === 'arrival') { setArrival(arrivalOf(state.doc, id), part, arrival[part], `Move the ${part} of`); return; }
-  if (type === 'cut') { settleCut(box); return; }
   const message = type === 'point' ? `Move point ${id}` : hit === 'mid' ? `Add a corner to zone ${id}`
     : hit === 'corner' ? `Move corner ${corner + 1} of zone ${id}` : `${grip ? 'Resize' : 'Move'} zone ${id}`;
   const [key, value] = type === 'point' ? ['at', at] : ['ring', ring];
@@ -83,22 +84,15 @@ export function setCut(box) {
   edit(box ? `Set the playable area to ${sized(box)}` : 'Play on the whole map', doc => [put(doc.map, 'cut', box, 'map')]);
 }
 
-let outcome = null;   // {cut, text}: what the last drag of the playable area came to
-// Only some boxes can be cut out of a map, so the one the modder let go of gives way to the nearest of them.
-async function settleCut(box) {
-  const { opId } = state;
-  const mine = draft;
-  const boxes = await readCuts().catch(fail);
-  if (draft === mine) draft = null;
-  if (state.opId !== opId) return;
-  update();
-  const to = boxes && nearest(boxes, box);
-  if (!to) { if (boxes) toast(cutLimits()); return; }
-  const off = Math.max(...to.map((v, i) => Math.abs(v - box[i])));
-  outcome = { cut: to, text: same(to, state.doc.map.cut) ? 'The playable area stays as it was: no other area this map allows is nearer.'
-    : off > 2 ? `Set to ${sized(to)}, the nearest area this map allows.` : `Set to ${sized(to)}.` };
-  if (same(to, state.doc.map.cut)) update();
-  else setCut(to);
+let offer = null;     // the allowed area outlined on the map: its row in the list, or the map under the pointer, is pointed at
+let chose = false;    // whether the list of areas was open at the last draw
+const choosing = () => state.sel?.type === 'cut' && !tool && !state.commenting;
+const show = box => { if (box !== offer) { offer = box; update(); } };
+
+function chooseArea(box) {
+  offer = null;
+  if (box ? sameBox(box, state.doc.map.cut) : !state.doc.map.cut) update();
+  else setCut(box);
 }
 
 function addAt(type, at) {
@@ -142,7 +136,7 @@ export function removeItemAsked(type, id) {
 
 // What the pointer took hold of, as a function from how far it went, in map px, to the draft.
 function holding({ hit, id, grip, part }, corner) {
-  const { points, zones, map } = state.doc;
+  const { points, zones } = state.doc;
   const go = (at, by) => onMap([at[0] + by[0], at[1] + by[1]]);
   const placed = at => `x ${at[0]}, y ${at[1]}`;
   const whole = (box, by) => within(box, by.map(Math.round), size());
@@ -161,14 +155,6 @@ function holding({ hit, id, grip, part }, corner) {
     const from = arrivalOf(state.doc, id);
     return by => { const at = go(from[part], by); return { type: 'arrival', id, arrival: { ...from, [part]: at }, said: placed(at) }; };
   }
-  if (hit === 'cut') {
-    const from = map.cut ?? wholeArea();
-    return by => {
-      const box = grip ? resizeBox(from, grip, go(gripAt(from, grip), by)) : moveBox(from, whole(from, by));
-      const snap = cutsNow() && nearest(cutsNow(), box);
-      return { type: 'cut', box, snap, said: snap ? `Nearest area this map allows: ${sized(snap)}. ${cutLimits()}` : `${sized(box)}. ${cutLimits()}` };
-    };
-  }
   const { ring } = zones.find(z => z.id === id);
   const box = boxOf(ring);
   const zone = (to, at) => ({ type: 'zone', id, ring: to, said: at ? placed(at) : `${id}: ${sized(boxOf(to))}` });
@@ -184,7 +170,8 @@ function down(e) {
   settleNudge();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // commits a half-typed field
   svg.setPointerCapture(e.pointerId);
-  const { hit, id, grip, part } = e.target.dataset;
+  const { id, grip, part } = e.target.dataset;
+  const hit = choosing() ? undefined : e.target.dataset.hit;   // then a click takes an area, whatever lies there
   const corner = e.target.dataset.corner === undefined ? undefined : Number(e.target.dataset.corner);
   const at = spot(e);
   if (!state.commenting && e.button === 0 && DRAWN.includes(tool?.kind)) {
@@ -194,7 +181,7 @@ function down(e) {
   }
   // A zone, an arrow and a circle move only once they are selected: before that, a drag over them moves the map.
   const large = hit === 'zone' ? !grip : hit === 'mark' && DRAWN.includes(markOf(state.doc, id)?.kind);
-  const holds = !state.commenting && !tool && e.button === 0 && Boolean(hit)
+  const holds = !state.commenting && !tool && e.button === 0 && Boolean(hit) && hit !== 'cut'
     && (!large || (state.sel?.type === hit && state.sel.id === id));
   drag = { from: at, last: at, moved: false, hit, id, corner, grip, part, holds };
   if (!holds) return;
@@ -234,30 +221,30 @@ function up(e) {
     draft = null;
     if (moved) { commit(heldAt(e), drag); tool = null; }
   } else if (holds) {
-    select(hit === 'mark' ? { type: 'mark', id, part: part?.replace('mid', 'via') } : hit === 'point' || hit === 'arrival' ? { type: hit, id } : hit === 'cut' ? { type: 'cut' } : { type: 'zone', id, corner });
+    select(hit === 'mark' ? { type: 'mark', id, part: part?.replace('mid', 'via') } : hit === 'point' || hit === 'arrival' ? { type: hit, id } : { type: 'zone', id, corner });
     draft = null;
-    if (moved || hit === 'mid' || part?.startsWith('mid')) {
-      const done = heldAt(e);
-      if (hit === 'cut') draft = done;   // shown until its place is known
-      commit(done, drag);
-    }
+    if (moved || hit === 'mid' || part?.startsWith('mid')) commit(heldAt(e), drag);
   } else if (!moved && tool) {
     if (tool.kind) addMark(newMark(state.doc, tool, toMap(spot(e))));
     else addAt(tool, toMap(spot(e)));
     tool = null;
-  } else if (!moved) select(hit === 'zone' || hit === 'mark' ? { type: hit, id } : null);
+  } else if (!moved && choosing()) {
+    const box = boxAt(areas(), toMap(spot(e)), state.doc.map.cut);
+    if (box) chooseArea(box);
+  } else if (!moved) select(hit === 'zone' || hit === 'mark' ? { type: hit, id } : hit === 'cut' ? { type: 'cut' } : null);
   drag = null;
   update();
 }
 
 function cancel() {
   if (drag?.holds) draft = null;
+  else if (choosing()) select(null);
   drag = null;
   tool = null;
   update();
 }
 
-// The arrow keys move what is selected, and with Ctrl they move the right or the bottom side of a box; Shift goes ten
+// The arrow keys move the selected zone or point, and with Ctrl the right or the bottom side of a zone that is a box; Shift goes ten
 // times as far. Presses that follow each other closely are one change.
 let nudging = 0;
 function settleNudge() {
@@ -271,15 +258,9 @@ function settleNudge() {
 function nudge(e) {
   const axis = { ArrowLeft: 0, ArrowRight: 0, ArrowUp: 1, ArrowDown: 1 }[e.key];
   const { sel, doc } = state;
-  if (axis === undefined || drag || !['zone', 'point', 'cut'].includes(sel?.type)) return false;
+  if (axis === undefined || drag || !['zone', 'point'].includes(sel?.type)) return false;
   const way = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
   e.preventDefault();
-  if (sel.type === 'cut') {
-    const to = cutsNow() && stepCut(cutsNow(), doc.map.cut ?? wholeArea(), axis, way, e.ctrlKey ? [2] : [0, 2]);
-    if (to) setCut(to);
-    else toast('This map allows no other area that way.');
-    return true;
-  }
   const item = doc[`${sel.type}s`].find(x => x.id === sel.id);
   if (!item || (e.ctrlKey && !(sel.type === 'zone' && isBox(item.ring)))) return true;
   const by = [0, 0].with(axis, way * (e.shiftKey ? 10 : 1));
@@ -333,7 +314,8 @@ function setUp(el) {
   tools = h('div', { class: 'tools' });
   kit = h('div', { class: 'kit', hidden: true });
   phases = h('div', { class: 'planbar', hidden: true });
-  el.append(h('div', { class: 'sheet' }, svg, tools, kit, hint), phases);
+  list = h('div', { class: 'areas', hidden: true, 'data-ptr': '/map/cut' });
+  el.append(h('div', { class: 'table' }, h('div', { class: 'sheet' }, svg, tools, kit, hint), list), phases);
   addEventListener('keydown', keys);
   new ResizeObserver(resized).observe(svg.parentElement);
 }
@@ -343,13 +325,18 @@ let under = null;    // the map position under the pointer
 
 const said = () => (tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? `Click the map to place the ${tool}. Esc cancels.`
   : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
-    : draft ? draft.said : [state.sel?.type === 'cut' && aboutCut(), under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
-const aboutCut = () => `${outcome && same(outcome.cut, state.doc.map.cut) ? outcome.text : 'Drag a handle to resize the playable area, its edge to move it; or press the arrow keys to move it, with Ctrl to resize it.'} ${cutLimits()}`;
+    : draft ? draft.said : [state.sel?.type === 'cut' ? aboutCut() : under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
+const aboutCut = () => (!cutsNow() ? 'Reading which areas this map allows…' : offer ? (sameBox(offer, state.doc.map.cut) ? `${sized(offer)}, the area now.` : `Click for ${sized(offer)}.`)
+  : 'Choose an area in the list, or click one on the map; click again for a smaller one.');
 
 function track(e) {
   if (!state.doc) return;
   const at = e.type === 'pointerleave' ? null : fromClient([e.clientX, e.clientY]).map(Math.round);
   under = at && at.every((v, i) => v >= 0 && v <= size()[i]) ? at : null;
+  if (choosing() && !drag) {
+    const box = under ? boxAt(areas(), under, state.doc.map.cut) ?? null : null;
+    if (box !== offer) { show(box); if (box) setTimeout(() => reveal(box)); }
+  }
   hint.textContent = said();
 }
 
@@ -370,6 +357,10 @@ export function drawMap(el) {
   if (!svg) setUp(el);
   readMap();
   drawPhases(phases);   // before the map is fitted: they share the height
+  const onCut = state.sel?.type === 'cut';
+  if (!onCut) offer = null;
+  drawAreas(list, onCut, { size: size(), offer, show, choose: chooseArea });
+  if (chose !== onCut) { chose = onCut; wide = onCut; view.k = 0; view.own = false; }   // all areas in view while one is chosen
   if (!view.k) fit();
   const { doc } = state;
   const href = api.pictureUrl(doc.map.stock);
@@ -385,19 +376,17 @@ export function drawMap(el) {
   picture.nextSibling?.remove();
   const area = doc.map.cut ?? wholeArea();
   const plan = planLayer({ toScreen, k: view.k, area, draft });
-  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, playable: stockMap()?.playable, area, size: size(), plan, stock })));
+  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, cuts: onCut ? areas() : null, offer, playable: stockMap()?.playable, area, size: size(), plan, stock })));
   svg.setAttribute('class', tool ? 'adding' : drag && !drag.holds ? 'panning' : '');
   hint.textContent = said();
 
   const adder = name => button(`Add ${name}`, () => { tool = tool === name ? null : name; update(); },
     tool === name ? 'on' : '', { 'data-key': `add-${name}` });
-  const onCut = state.sel?.type === 'cut';
   refresh(tools, adder('point'), adder('zone'),
     doc.marks && button('Add mark', () => { planning = !planning; if (tool?.kind) tool = null; update(); }, planning ? 'on' : '',
       { 'data-key': 'add-mark', 'aria-expanded': String(planning) }),
     button('Playable area', () => update({ sel: onCut ? null : { type: 'cut' }, layers: { ...state.layers, 'Playable area': true } }),
-      onCut ? 'on' : '', { 'data-key': 'edit-cut' }),
-    onCut && doc.map.cut && button('Whole map', () => setCut(null), '', { 'data-key': 'whole-map' }),
+      onCut ? 'on' : '', { 'data-key': 'edit-cut', 'aria-expanded': String(onCut) }),
     button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': 'Zoom in' }),
     button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': 'Zoom out' }),
     button('Fit', () => { wide = Boolean(doc.map.cut) && !view.own && !wide; view.k = 0; view.own = false; update(); }, '',
