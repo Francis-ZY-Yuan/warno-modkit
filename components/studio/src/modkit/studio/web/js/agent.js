@@ -31,6 +31,9 @@ export async function look() {
   const found = { agent: agent && heard(agent), talk: state.talk === had ? talk : undefined,   // not when a comment was saved meanwhile
     ...(open && state.opId === opId ? { waiting, places } : {}), ...(!opId && !state.opId ? { newOps } : {}) };
   const changes = Object.fromEntries(Object.entries(found).filter(([k, v]) => v !== undefined && !same(v, state[k])));
+  // The modder may be on any page, with the list out of sight.
+  const come = state.waiting && changes.waiting?.find(p => !state.waiting.some(x => x.id === p.id));
+  if (come) toast(t('proposals.come', { summary: come.summary.length > 120 ? `${come.summary.slice(0, 120)}…` : come.summary }), true);
   if (Object.keys(changes).length) updateQuietly(changes);
 }
 

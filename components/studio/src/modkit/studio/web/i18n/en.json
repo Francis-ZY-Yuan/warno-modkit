@@ -670,6 +670,7 @@
   "proposals.applying": "Applying…",
   "proposals.changes": "What it changes ({n})",
   "proposals.checks": "Checks:",
+  "proposals.come": "Your AI proposes: {summary}",
   "proposals.discarded": "Discarded",
   "proposals.fail": "{n} would fail",
   "proposals.files": "Applying writes the files and runs nothing. Only a build runs them, and it asks you first.",
