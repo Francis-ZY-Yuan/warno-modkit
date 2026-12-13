@@ -5,7 +5,7 @@ import { h, button, refresh, toast } from './dom.js';
 import { state, update, fail } from './store.js';
 import { copy, look, nameOf } from './agent.js';
 import { fromClient, toClient } from './map.js';
-import { TABS } from './bar.js';
+import { TABS } from './route.js';
 
 const RESTART = 'This studio was started before it could keep comments. Stop it in its terminal (Ctrl+C), start it again, '
   + 'and reload this page.';

@@ -5,6 +5,7 @@ import { applied } from './patch.js';
 
 export const fresh = () => ({
   doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
+  workflow: undefined,   // the steps and how far each is: route.js
   phase: undefined,   // the one the map shows; null: all; undefined: the start phase (marks.js)
   waiting: undefined, settled: [], preview: null,
   loop: undefined, stepping: null, step: null, trouble: null, viewing: null,   // the Build tab: pipeline.js

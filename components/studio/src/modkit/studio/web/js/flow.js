@@ -1,4 +1,5 @@
-// The flow strip: the beats on a time axis, stacked into lanes where their labels would overlap.
+// The flow strip of a recipe: its beats on a time axis, stacked into lanes where their labels would overlap. An Operation
+// written as code has no beats, and the checks take the strip.
 import { h, button, refresh } from './dom.js';
 import { state, select } from './store.js';
 import { pointer } from './patch.js';
@@ -7,6 +8,8 @@ import { beatsInOrder, clock, same } from './doc.js';
 const STEPS = [60, 120, 300, 600, 900, 1800, 3600];
 
 export function drawFlow(el) {
+  el.hidden = state.doc.implementation?.kind === 'code';
+  if (el.hidden) return;
   const now = beatsInOrder(state.doc);
   const proposed = state.preview ? state.preview.doc.flow.beats.filter(b => !now.some(n => same(n, b))) : [];
   const beats = [...now.map(b => ({ b, ghost: false })), ...proposed.map(b => ({ b, ghost: true }))]

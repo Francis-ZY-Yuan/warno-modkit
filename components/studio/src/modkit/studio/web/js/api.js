@@ -42,6 +42,10 @@ export const buildTrial = id => call('POST', `${op(id)}/pipeline/build`);
 export const installTrial = id => call('POST', `${op(id)}/pipeline/install`);
 export const debriefTrial = (id, report) => call('POST', `${op(id)}/pipeline/debrief`, report);
 export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {});   // no provider: no AI runs
+export const workflow = id => call('GET', `${op(id)}/workflow`);
+export const importStoryboard = spec => call('POST', '/ops/import-storyboard', spec);
+export const authoringUrl = id => `api${op(id)}/authoring-page`;
+export const authoringPage = id => call('GET', `${op(id)}/authoring-page`);   // only whether it can be made
 export const history = id => call('GET', `${op(id)}/history`);
 export const restore = (id, sha) => call('POST', `${op(id)}/restore`, { sha });
 export const proposals = id => call('GET', `${op(id)}/ai/proposals`);

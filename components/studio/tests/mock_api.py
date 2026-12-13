@@ -18,7 +18,8 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.studio import symbols
+from modkit.studio import design, design_page, symbols, workflow
+from modkit.studio.opdoc import OpDoc
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
 LEFT, TOP, RIGHT, BOTTOM = 60, 90, 708, 930
@@ -39,11 +40,12 @@ mimetypes.add_type("text/javascript", ".js")
 
 def new_doc(name: str, map_id: str) -> dict:
     slug = "".join(c for c in name.title() if c.isalnum()) or "Op"
-    return {"format": 1,
+    made = {"format": 1,
             "identity": {"name": name, "scenario": f"challenge_{slug}", "mod_folder": slug, "prefix": "demo"},
             "map": {"stock": map_id, "cut": None}, "points": [], "zones": [],
             "forces": {"player": [], "enemy": []}, "deck": [],
             "flow": {"recipe": "hold", "params": {}, "beats": []}, "texts": {"Scripting/Dialog": {}}}
+    return OpDoc.model_validate(made).model_dump(mode="json")   # with the design layer, empty
 
 
 def demo_doc() -> dict:
@@ -72,6 +74,13 @@ def demo_doc() -> dict:
          "params": {"spawn": "ROAD_EAST", "route": ["HILL"]}}]}
     doc["texts"] = {"Scripting/Dialog": {"demo_intro": {"US": "Hold the bridge.", "SC": "守住大桥。"},
                                          "demo_warn": {"US": "Tanks on the east road!"}}}
+    doc["brief"]["intent"] = "Hold the bridge until the relief arrives."
+    doc["phases"] = [{"id": "1", "name": "Dig in", "time": "4 min", "summary": "Place the tanks.", "ends_when": "The launch",
+                      "deadline": "4 min", "details": []},
+                     {"id": "2", "name": "The waves", "time": "~10 min", "summary": "Two waves from the east.",
+                      "ends_when": "", "deadline": "", "details": ["The second one is larger."]}]
+    doc["objectives"] = [{"id": "P1", "text": "Hold the bridge", "counter": "", "fails_when": "", "phases": ["2"]}]
+    doc["endings"] = [{"id": "end1", "kind": "win", "grade": "Victory", "text": "", "when": "15 min held"}]
     return doc
 
 
@@ -135,6 +144,7 @@ def check(doc: dict) -> list[dict]:
 
 
 TIME = "2030-01-01T00:00:00Z"
+IDLE = {"running": None, "trial": None, "changed": False, "code": None}   # the trials of an Operation never built
 GAME = "000003"   # the installed game build: newer than the ones the mock's kit is verified on
 
 PROPOSAL = {
@@ -249,6 +259,28 @@ def create_mock() -> FastAPI:
     @app.get("/api/ops/{op_id}/checks")
     def checks(op_id: str):
         return {"head": ops[op_id].head, "results": check(ops[op_id].doc)}
+
+    @app.get("/api/ops/{op_id}/workflow")
+    def steps(op_id: str):
+        op = ops[op_id]
+        doc = OpDoc.model_validate(op.doc)
+        advice = [{"id": id_, "ok": False, "message": message, "where": "".join(f"/{part}" for part in where)}
+                  for id_, message, where in design.faults(doc, None)]
+        return {"head": op.head, "steps": workflow.steps(doc, advice, IDLE, Path("no-such-folder"))}
+
+    @app.get("/api/ops/{op_id}/authoring-page")
+    def authoring_page(op_id: str):
+        return Response(f"<!doctype html><title>{op_id}</title><p>The mock draws no page.", media_type="text/html")
+
+    @app.post("/api/ops/import-storyboard")
+    def import_storyboard(spec: dict = Body()):
+        try:
+            doc = design_page.from_storyboard(spec).model_dump(mode="json")
+        except ValueError as wrong:
+            return error(f"not a storyboard the studio can open: {wrong}")
+        op_id = f"imported-{len(ops)}"
+        ops[op_id] = Op({**doc, "map": {"stock": MAP["id"], "cut": None}})   # the only map here
+        return get_op(op_id)
 
     @app.post("/api/ops/{op_id}/build")
     def build(op_id: str):

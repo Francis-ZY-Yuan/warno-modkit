@@ -4,6 +4,9 @@ import { state, select } from './store.js';
 import { locate } from './doc.js';
 import { copy } from './agent.js';
 
+// The design's checks are advice: a build does not wait for them.
+export const isAdvice = c => c.id.startsWith('design-');
+
 const askToFix = bad => () => copy(`In the WARNO Studio Operation ${state.opId}, propose a change that fixes these failing checks:\n${
   bad.map(c => `- ${c.message}`).join('\n')}`, 'Copied. Paste it to your AI.');
 
@@ -17,12 +20,16 @@ export function drawChecks(el) {
       : checking ? 'Running…' : 'No results.'));
     return;
   }
-  const bad = checks.filter(c => !c.ok);
+  const failed = checks.filter(c => !c.ok);
+  const advice = failed.filter(isAdvice);
+  const bad = failed.filter(c => !isAdvice(c));
+  const line = cls => c => {
+    const there = locate(doc, c.where);
+    return button(c.message, () => select(there.sel, there.tab), cls, { disabled: !there, title: c.id, 'data-ptr': c.where });
+  };
   refresh(el, h('h5', {}, title),
-    h('div', { class: 'sum' }, h('span', { class: 'ok' }, `${checks.length - bad.length} pass`),
+    h('div', { class: 'sum' }, h('span', { class: 'ok' }, `${checks.length - failed.length} pass`),
       bad.length > 0 && [h('span', { class: 'bad' }, `${bad.length} fail`), button('Copy for your AI', askToFix(bad), '', { title: 'A request to fix these, to paste to your AI' })]),
-    bad.map(c => {
-      const there = locate(doc, c.where);
-      return button(c.message, () => select(there.sel, there.tab), 'check', { disabled: !there, title: c.id, 'data-ptr': c.where });
-    }));
+    bad.map(line('check')),
+    advice.length > 0 && [h('h5', {}, `Advice on the design (${advice.length})`), advice.map(line('check advice'))]);
 }

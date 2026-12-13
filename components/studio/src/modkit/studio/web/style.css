@@ -43,20 +43,33 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
   :focus-visible{outline-color:var(--paper-ink)}
 }
 
-/* ---- the top bar: its tabs are the index tabs of the sheet below */
-#bar{display:flex;align-items:center;gap:0 10px;flex-wrap:wrap;padding:7px 12px 0;min-height:44px;background:var(--well);border-bottom:1px solid var(--line);white-space:nowrap}
+/* ---- the top bar */
+#bar{display:flex;align-items:center;gap:0 10px;flex-wrap:wrap;padding:7px 12px 0;min-height:44px;background:var(--well);white-space:nowrap}
 #bar>*{margin-bottom:7px}
 #bar b{font:600 var(--size-l)/1.3 var(--face);overflow:hidden;text-overflow:ellipsis;min-width:70px;max-width:340px;flex:0 1 auto}
-#bar .tabs{display:flex;gap:2px;align-self:flex-end;margin:0 0 -1px 6px}
-#bar .tab{background:none;border:1px solid transparent;border-bottom:0;border-radius:var(--round) var(--round) 0 0;color:var(--ink-dim);padding:7px 12px 8px;font-size:14px}
-#bar .tab:hover{color:var(--ink);background:var(--table)}
-#bar .tab.on{background:var(--table);border-color:var(--line);color:var(--ink);font-weight:600}
-#bar .tab:focus-visible{outline-offset:-3px}
 #bar .end{display:flex;gap:6px;align-items:center}
 #agent i{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;border:1px solid var(--ink-dim)}
 #agent.connected i{background:var(--ok);border-color:var(--ok)}
 .count{display:inline-block;min-width:18px;margin-left:7px;padding:0 5px;border-radius:9px;background:var(--mark);color:var(--mark-ink);font:600 12px/18px var(--face);text-align:center}
 .on .count{background:var(--mark-ink);color:var(--mark)}
+
+/* ---- the route: the steps of an Operation are the index tabs of the sheet below */
+#route{background:var(--well);border-bottom:1px solid var(--line)}
+#route .tabs{display:flex;gap:2px;padding:0 10px}
+#route .tab{flex:1 1 0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-content:start;text-align:left;background:none;border:1px solid transparent;border-bottom:0;border-radius:var(--round) var(--round) 0 0;color:var(--ink-dim);padding:6px 10px 7px;line-height:1.35}
+#route .tab:hover{color:var(--ink);background:var(--panel)}
+#route .tab.on{background:var(--table);border-color:var(--line);color:var(--ink);box-shadow:inset 0 2px var(--mark)}
+#route .tab:focus-visible{outline-offset:-3px}
+#route b{font-size:14px;font-weight:600;white-space:nowrap}
+#route small{font-size:var(--size-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#route .state{grid-row:2;grid-column:1/-1;min-height:16px}
+#route .reason{grid-column:1/-1;font-family:var(--text);color:var(--ink-dim)}
+#route .standing{display:flex;align-items:center;gap:6px;padding:5px 12px;background:var(--table);border-top:1px solid var(--line)}
+#route .standing p{flex:1;min-width:0;margin:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#route .standing button{flex:none;padding:2px 10px}
+.two-rows #route .short{display:inline} .two-rows #route .long{display:none}
+.narrow #route .reason{display:none}
+.narrow #route .tab{flex:1 1 auto;padding-left:8px;padding-right:8px}
 
 /* ---- a slip opened from the bar */
 .slip{position:fixed;inset:auto;margin:0;width:min(400px,calc(100vw - 16px));max-height:80vh;overflow:auto;padding:16px 18px;box-shadow:var(--lift)}
@@ -90,6 +103,8 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .oplist .open strong{grid-area:2/2;font-size:18px;font-weight:600;line-height:1.25}
 .oplist .open small{grid-area:3/2;color:var(--ink-dim);font:var(--size-m)/1.4 var(--text)}
 .thumb{grid-area:1/1/-1/2;width:72px;height:72px;object-fit:cover;background:var(--well);filter:var(--map-light)}
+.ways{display:grid;gap:var(--gap-4)}
+.import{padding:0 18px} .import h3{margin-top:0}
 .newop{display:grid;gap:12px;padding:18px;box-shadow:var(--lift)}
 .newop h3{margin:0}
 .newop label{display:grid;gap:4px}
@@ -110,6 +125,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #talk{flex:0 1 auto;min-height:70px;max-height:34%;overflow:auto;padding:12px;border-top:1px solid var(--line)}
 #strip{grid-area:2/1/3/-1;position:relative;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(400px,40%));min-height:0}
 #flow{padding:9px 12px;overflow:auto}
+#flow[hidden]+#checks{grid-column:1/-1;grid-row:1/-1;border:0}
 #checks{padding:9px 12px;overflow:auto;border-left:1px solid var(--line)}
 #grip{position:absolute;z-index:4;left:0;right:0;top:-4px;height:8px;cursor:ns-resize;touch-action:none}
 #grip::after{content:"";position:absolute;left:50%;top:3px;width:44px;margin-left:-22px;height:3px;background:var(--edge)}
@@ -123,6 +139,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .fold{position:absolute;top:6px;right:4px;z-index:1;font-size:18px;line-height:20px}
 .side{display:block;margin:38px auto 0;writing-mode:vertical-rl;font-family:var(--face);color:var(--ink-dim)}
 .left-shut{--left:34px} .left-shut #left{padding:0;overflow:hidden}
+.off-map{--left:0px} .off-map #left{display:none}
 .right-shut:not(.drawer){--right:34px}
 .left-shut #left .fold,.right-shut #right .fold{right:3px}
 .right-shut :is(#inspector,#proposals,#talk){display:none}
@@ -132,10 +149,6 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 .short{display:none}
 .two-rows .mapname{display:none}
 .two-rows #bar b{flex:1 1 0;max-width:none}
-.two-rows #bar:has(.tabs)::after{content:"";width:100%;order:1}   /* the tabs start a row of their own */
-.two-rows #bar .tabs{order:2;margin-left:0}
-.narrow #bar .tab{padding-left:9px;padding-right:9px}
-.two-rows #bar:has(.tabs) #version{order:3}
 .drawer #bar .short{display:inline} .drawer #bar .long{display:none}
 .drawer #editor{grid-template-columns:var(--left) minmax(0,1fr)}
 .drawer #right{grid-area:1/2;justify-self:end;width:min(330px,100%);z-index:6;background:var(--table);box-shadow:var(--lift)}
@@ -292,6 +305,7 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
   td.key{width:130px} #texts .key{left:-10px}
   #texts td:not(.key):not(.act){min-width:140px}
   .steps button{padding:7px 8px} .panel .acts{top:-14px}
+  .quarters{grid-template-columns:minmax(0,1fr)}
   .asked>div{grid-template-columns:minmax(0,1fr) 196px}
   .asked>div input{grid-column:1/-1}
 }
@@ -304,6 +318,57 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
 .combo li{display:flex;gap:10px;align-items:center;padding:4px 7px;cursor:pointer}
 .combo li.on,.combo li:hover{background:var(--mark);color:var(--mark-ink)}
 .combo li:is(.on,:hover) :is(small,.about){color:inherit}
+
+/* ---- the design's pages: the brief, the phases, the implementation, ship */
+.page textarea{field-sizing:content;resize:none;display:block;width:100%;min-height:29px;height:auto;max-height:420px}
+.page h3 .at{font-size:var(--size-m)}
+.intent textarea{min-height:76px;max-width:980px;line-height:1.55}
+.quarters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap-5);max-width:1200px;margin-top:var(--gap-4)}
+.quarters h3{margin-top:12px}
+.quarters section{padding-bottom:var(--gap-4)}
+.sentences ul{margin:0;padding:0;list-style:none}
+.sentences li{display:flex;gap:4px;align-items:start;border-top:1px solid var(--line);padding:2px 0}
+.sentences textarea{border-color:transparent} .sentences textarea:hover{border-color:var(--edge)}
+.sentences .add{max-width:none}
+.glance{display:flex;gap:2px;margin:0 0 14px;padding:0;list-style:none}
+.glance li{flex-basis:0;min-width:0}
+.glance button{display:block;width:100%;height:100%;text-align:left;padding:7px 9px;background:var(--panel);border-color:transparent;border-bottom:3px solid var(--edge);overflow:hidden}
+.glance button.shown,.glance button.shown:hover:not(:disabled){background:var(--raised);border-bottom-color:var(--mark)}
+.glance b,.glance small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.glance b{font-size:14px;font-weight:600} .glance small{font-family:var(--text)}
+table.design{table-layout:fixed}
+.design th{padding-left:14px}
+.design td.id{padding-left:0} .design th:first-child{padding-left:8px}
+.design :is(td,th).act{width:84px;white-space:nowrap;text-align:right} .design th:last-child{width:84px}
+.design td.act button{padding:3px 4px}
+.design .name textarea:first-child{font:600 14px/1.4 var(--face)} .design .time{color:var(--ink-dim)}
+.design select.ok{color:var(--ok)} .design select.bad{color:var(--bad)}
+.design .choose{flex-wrap:wrap;align-items:center} .design .choose button{padding:2px 7px}
+.design tbody.on td{background:var(--mark-wash)}
+.design th.id{width:70px} .design th.kind{width:96px} .design th.wide{width:26%}
+.design .more>td{border-top:0;padding-top:0;padding-left:14px}
+.phases th:first-child{width:42px} .phases th:nth-child(2){width:19%} .phases th:nth-child(4),.phases th:nth-child(5){width:20%}
+.advice{margin:2px 0 6px;padding:0;list-style:none;color:var(--caution)}
+.advice li{border-left:2px solid var(--caution);padding:0 0 0 8px;margin-bottom:3px}
+.check.advice{border-left-color:var(--caution);color:var(--ink);padding:1px 0 1px 8px;margin:0 0 5px}
+.under{display:flex;flex-wrap:wrap;gap:8px var(--gap-5);align-items:center;margin-top:8px}
+.under .add{flex:1 1 260px;margin:0}
+.under label{display:flex;gap:8px;align-items:center}
+.kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:900px;margin-bottom:var(--gap-4)}
+.kinds button{text-align:left;padding:10px 14px;background:var(--panel);border-color:transparent;border-bottom:3px solid var(--edge)}
+.kinds button.shown,.kinds button.shown:hover:not(:disabled){background:var(--raised);border-bottom-color:var(--mark)}
+.kinds b{display:block;font-size:var(--size-l);font-weight:600} .kinds small{font:var(--size-m)/1.4 var(--text);color:var(--ink-dim)}
+#implementation :is(pre,.notice,table),.needs,#ship .notice{max-width:900px}
+#implementation h3{margin-top:22px}
+.needs{margin:0 0 var(--gap-4);padding:0;list-style:none}
+.needs li{display:grid;grid-template-columns:70px minmax(0,1fr);padding:9px 12px;margin-bottom:4px;background:var(--panel);border-left:3px solid var(--caution)}
+.needs li.present{border-left-color:var(--ok)}
+.needs span{font-family:var(--face)} .needs b{font:600 14px/1.4 var(--face)}
+.needs small{grid-column:2;font-size:var(--size-m);overflow-wrap:anywhere}
+h2.next{margin-top:var(--gap-5)}
+.oob{margin:var(--gap-4) 0 var(--gap-5)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px 14px;margin:6px 0 var(--gap-4);padding:0;list-style:none}
+.cards li{display:flex;gap:10px;align-items:start;min-width:0}
 
 pre{background:var(--well);padding:12px 14px;border-radius:var(--round);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Consolas,monospace}
 
@@ -398,7 +463,7 @@ dialog form{overflow-x:auto}
 @media print{
   :root:has(#build:not([hidden]) .playsheet){color-scheme:light}   /* else the paper prints dark */
   body:has(#build:not([hidden]) .playsheet){display:block;height:auto;overflow:visible;background:none;
-    :is(#bar,#left,#right,#strip,#toasts,#comments,.slip,#build>:not(.panel),.panel>:not(.playsheet),.playsheet button){display:none!important}
+    :is(#bar,#route,#left,#right,#strip,#toasts,#comments,.slip,#build>:not(.panel),.panel>:not(.playsheet),.playsheet button){display:none!important}
     :is(#editor,#centre,#build,.panel){display:block;position:static;overflow:visible;container-type:normal;max-width:none;padding:0}
     .playsheet{max-width:none;padding:0;background:none}
   }

@@ -39,7 +39,9 @@ export function applyLayout() {
   at.toggle('left-shut', !leftOpen());
   at.toggle('right-shut', !rightOpen());
   if (!state.doc) return;
-  const tall = saved[stripKey()] ?? (width() < STACK ? 200 : 148);
+  at.toggle('off-map', state.tab !== 'map');   // the phases and layers on the left are the map's
+  const alone = state.doc.implementation?.kind === 'code';   // the checks have the strip to themselves: no flow
+  const tall = saved[stripKey()] ?? (alone ? 120 : width() < STACK ? 200 : 148);
   document.body.style.setProperty('--strip', `${limit(tall)}px`);
   refresh($('righthead'), button(rightOpen() ? '»' : '«', toggleRight, 'bare fold', { 'data-key': 'fold-right',
     'aria-expanded': String(rightOpen()), 'aria-label': `${rightOpen() ? 'Hide' : 'Show'} the inspector, proposals and comments`,

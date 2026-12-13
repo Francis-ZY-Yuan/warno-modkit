@@ -14,10 +14,10 @@ export function drawLeft(el) {
     'aria-label': `${open ? 'Hide' : 'Show'} phases and layers`, title: `${open ? 'Hide' : 'Show'} phases and layers` });
   if (!open) { refresh(el, fold, h('span', { class: 'side' }, 'Phases and layers')); return; }
   refresh(el, fold,
-    h('h5', {}, 'Phases and beats'),
+    doc.implementation?.kind !== 'code' && [h('h5', {}, 'Mission and beats'),
     entry('Mission', `${doc.flow.recipe} recipe`, sel?.type === 'flow', { type: 'flow' }, 'mission', '/flow'),
     beatsInOrder(doc).map(b => entry(b.label || b.id, `${b.kind} at ${clock(b.at_s)}`,
-      sel?.type === 'beat' && sel.id === b.id, { type: 'beat', id: b.id }, `beat-${b.id}`, pointer('flow', 'beats', doc.flow.beats.indexOf(b)))),
+      sel?.type === 'beat' && sel.id === b.id, { type: 'beat', id: b.id }, `beat-${b.id}`, pointer('flow', 'beats', doc.flow.beats.indexOf(b))))],
     h('h5', {}, 'Layers'),
     Object.entries(layers).map(([name, on]) => h('label', { class: 'layer' },
       h('input', { type: 'checkbox', checked: on, 'data-key': `layer-${name}`,

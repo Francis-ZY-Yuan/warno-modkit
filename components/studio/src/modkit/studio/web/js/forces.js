@@ -1,7 +1,7 @@
 // Deck and forces: one table for each side's units on the map, one for the player's deck.
 import { h, button, choice, field, refresh } from './dom.js';
 import { state, edit, select } from './store.js';
-import { pointIds } from './doc.js';
+import { SIDES, pointIds } from './doc.js';
 import { put, pointer } from './patch.js';
 import { unitField } from './combo.js';
 import { about, card, nameOf, unitOf } from './units.js';
@@ -60,9 +60,27 @@ function table({ list, title, where, spawn, none }) {
       : unitField(`${list}-add`, '', add, { side, placeholder: 'Add a unit: type its name', 'aria-label': `Add a unit to ${where}` }))];
 }
 
+// The order of battle the design was written with. It is what the authoring page shows; the tables above are what the
+// recipe builds from.
+const sideOf = (doc, style) => (doc.page.sides?.enemy === style ? 'enemy' : 'player');
+const oob = doc => (doc.page?.sections ?? []).flatMap((s, i) => (s.oob ?? []).map((force, k) => ({ force, path: ['page', 'sections', i, 'oob', k] })));
+const planned = doc => oob(doc).map(({ force, path }) => h('section', { class: 'oob', 'data-ptr': pointer(...path) }, h('h3', {}, force.title),
+  (force.groups ?? []).map(g => [h('h5', {}, g.name, g.when && h('span', { class: 'at' }, g.when)), g.note && h('p', { class: 'dim' }, g.note),
+    h('ul', { class: 'cards' }, (g.units ?? []).map(([count, label, ids]) => {
+      const list = String(ids ?? '').split(' · ').filter(Boolean);
+      return h('li', {}, card(unitOf(list[0])), h('div', { class: 'who' }, h('b', {}, `${count} × ${label}`),
+        list.map(id => about(id, unitOf(id), sideOf(doc, force.style)))));
+    }))])));
+
 let last = null;   // the selection already scrolled to
 export function drawForces(el) {
-  refresh(el, TABLES.map(table));
+  const { doc } = state;
+  const plan = planned(doc);
+  const tables = TABLES.map(table);
+  const empty = !doc.deck.length && SIDES.every(side => !doc.forces[side].length);
+  refresh(el, h('h2', {}, 'Forces and deck'), plan.length && empty && doc.implementation?.kind === 'code'
+    ? [h('p', { class: 'dim' }, 'The order of battle of the design. The code makes these units; ask your agent to change them.'), plan]
+    : [tables, plan.length > 0 && [h('h2', { class: 'next' }, 'Order of battle of the design'), plan]]);
   if (state.sel !== last) el.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' });
   last = state.sel;
 }

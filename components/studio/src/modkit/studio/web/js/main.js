@@ -4,6 +4,11 @@ import { $ } from './dom.js';
 import { state, update, fresh, onDraw, fail, runChecks, settled } from './store.js';
 import { applyLayout, setUpGrip } from './layout.js';
 import { drawBar } from './bar.js';
+import { drawRoute } from './route.js';
+import { drawBrief } from './brief.js';
+import { drawPhases } from './phases.js';
+import { drawImplementation } from './implementation.js';
+import { drawShip } from './ship.js';
 import { drawStart } from './start.js';
 import { drawLeft } from './left.js';
 import { drawMap, fitMap } from './map.js';
@@ -19,7 +24,8 @@ import { drawAgentLine, drawBuild } from './build.js';
 import { loadLoop, watchLoop } from './pipeline.js';
 import { drawComments, drawTalk } from './comments.js';
 
-const PAGES = { map: drawMap, forces: drawForces, texts: drawTexts, history: drawHistory, build: drawBuild };
+const PAGES = { brief: drawBrief, map: drawMap, phases: drawPhases, forces: drawForces, texts: drawTexts,
+  implementation: drawImplementation, build: drawBuild, ship: drawShip, history: drawHistory };
 
 function draw() {
   const open = Boolean(state.doc);
@@ -28,6 +34,7 @@ function draw() {
   document.title = open ? `${state.doc.identity.name} · WARNO Studio` : 'WARNO Studio';
   applyLayout();
   drawBar($('bar'));
+  drawRoute($('route'));
   if (!open) { drawStart($('start')); return; }
   for (const [name, page] of Object.entries(PAGES)) {
     $(name).hidden = state.tab !== name;
@@ -43,6 +50,7 @@ function draw() {
 
 function drawNews() {
   drawBar($('bar'));
+  drawRoute($('route'));
   if (state.doc) { drawProposals($('proposals')); drawTalk($('talk')); drawAgentLine(); }
   drawComments();
 }
@@ -60,6 +68,7 @@ async function route() {
     const { doc, head } = await api.getOp(id);
     if (state.opId !== id) return;
     fitMap();
+    for (const page of document.querySelectorAll('.page')) page.scrollTop = 0;
     update({ doc, head });
     look();
     loadLoop();

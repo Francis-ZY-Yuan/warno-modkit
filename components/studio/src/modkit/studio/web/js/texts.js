@@ -1,4 +1,4 @@
-// Texts: each dictionary's tokens, with the languages side by side.
+// Presentation: what the player reads. Each dictionary's tokens, with the languages side by side.
 import { h, button, field, refresh, toast } from './dom.js';
 import { state, edit, update } from './store.js';
 import { put, pointer } from './patch.js';
@@ -56,7 +56,8 @@ let last = null;   // the selection already scrolled to
 export function drawTexts(el) {
   const { texts } = state.doc;
   const langs = languages(texts);
-  refresh(el,
+  refresh(el, h('h2', {}, 'Presentation'),
+    !Object.keys(texts).length && h('p', { class: 'dim' }, 'No texts yet. The menu’s lines, the messages and the objectives go here, each with its translations. Add a dictionary below, or ask your agent to write them from the design.'),
     Object.entries(texts).map(([dict, tokens]) => [
       h('h3', {}, dict),
       h('table', {}, h('tr', {}, ['Token', ...langs, ''].map(t => h('th', { class: t === 'Token' && 'key' }, t))),

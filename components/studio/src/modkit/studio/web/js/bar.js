@@ -1,13 +1,11 @@
-// The top bar: the Operation, the tabs, the game builds, comments and the agent.
+// The top bar: the Operation, the game builds, comments and the agent.
 import { h, button, refresh } from './dom.js';
-import { state, update } from './store.js';
+import { state } from './store.js';
 import { isDrawer, rightOpen, toggleRight } from './layout.js';
 import { toggle } from './comments.js';
 import { versionControl } from './version.js';
 import { connectControl } from './agent.js';
 import { waiting } from './proposals.js';
-
-export const TABS = { map: 'Map', forces: 'Deck and forces', texts: 'Texts', history: 'History', build: 'Build' };
 
 export function drawBar(el) {
   const { doc } = state;
@@ -16,9 +14,6 @@ export function drawBar(el) {
     doc && button('‹ Operations', () => { location.hash = ''; }, 'bare'),
     h('b', { title: doc?.identity.name }, doc ? doc.identity.name : 'WARNO Studio'),
     doc && h('span', { class: 'dim mapname' }, doc.map.stock),
-    doc && h('nav', { class: 'tabs', 'data-comment-free': true }, Object.entries(TABS).map(([id, name]) =>
-      button(name, () => update({ tab: id }), state.tab === id ? 'tab on' : 'tab',
-        { 'data-key': `tab-${id}`, 'aria-current': state.tab === id && 'page' }))),
     state.saving > 0 && h('span', { class: 'dim' }, 'Saving…'),
     versionControl(),
     h('span', { class: 'end' },

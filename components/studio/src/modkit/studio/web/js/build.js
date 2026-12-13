@@ -158,8 +158,8 @@ function debriefPanel(trial, { old }) {
       h('label', { class: 'free' }, 'Anything else you noticed', words('textarea', trial, report, 'text', 'report-text'))] };
 }
 
-// Filled by itself: news of the agent must not redraw a report being written.
-const agentLine = h('p', { class: 'dim' });
+// Filled by itself, here and on the Implementation page: news of the agent must not redraw a report being written.
+export const agentLine = h('p', { class: 'dim' });
 export function drawAgentLine() {
   const { agent } = state;
   const ago = Math.round((Date.now() - Date.parse(agent?.seen ?? '')) / 60e3);
