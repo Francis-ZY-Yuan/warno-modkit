@@ -18,11 +18,12 @@ from urllib.parse import quote
 
 import httpx
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.studio import agent_status, library
+from modkit.studio import agent_status, library, mapview
 from modkit.studio.__main__ import DEFAULT_PORT
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import HOST
@@ -111,6 +112,16 @@ class StudioApi:
             raise ToolError(error or f"WARNO Studio answered {answer.status_code}")
         return data
 
+    def picture(self, map_id: str, kind: str) -> bytes:
+        try:
+            answer = self.http.get(f"/api/maps/{quote(map_id, safe='')}/picture", params={"kind": kind},
+                                   headers=agent_status.header(self.agent))
+        except httpx.HTTPError as exc:
+            raise ToolError(f"the map's picture could not be read ({type(exc).__name__}): is the studio running?") from None
+        if not answer.is_success:
+            raise ToolError("the studio has no picture of this map: the modder's WARNO is not set up in it")
+        return answer.content
+
 
 def in_brief(trial: dict) -> dict:
     """A trial without what went well: the play sheet has its own tool, and a build logs hundreds of passed gates."""
@@ -155,6 +166,34 @@ def create_server(http: httpx.Client) -> MCPServer:
     @server.tool(annotations=READS, description=ABOUT["list_maps"])
     def list_maps() -> list[dict[str, Any]]:
         return api.call("GET", "/maps")
+
+    @server.tool(annotations=READS, structured_output=False, description="A picture of the Operation's map, or of a part "
+                 "of it, north up, with a grid numbered in the minimap pixels that every position is given in, and the "
+                 "document's zones (blue the player's, red the enemy's) and points. Look at the whole map first, then "
+                 "at each part you place something in.")
+    def view_map(op: Op, box: Annotated[list[float] | None, Field(
+            min_length=4, max_length=4, description="The part to show: x0, y0, x1, y1. Left out, the whole map.")] = None,
+            picture: Annotated[Literal["roads", "satellite"], Field(
+                description="roads: roads, towns and forests, drawn. satellite: the ground itself.")] = "roads",
+            draft_points: Annotated[dict[str, tuple[float, float]] | None, Field(
+                description="Places you are thinking of, by name, to see where they fall: {name: [x, y]}.")] = None,
+            draft_rings: Annotated[dict[str, list[tuple[float, float]]] | None, Field(
+                description="The same for areas: {name: [[x, y], ...]}.")] = None) -> list[Any]:
+        doc = api.call("GET", path(op))["doc"]
+        on = next((m for m in api.call("GET", "/maps") if m["id"] == doc["map"]["stock"]), None)
+        if on is None:
+            raise ToolError(f"the studio does not know the map {doc['map']['stock']!r}")
+        png = api.picture(on["id"], "Minimap" if picture == "roads" else "Preview")
+        rings = [(z["label"] or z["id"], mapview.PLAYER if z["side"] == "player" else mapview.ENEMY, z["ring"])
+                 for z in doc["zones"] if z["ring"]] + [(n, mapview.DRAFT, r) for n, r in (draft_rings or {}).items() if r]
+        marks = {p["id"]: (mapview.POINT, p["at"]) for p in doc["points"]} \
+            | {n: (mapview.DRAFT, at) for n, at in (draft_points or {}).items()}
+        try:
+            image, about = mapview.view(png, (on["size"][0], on["size"][1]), box, rings, marks)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        return [Image(data=image, format="png"), f"x {about['box'][0]} to {about['box'][2]}, y {about['box'][1]} to "
+                f"{about['box'][3]}; a grid line every {about['grid']}; {about['pixels_per_unit']} picture pixels to one."]
 
     @server.tool(annotations=READS, description=ABOUT["search_units"])
     def search_units(q: str = "", side: Literal["NATO", "PACT"] | None = None, nation: Nation = None,
