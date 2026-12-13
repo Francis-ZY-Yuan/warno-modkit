@@ -7,61 +7,59 @@ import { set } from './editors.js';
 import { copy } from './agent.js';
 import { agentLine, drawAgentLine } from './build.js';
 import { hasDesign, oldStudio, stepOf } from './route.js';
+import { t, told } from './i18n.js';
 
-const KINDS = [
-  ['recipe', 'Recipe', 'Built from settings: a point to hold, with waves and messages at set times.'],
-  ['code', 'Code', 'A Python package of its own, for what a recipe cannot do. Your agent writes it.'],
-];
+const KINDS = ['recipe', 'code'];   // in words: implementation.<kind>, and its .says and .set
 const path = key => ['implementation', key];
 
-const picker = now => h('div', { class: 'kinds', role: 'group', 'aria-label': 'How it is implemented' }, KINDS.map(([kind, name, says]) =>
-  button([h('b', {}, name), h('small', {}, says)], () => { if (now !== kind) set(path('kind'), kind, `Implement it as ${kind === 'code' ? 'code' : 'a recipe'}`); },
+const picker = now => h('div', { class: 'kinds', role: 'group', 'aria-label': t('implementation.how') }, KINDS.map(kind =>
+  button([h('b', {}, t(`implementation.${kind}`)), h('small', {}, t(`implementation.${kind}.says`))], () => { if (now !== kind) set(path('kind'), kind, t(`implementation.${kind}.set`)); },
     now === kind ? 'shown' : '', { 'data-key': `kind-${kind}`, 'aria-pressed': String(now === kind) })));
 
-const named = identity => (key, says) => field(`identity-${key}`, identity[key], v => { set(['identity', key], v.trim(), `The ${says} is ${v.trim()}`); return true; },
-  { required: true, spellcheck: 'false', 'aria-label': `The ${says}`, 'data-ptr': `/identity/${key}` });
+const named = identity => (key, says) => field(`identity-${key}`, identity[key], v => { set(['identity', key], v.trim(), t('edit.value', { what: says, value: v.trim() })); return true; },
+  { required: true, spellcheck: 'false', 'aria-label': says, 'data-ptr': `/identity/${key}` });
 
 function recipe({ flow, identity }) {
   const name = named(identity);
   const faults = (stepOf('implementation')?.problems ?? []).filter(f => f.where?.startsWith('/flow'));
-  return [h('h3', {}, 'The mission: hold a place'),
-    faults.length > 0 && h('ul', { class: 'advice faults' }, faults.map(f => h('li', {}, f.message))),
+  return [h('h3', {}, t('implementation.hold')),
+    faults.length > 0 && h('ul', { class: 'advice faults' }, faults.map(f => h('li', {}, told(f.message)))),
     missionPanel(flow),
-    h('h3', {}, 'What happens, in order'),
-    !flow.beats.length && h('p', { class: 'dim' }, 'No waves or messages yet. Times count from the start of the battle.'),
+    h('h3', {}, t('implementation.order')),
+    !flow.beats.length && h('p', { class: 'dim' }, t('implementation.noBeats')),
     beatTable({ flow }),
-    h('h3', {}, 'The mod'),
-    h('dl', { class: 'facts' }, h('dt', {}, 'Mod folder'), h('dd', {}, name('mod_folder', 'mod folder')), h('dt', {}, 'Scenario'), h('dd', {}, name('scenario', 'scenario')))];
+    h('h3', {}, t('implementation.mod')),
+    h('dl', { class: 'facts' }, h('dt', {}, t('modFolder')), h('dd', {}, name('mod_folder', t('modFolder'))), h('dt', {}, t('scenario')), h('dd', {}, name('scenario', t('scenario'))))];
 }
 
 function code({ implementation: { package: name, content }, identity }) {
-  const ask = `In the WARNO Studio Operation ${state.opId}, write its implementation as a Python package over modkit.ops, from the brief, phases, objectives, endings and marks in its document. Start with get_workflow and get_operation.`;
-  const text = (key, value, props) => field(`implementation-${key}`, value, v => { set(path(key), v.trim(), `Implementation, ${key}: ${v.trim() || 'cleared'}`); return true; },
+  const ask = t('implementation.ask', { op: state.opId });
+  const text = (key, value, props) => field(`implementation-${key}`, value, v => { set(path(key), v.trim(), v.trim() ? t('edit.value', { what: t(`implementation.${key}`), value: v.trim() }) : t('edit.cleared', { what: t(`implementation.${key}`) })); return true; },
     { spellcheck: 'false', 'data-ptr': `/implementation/${key}`, ...props });
   const same = named(identity);   // the build refuses a package that names them otherwise than the document does
   drawAgentLine();
   return [
-    h('div', { class: 'notice' }, h('p', {}, h('b', {}, 'Your agent writes this over MCP.'), ' It reads the design from the steps before this one.'),
-      agentLine, button('Copy the request', () => copy(ask, 'Copied. Paste it to your agent.'), '', { 'data-key': 'copy-implement' })),
-    h('h3', {}, 'Where it lives'),
+    h('div', { class: 'notice' }, h('p', {}, h('b', {}, t('implementation.writes')), ' ', t('implementation.reads')),
+      agentLine, button(t('copyRequest'), () => copy(ask, t('copied.agent')), '', { 'data-key': 'copy-implement' })),
+    h('h3', {}, t('implementation.where')),
     h('div', { class: 'under' },
-      h('label', {}, h('span', { class: 'dim' }, 'Package'), text('package', name, { pattern: '[A-Za-z_][A-Za-z0-9_]*', placeholder: 'Not named yet', title: 'A plain Python name: letters, digits and _' })),
-      h('label', {}, h('span', { class: 'dim' }, 'Content'), text('content', content, { placeholder: 'The only one', title: 'A key of the package’s CONTENTS. Empty: the only one' }))),
-    h('pre', {}, [[`${state.opId}/`, 'the Operation’s own repository'], ['  operation.json', 'the design, which you edit here'], [`  code/${name || '<package>'}/`, 'the package'],
-      ['    __init__.py', 'CONTENTS and profile()']].map(([file, says], i, all) => `${file.padEnd(Math.max(...all.map(x => x[0].length)) + 4)}${says}`).join('\n')),
-    h('h3', {}, 'What it must provide'),
+      h('label', {}, h('span', { class: 'dim' }, t('implementation.package')), text('package', name, { pattern: '[A-Za-z_][A-Za-z0-9_]*', placeholder: t('implementation.package.none'), title: t('implementation.package.rule') })),
+      h('label', {}, h('span', { class: 'dim' }, t('implementation.content')), text('content', content, { placeholder: t('implementation.content.one'), title: t('implementation.content.rule') }))),
+    h('pre', {}, [[`${state.opId}/`, t('implementation.repo')], ['  operation.json', t('implementation.design')], [`  code/${name || '<package>'}/`, t('implementation.thePackage')],
+      ['    __init__.py', t('implementation.init')]].map(([file, says], i, all) => `${file.padEnd(Math.max(...all.map(x => x[0].length)) + 4)}${says}`).join('\n')),
+    h('h3', {}, t('implementation.provides')),
     h('dl', { class: 'facts' },
-      h('dt', {}, h('code', {}, 'CONTENTS')), h('dd', {}, 'By name, a function for each content that returns a modkit.ops Content.'),
-      h('dt', {}, h('code', {}, 'profile()')), h('dd', {}, 'The Operation’s modkit.ops OpProfile.'),
-      h('dt', {}, 'Mod name'), h('dd', {}, same('mod_folder', 'mod name'), h('span', { class: 'at' }, 'the same in the code and here')),
-      h('dt', {}, 'Scenario'), h('dd', {}, same('scenario', 'scenario'), h('span', { class: 'at' }, 'the same in the code and here'))),
-    h('p', { class: 'caution' }, 'Building it runs its code on this computer. Nothing of it runs when you open, import or check the Operation.'),
-    h('div', { class: 'btns' }, button('Go to Build and trial', () => update({ tab: 'build' }), '', { 'data-key': 'to-build' }))];
+      h('dt', {}, h('code', {}, 'CONTENTS')), h('dd', {}, t('implementation.contents')),
+      h('dt', {}, h('code', {}, 'profile()')), h('dd', {}, t('implementation.profile')),
+      h('dt', {}, t('modName')), h('dd', {}, same('mod_folder', t('modName')), h('span', { class: 'at' }, t('implementation.same'))),
+      h('dt', {}, t('scenario')), h('dd', {}, same('scenario', t('scenario')), h('span', { class: 'at' }, t('implementation.same')))),
+    h('p', { class: 'caution' }, t('implementation.runs')),
+    h('div', { class: 'btns' }, button(t('implementation.toBuild'), () => update({ tab: 'build' }), '', { 'data-key': 'to-build' }))];
 }
 
 export function drawImplementation(el) {
   const { doc } = state;
   if (!hasDesign(doc)) { refresh(el, oldStudio()); return; }
   const { kind } = doc.implementation;
-  refresh(el, h('h2', {}, 'Implementation'), picker(kind), kind === 'code' ? code(doc) : recipe(doc));
+  refresh(el, h('h2', {}, t('step.implementation')), picker(kind), kind === 'code' ? code(doc) : recipe(doc));
 }

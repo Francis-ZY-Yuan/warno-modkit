@@ -2,6 +2,7 @@
 // drags is remembered in this browser, separately for a wide and a narrow window.
 import { $, h, button, refresh } from './dom.js';
 import { state, update } from './store.js';
+import { t } from './i18n.js';
 
 const TWO_ROWS = 1400; // below: the tabs get a row of their own
 const NARROW = 1100;   // below: the left panel starts as a rail
@@ -38,15 +39,16 @@ export function applyLayout() {
   at.toggle('drawer', isDrawer());
   at.toggle('left-shut', !leftOpen());
   at.toggle('right-shut', !rightOpen());
+  $('grip').setAttribute('aria-label', t('layout.grip'));
   if (!state.doc) return;
   at.toggle('off-map', state.tab !== 'map');   // the phases and layers on the left are the map's
   const alone = state.doc.implementation?.kind === 'code';   // the checks have the strip to themselves: no flow
   const tall = saved[stripKey()] ?? (alone ? 120 : width() < STACK ? 200 : 148);
   document.body.style.setProperty('--strip', `${limit(tall)}px`);
   refresh($('righthead'), button(rightOpen() ? '»' : '«', toggleRight, 'bare fold', { 'data-key': 'fold-right',
-    'aria-expanded': String(rightOpen()), 'aria-label': `${rightOpen() ? 'Hide' : 'Show'} the inspector, proposals and comments`,
-    title: `${rightOpen() ? 'Hide' : 'Show'} the inspector, proposals and comments` }),
-  !rightOpen() && h('span', { class: 'side' }, 'Inspector and proposals'));
+    'aria-expanded': String(rightOpen()), 'aria-label': rightOpen() ? t('layout.hideRight') : t('layout.showRight'),
+    title: rightOpen() ? t('layout.hideRight') : t('layout.showRight') }),
+  !rightOpen() && h('span', { class: 'side' }, t('layout.right')));
 }
 
 // The bar above the flow: drag it, or use the arrow keys; a double click puts the height back.

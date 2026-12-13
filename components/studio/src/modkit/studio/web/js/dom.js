@@ -1,5 +1,7 @@
 // Building and refreshing elements. Text always goes in as text nodes, never as markup: document text, unit names
 // and AI replies are all data.
+import { t } from './i18n.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 function fill(el, props, children) {
@@ -59,7 +61,7 @@ export function field(key, value, commit, props = {}) {
 // options: values, or [value, text] pairs. A current value that is not offered is still shown.
 export function choice(key, value, options, commit, props = {}) {
   const pairs = options.map(o => (Array.isArray(o) ? o : [o, o]));
-  if (!pairs.some(([v]) => v === value)) pairs.unshift([value ?? '', value ? `${value} (missing)` : '(none)']);
+  if (!pairs.some(([v]) => v === value)) pairs.unshift([value ?? '', value ? t('missing', { value }) : t('none')]);
   return h('select', { 'data-key': key, onchange: e => commit(e.target.value), ...props },
     pairs.map(([v, text]) => h('option', { value: v, selected: v === value }, text)));
 }

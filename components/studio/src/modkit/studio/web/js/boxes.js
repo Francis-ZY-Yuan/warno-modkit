@@ -39,6 +39,7 @@ export const ringOn = (ring, box) => {
 };
 
 export const sized = ([x0, y0, x1, y1]) => `${Math.round(x1 - x0)} × ${Math.round(y1 - y0)} px`;
+export const placed = at => `x ${Math.round(at[0])}, y ${Math.round(at[1])}`;
 
 // ---- the playable area: the map's own, or a cut of it, which must be one of the boxes the map allows
 

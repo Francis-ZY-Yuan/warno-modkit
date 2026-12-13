@@ -7,6 +7,7 @@ import { same } from './doc.js';
 import { handle, square } from './shapes.js';
 import { nameOf, symbolUrl, unitOf } from './units.js';
 import { colourOf, half, markOf, marksOf, phaseNow, showsIn, sideColours, sideOfStyle, stops, tint } from './marks.js';
+import { t } from './i18n.js';
 
 // `k`: screen px to a map px. `area`: the box that is played on, by which the authoring page sizes its shapes.
 export function planLayer({ toScreen, k, area, draft }) {
@@ -74,7 +75,7 @@ export function planLayer({ toScreen, k, area, draft }) {
     const chosen = !cls && sel?.type === 'mark' && sel.id === m.id;
     const colour = colourOf(doc, m);
     const hit = part => (cls ? {} : { 'data-hit': 'mark', 'data-id': m.id, ...(part && { 'data-part': part }) });
-    const body = m.kind === 'label' ? words(m.at, m.text || '(no text)', m.size === 'large' ? 'large' : 'small', hit())
+    const body = m.kind === 'label' ? words(m.at, m.text || t('mark.noText'), m.size === 'large' ? 'large' : 'small', hit())
       : { arrow, arc, ring, units, burst }[m.kind](m, hit(), chosen);
     const at = marksOf(doc).findIndex(it => it.id === m.id);
     return s('g', { class: `mark ${cls}${chosen ? ' sel' : ''}${showsIn(m, phase) ? '' : ' away'}`, 'data-ptr': !cls && at >= 0 ? pointer('marks', at) : null,
@@ -92,15 +93,15 @@ export function planLayer({ toScreen, k, area, draft }) {
     if (!m) return [];
     const grip = (at, part, title) => handle(toScreen(at), square(toScreen(at), sel.part === part ? 'corner sel' : 'corner'),
       { 'data-hit': 'mark', 'data-id': m.id, 'data-part': part }, title);
-    if (m.kind === 'ring') return m.r ? [grip([m.at[0] + m.r, m.at[1]], 'r', 'Resize the circle')] : [];
+    if (m.kind === 'ring') return m.r ? [grip([m.at[0] + m.r, m.at[1]], 'r', t('handle.ring'))] : [];
     if (m.kind !== 'arrow' && m.kind !== 'arc') return [];
     const all = stops(m);
     const mids = moving || m.kind === 'arc' || !m.to ? [] : all.slice(1).map((p, i) => {
       const [cx, cy] = toScreen(half(all[i], p));
       const long = Math.hypot(...[0, 1].map(axis => toScreen(all[i])[axis] - toScreen(p)[axis])) >= 60;
-      return long && handle([cx, cy], s('circle', { cx, cy, r: 5, class: 'mid' }), { 'data-hit': 'mark', 'data-id': m.id, 'data-part': `mid:${i}` }, 'Add a bend');
+      return long && handle([cx, cy], s('circle', { cx, cy, r: 5, class: 'mid' }), { 'data-hit': 'mark', 'data-id': m.id, 'data-part': `mid:${i}` }, t('handle.bend.add'));
     });
-    return [...mids, grip(m.at, 'at', 'Start'), ...(m.via ?? []).map((p, i) => grip(p, `via:${i}`, 'Bend')), m.to && grip(m.to, 'to', 'End')];
+    return [...mids, grip(m.at, 'at', t('handle.start')), ...(m.via ?? []).map((p, i) => grip(p, `via:${i}`, t('handle.bend'))), m.to && grip(m.to, 'to', t('handle.end'))];
   }
 
   // What a proposal adds or changes, and what it takes away.

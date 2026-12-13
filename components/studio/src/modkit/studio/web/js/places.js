@@ -3,8 +3,10 @@
 import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
 import { state, update, edit, select, fail } from './store.js';
+import { placed } from './boxes.js';
 import { look, nameOf } from './agent.js';
 import { placeNext, placing } from './map.js';
+import { t } from './i18n.js';
 
 const key = name => name.replace(/[\W_]+/g, ' ').trim().toLowerCase().replace(/^the /, '');   // as places.py reads a name
 const here = name => state.doc.points.find(p => [p.label, p.id].some(x => x && key(x) === key(name)));
@@ -17,7 +19,7 @@ export function placeAt(name, at) {
   const stem = name.toUpperCase().normalize('NFKD').replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'PLACE';
   let id = stem;
   for (let n = 2; taken.has(id); n += 1) id = `${stem}_${n}`;
-  edit(`Show where ${name} is`, () => [{ op: 'add', path: '/points/-', value: { id, at, label: name } }]);
+  edit(t('edit.place', { name }), () => [{ op: 'add', path: '/points/-', value: { id, at, label: name } }]);
   const next = asked().find(q => key(q.name) !== key(name));
   if (next) placeNext(next.name); else select({ type: 'point', id });
 }
@@ -28,15 +30,15 @@ async function notHere(name) {
 
 const show = name => () => { update({ tab: 'map', sel: null, layers: { ...state.layers, Points: true } }); placeNext(placing() === name ? null : name); };
 const acts = (name, main) => h('div', { class: 'btns' },
-  button(placing() === name ? 'Click the map…' : 'Show it on the map', show(name), placing() === name ? 'on' : main, { 'data-key': `place-${key(name)}` }),
-  button('Not on this map', () => notHere(name), '', { 'data-key': `nowhere-${key(name)}` }));
+  button(placing() === name ? t('places.click') : t('places.show'), show(name), placing() === name ? 'on' : main, { 'data-key': `place-${key(name)}` }),
+  button(t('places.notHere'), () => notHere(name), '', { 'data-key': `nowhere-${key(name)}` }));
 
 // The agent's questions, in the right panel on every step.
 export function drawQuestions(el) {
   const open = asked();
   el.hidden = !open.length;
-  refresh(el, open.length > 0 && h('h5', {}, 'Your AI asks', h('span', { class: 'count' }, String(open.length))),
-    open.map(q => h('div', { class: 'prop', 'data-key': `question-${q.id}` }, h('b', {}, `Where is ${q.name}?`),
+  refresh(el, open.length > 0 && h('h5', {}, t('places.asks'), h('span', { class: 'count' }, String(open.length))),
+    open.map(q => h('div', { class: 'prop', 'data-key': `question-${q.id}` }, h('b', {}, t('places.where', { name: q.name })),
       q.why && h('div', {}, q.why), h('div', { class: 'dim' }, nameOf(q.author)), acts(q.name, 'go'))));
 }
 
@@ -44,9 +46,9 @@ export function drawQuestions(el) {
 export function placeList() {
   const { doc, sel } = state;
   const wanted = [...new Set([...asked().map(q => q.name), ...unplaced()])];
-  return [h('h5', {}, 'Places', wanted.length > 0 && h('span', { class: 'count', title: 'Names with no place on the map' }, String(wanted.length))),
-    wanted.map(name => h('div', { class: 'lost' }, h('b', {}, name), h('small', {}, asked().some(q => q.name === name) ? 'Your AI asks where it is' : 'Named in the design'), acts(name))),
-    doc.points.map((p, i) => button([p.label || p.id, h('small', {}, `x ${Math.round(p.at[0])}, y ${Math.round(p.at[1])}`)],
+  return [h('h5', {}, t('places'), wanted.length > 0 && h('span', { class: 'count', title: t('places.lost') }, String(wanted.length))),
+    wanted.map(name => h('div', { class: 'lost' }, h('b', {}, name), h('small', {}, asked().some(q => q.name === name) ? t('places.askedFor') : t('places.named')), acts(name))),
+    doc.points.map((p, i) => button([p.label || p.id, h('small', {}, placed(p.at))],
       () => select({ type: 'point', id: p.id }), sel?.type === 'point' && sel.id === p.id ? 'beat on' : 'beat', { 'data-key': `place-at-${p.id}`, 'data-ptr': `/points/${i}` })),
     h('form', { class: 'add', onsubmit: e => {
       e.preventDefault();
@@ -55,5 +57,5 @@ export function placeList() {
       e.target.elements.place.value = '';
       const there = here(name);
       if (there) select({ type: 'point', id: there.id }); else show(name)();
-    } }, h('input', { name: 'place', 'data-key': 'place-name', placeholder: 'Name a place', 'aria-label': 'The name of a place to show on the map', maxlength: 60, autocomplete: 'off' }))];
+    } }, h('input', { name: 'place', 'data-key': 'place-name', placeholder: t('places.add'), 'aria-label': t('places.add.label'), maxlength: 60, autocomplete: 'off' }))];
 }

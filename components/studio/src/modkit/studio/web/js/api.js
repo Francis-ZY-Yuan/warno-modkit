@@ -1,4 +1,6 @@
 // The HTTP API, one function per route.
+import { gameLanguage, t } from './i18n.js';
+
 async function call(method, path, body) {
   let res;
   try {
@@ -8,7 +10,7 @@ async function call(method, path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error('The studio server does not answer. Is it still running?');
+    throw new Error(t('api.down'));
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -26,10 +28,10 @@ export const maps = () => call('GET', '/maps');
 export const pictureUrl = id => `api/maps/${encodeURIComponent(id)}/picture?kind=Preview`;
 export const cuts = id => call('GET', `/maps/${encodeURIComponent(id)}/cuts`);
 export const stockZones = id => call('GET', `${op(id)}/stock-zones`);
-export const unit = id => call('GET', `/units/${encodeURIComponent(id)}`);
+export const unit = id => call('GET', `/units/${encodeURIComponent(id)}?lang=${gameLanguage()}`);
 export const symbols = () => call('GET', '/symbols');
-export const units = () => call('GET', '/units?limit=5000');   // all of them
-export const unitFacets = () => call('GET', '/units/facets');
+export const units = () => call('GET', `/units?limit=5000&lang=${gameLanguage()}`);   // all of them
+export const unitFacets = () => call('GET', `/units/facets?lang=${gameLanguage()}`);
 export const ops = () => call('GET', '/ops');
 export const createOp = (name, map) => call('POST', '/ops', { name, map });
 export const getOp = id => call('GET', op(id));

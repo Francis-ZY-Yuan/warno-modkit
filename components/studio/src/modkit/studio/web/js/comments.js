@@ -5,10 +5,9 @@ import { h, button, refresh, toast } from './dom.js';
 import { state, update, fail } from './store.js';
 import { copy, look, nameOf } from './agent.js';
 import { fromClient, toClient } from './map.js';
-import { TABS } from './route.js';
+import { tabs } from './route.js';
+import { t } from './i18n.js';
 
-const RESTART = 'This studio was started before it could keep comments. Stop it in its terminal (Ctrl+C), start it again, '
-  + 'and reload this page.';
 const HERE = 'studio.comments.list';   // where the list was dragged to
 
 const all = () => state.talk?.comments ?? [];
@@ -86,7 +85,7 @@ function placeOf(anchor) {
 
 async function save() {
   const text = box.field.value.trim();
-  if (!text) { toast('Write something first, or press Esc.'); return; }
+  if (!text) { toast(t('comments.empty')); return; }
   const mine = box;
   const { comment, draft, edit } = mine;
   try {
@@ -96,7 +95,7 @@ async function save() {
     if (draft) closeBox();
     else openBox({ comment: done });
   } catch (error) {   // the note stays open, with what was typed
-    if ([404, 405].includes(error.status) && !edit && (draft || all().some(c => c.id === comment.id))) toast(RESTART); else fail(error);
+    if ([404, 405].includes(error.status) && !edit && (draft || all().some(c => c.id === comment.id))) toast(t('comments.old')); else fail(error);
   }
 }
 
@@ -112,7 +111,7 @@ async function setStatus(c) {
 }
 
 async function remove(c) {
-  if (!confirm(`Delete comment ${c.n}?`)) return;
+  if (!confirm(t('comments.delete.ask', { n: c.n }))) return;
   try {
     await api.deleteComment(c.id);
     if (box?.comment?.id === c.id) closeBox();
@@ -132,7 +131,7 @@ function drawThread() {
 
 function openBox(what) {
   const { comment: c, draft, edit } = what;
-  const field = h('textarea', { 'aria-label': c && !edit ? 'Reply' : 'Comment', placeholder: c && !edit ? 'Reply. Enter sends it' : 'Enter saves, Shift+Enter starts a new line',
+  const field = h('textarea', { 'aria-label': c && !edit ? t('comments.reply') : t('bar.comment'), placeholder: c && !edit ? t('comments.reply.help') : t('comments.write.help'),
     value: edit ? c.text : '',
     onkeydown: e => {
       e.stopPropagation();
@@ -142,12 +141,12 @@ function openBox(what) {
   box = { ...what, field };
   const about = (c ?? draft).element_text;
   if (c) drawThread();
-  note.replaceChildren(h('div', { class: 'top' }, h('b', {}, c ? `Comment ${c.n}` : 'New comment'), button('✕', closeBox, 'bare', { 'aria-label': 'Close' })),
+  note.replaceChildren(h('div', { class: 'top' }, h('b', {}, c ? t('comments.n', { n: c.n }) : t('comments.new')), button('✕', closeBox, 'bare', { 'aria-label': t('comments.close') })),
     about ? h('div', { class: 'dim about' }, about) : '', ...(c ? [thread] : []), field,
-    h('div', { class: 'btns' }, button(c && !edit ? 'Reply' : 'Save', save, 'go'),
-      ...(edit ? [button('Cancel', () => openBox({ comment: box.comment }))] : c ? [
-        button(c.status === 'open' ? 'Resolve' : 'Reopen', () => { const now = box.comment; closeBox(); setStatus(now); }),
-        button('Edit', () => openBox({ comment: box.comment, edit: true }), 'bare'), button('Delete', () => remove(box.comment), 'bare')] : [button('Cancel', closeBox)])));
+    h('div', { class: 'btns' }, button(c && !edit ? t('comments.reply') : t('save'), save, 'go'),
+      ...(edit ? [button(t('cancel'), () => openBox({ comment: box.comment }))] : c ? [
+        button(c.status === 'open' ? t('comments.resolve') : t('comments.reopen'), () => { const now = box.comment; closeBox(); setStatus(now); }),
+        button(t('edit'), () => openBox({ comment: box.comment, edit: true }), 'bare'), button(t('delete'), () => remove(box.comment), 'bare')] : [button(t('cancel'), closeBox)])));
   note.hidden = false;
   thread.scrollTop = thread.scrollHeight;
   place();
@@ -164,7 +163,7 @@ function closeBox() {
 function dropPin(x, y) {
   const el = document.elementsFromPoint(x, y).find(e => !ours(e));
   if (!el || el === document.documentElement || el === document.body) return;
-  if (missing()) { toast(RESTART); return; }
+  if (missing()) { toast(t('comments.old')); return; }
   openBox({ draft: { tab: tab(), op: state.opId, head: state.head, anchor: anchorAt(el, x, y), element_text: textOf(el),
     viewport: [innerWidth, innerHeight] } });
 }
@@ -191,7 +190,7 @@ function place() {
 
 function pinOf(c, n) {
   const el = h('div', { class: `pin ${c.status ?? 'draft'}` },
-    h('button', { type: 'button', 'aria-label': `Comment ${n}${c.id && answered(c) ? ', with an answer from the AI' : ''}`, class: c.id && answered(c) ? 'answered' : null, onclick: () => { if (c.id) openBox({ comment: c }); } }, String(n)),
+    h('button', { type: 'button', 'aria-label': c.id && answered(c) ? t('comments.answered', { n: String(n) }) : t('comments.n', { n: String(n) }), class: c.id && answered(c) ? 'answered' : null, onclick: () => { if (c.id) openBox({ comment: c }); } }, String(n)),
     c.text && h('span', {}, c.id && answered(c) ? c.replies.at(-1).text : c.text));
   el.anchor = c.anchor;
   return el;
@@ -200,11 +199,11 @@ function pinOf(c, n) {
 function show(c) {
   if (!state.commenting) update({ commenting: true });
   if (c.anchor.map) {
-    if (!placeOf(c.anchor)) toast('That place is outside the part of the map on screen. Press Fit to see it.');
+    if (!placeOf(c.anchor)) toast(t('comments.outside'));
   } else {
     const el = elementOf(c.anchor);
     if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
-    else toast('What this comment was pinned to is not on screen now.');
+    else toast(t('comments.gone'));
   }
   openBox({ comment: c });
 }
@@ -213,21 +212,21 @@ function drawList(el, floating) {
   const file = state.talk?.file;
   const mine = all().filter(c => (c.op ?? null) === (state.opId ?? null));
   const here = mine.filter(shownHere);
-  const others = Object.entries(TABS).map(([id, name]) => [id, name, mine.filter(c => c.tab === id && id !== tab()).length]).filter(x => x[2]);
+  const others = Object.entries(tabs()).map(([id, name]) => [id, name, mine.filter(c => c.tab === id && id !== tab()).length]).filter(x => x[2]);
   const open = here.filter(c => c.status === 'open').length;
   refresh(el,
-    h(floating ? 'div' : 'h5', { class: 'grab' }, floating ? h('b', {}, 'Comments') : 'Comments', open > 0 && h('span', { class: 'count' }, String(open)),
-      floating && button('✕', toggle, 'bare', { 'aria-label': 'Leave comment mode' })),
-    missing() ? h('p', { class: 'bad' }, RESTART) : [
+    h(floating ? 'div' : 'h5', { class: 'grab' }, floating ? h('b', {}, t('comments')) : t('comments'), open > 0 && h('span', { class: 'count' }, String(open)),
+      floating && button('✕', toggle, 'bare', { 'aria-label': t('comments.leave') })),
+    missing() ? h('p', { class: 'bad' }, t('comments.old')) : [
       h('div', { class: 'all' }, here.length
         ? here.map(c => h('button', { type: 'button', class: `one ${c.status}`, 'data-key': `comment-${c.id}`, onclick: () => show(c) },
           h('i', {}, String(c.n)), h('span', {}, c.text,
             answered(c) ? h('small', { class: 'answer' }, `${nameOf(c.replies.at(-1).author)}: ${c.replies.at(-1).text}`) : c.element_text && h('small', {}, c.element_text))))
-        : h('p', { class: 'dim' }, state.commenting ? 'Click anything to pin a comment to it. Your AI can read it and answer.'
-          : 'Press Comment, then click anything to leave a note your AI can read and answer.')),
+        : h('p', { class: 'dim' }, state.commenting ? t('comments.click')
+          : t('comments.press'))),
       others.length > 0 && h('div', { class: 'else' }, others.map(([id, name, count]) =>
         button(`${name}: ${count}`, () => { closeBox(); update({ tab: id }); }, 'bare'))),
-      file && h('div', { class: 'file' }, h('span', { class: 'dim', title: file }, file), button('Copy path', () => copy(file, 'Path copied.'), 'bare'))]);
+      file && h('div', { class: 'file' }, h('span', { class: 'dim', title: file }, file), button(t('comments.copyPath'), () => copy(file, t('copied.path')), 'bare'))]);
 }
 
 export const drawTalk = el => drawList(el, false);
@@ -253,7 +252,7 @@ export function drawComments() {
 // ---- the mode
 
 export function toggle() {
-  if (state.commenting && box?.field.value.trim() && box.draft && !confirm('Leave without saving this comment?')) return;
+  if (state.commenting && box?.field.value.trim() && box.draft && !confirm(t('comments.leave.ask'))) return;
   if (box) closeBox();
   update({ commenting: !state.commenting });
   if (state.commenting) look();

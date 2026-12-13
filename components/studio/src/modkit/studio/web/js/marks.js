@@ -4,14 +4,15 @@ import { edit, select, state, update } from './store.js';
 import { pointer, put } from './patch.js';
 import { same } from './doc.js';
 import { within } from './boxes.js';
+import { t } from './i18n.js';
 
-export const KINDS = { units: 'Unit', arrow: 'Arrow', arc: 'Arc', ring: 'Circle', burst: 'Burst', label: 'Label' };
+export const KINDS = ['units', 'arrow', 'arc', 'ring', 'burst', 'label'];   // in words: mark.<kind>, and mark.<kind>.name for one mark
 export const DRAWN = ['arrow', 'arc', 'ring'];   // drawn by dragging; the others are placed with a click
 const STYLES = { player: '#4e92e3', enemy: '#e2543e', fires: '#e9a53b' };
 
 export const marksOf = doc => doc.marks ?? [];
 export const markOf = (doc, id) => marksOf(doc).find(m => m.id === id);
-export const nameOfMark = m => `${KINDS[m.kind].toLowerCase()} ${m.text || m.unit || m.id}`;
+export const nameOfMark = m => t(`mark.${m.kind}.name`, { name: m.text || m.unit || m.id });
 
 // ---- phases
 
@@ -99,11 +100,11 @@ export function newMark(doc, { kind, style, symbol, unit }, at) {
   const side = sideOfStyle(doc, style) ?? 'player';
   return { id: freeId(doc), kind, at, style, phases: phase === null ? [] : [phase],
     ...(kind === 'units' && (unit || symbol) && { side, ...(unit ? { unit } : { symbol }) }),
-    ...(kind === 'label' && { text: 'New label' }) };
+    ...(kind === 'label' && { text: t('mark.newLabel') }) };
 }
 
 export function addMark(m) {
-  edit(`Add ${nameOfMark(m)}`, () => [{ op: 'add', path: '/marks/-', value: m }]);
+  edit(t('edit.mark.add', { name: nameOfMark(m) }), () => [{ op: 'add', path: '/marks/-', value: m }]);
   select({ type: 'mark', id: m.id });
 }
 
@@ -120,12 +121,12 @@ export function removeMark(id) {
   const m = markOf(state.doc, id);
   if (!m) return;
   select(null);
-  edit(`Delete ${nameOfMark(m)}`, doc => [{ op: 'remove', path: pointer('marks', marksOf(doc).findIndex(it => it.id === id)) }]);
+  edit(t('edit.mark.delete', { name: nameOfMark(m) }), doc => [{ op: 'remove', path: pointer('marks', marksOf(doc).findIndex(it => it.id === id)) }]);
 }
 
 export function removeBend(id, i) {
   const m = markOf(state.doc, id);
   if (m?.kind !== 'arrow' || !m.via?.[i]) return;
   select({ type: 'mark', id });
-  setMark(id, { via: m.via.toSpliced(i, 1) }, `Delete a bend of ${nameOfMark(m)}`);
+  setMark(id, { via: m.via.toSpliced(i, 1) }, t('edit.mark.unbend', { name: nameOfMark(m) }));
 }

@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { toast } from './dom.js';
 import { applied } from './patch.js';
+import { t, told } from './i18n.js';
 
 export const fresh = () => ({
   doc: null, head: null, checks: null, checking: false, opId: null, tab: 'map', sel: null,
@@ -65,7 +66,7 @@ export function updateQuietly(changes) {
 
 export const select = (sel, tab) => update(tab ? { sel, tab } : { sel });
 
-export const fail = error => { console.error(error); toast(error.message); };
+export const fail = error => { console.error(error); toast(told(error.message)); };
 
 // A hand edit shows at once and is sent in the background, one after another; the answer to the last one waiting replaces what is shown.
 let chain = Promise.resolve();
@@ -130,7 +131,7 @@ export function change(request) {
 
 // A hand edit: `make(doc)` returns the patch, or nothing when what it would edit is gone.
 export function edit(message, make) {
-  if (serverMade) { toast('Wait for the change under way to finish, then try again.'); update(); return; }
+  if (serverMade) { toast(t('store.wait')); update(); return; }
   const { opId, doc } = state;
   const steps = make(doc);
   if (!steps?.length) return;

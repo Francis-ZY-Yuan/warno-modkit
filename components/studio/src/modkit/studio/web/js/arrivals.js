@@ -5,14 +5,15 @@ import { edit, select, state } from './store.js';
 import { pointer, put } from './patch.js';
 import { movers, nextId, remove, still } from './editors.js';
 import { boxOf, wholeArea } from './boxes.js';
+import { t } from './i18n.js';
 
-const KINDS = [['land', 'By land'], ['air', 'By air']];
-const ENDS = [['start', 'From'], ['end', 'To']];
+const KINDS = () => [['land', t('arrival.land')], ['air', t('arrival.air')]];
+const ENDS = () => [['start', t('arrival.start')], ['end', t('arrival.end')]];
 export const arrivalsOf = doc => doc.arrivals ?? [];
 export const arrivalOf = (doc, id) => arrivalsOf(doc).find(a => a.id === id);
 
-export function setArrival(a, key, value, what) {
-  edit(`${what} arrival ${a.id}`, doc => {
+export function setArrival(a, key, value, message) {
+  edit(message, doc => {
     const i = arrivalsOf(doc).findIndex(x => x.id === a.id);
     return i < 0 ? null : [put(doc.arrivals[i], key, value, 'arrivals', i)];
   });
@@ -31,42 +32,42 @@ function made(doc, kind) {
 }
 
 const place = (a, end, says) => h('span', { class: 'pair' }, ['x', 'y'].map((axis, n) => field(`arrival-${a.id}-${end}-${axis}`, String(a[end][n]),
-  v => { setArrival(a, end, a[end].with(n, Number(v)), `Move the ${end} of`); return true; }, { type: 'number', required: true, min: 0, step: 'any', 'aria-label': `${says} ${axis}, arrival ${a.id}` })));
+  v => { setArrival(a, end, a[end].with(n, Number(v)), t(`edit.arrival.${end}`, { id: a.id })); return true; }, { type: 'number', required: true, min: 0, step: 'any', 'aria-label': t('arrival.axis', { end: says, axis, id: a.id }) })));
 
 function name(a, i) {
   return field(`arrival-${i}-id`, a.id, typed => {
     const id = typed.trim();
-    if (!id || (id !== a.id && arrivalOf(state.doc, id))) { if (id) toast(`There is an arrival ${id} already.`); return false; }
-    setArrival(a, 'id', id, `Rename to ${id} the`);
+    if (!id || (id !== a.id && arrivalOf(state.doc, id))) { if (id) toast(t('arrival.taken', { id })); return false; }
+    setArrival(a, 'id', id, t('edit.arrival.name', { from: a.id, to: id }));
     if (state.sel?.type === 'arrival' && state.sel.id === a.id) select({ type: 'arrival', id });
     return true;
-  }, { spellcheck: 'false', required: true, pattern: '[A-Za-z][A-Za-z0-9_]*', title: 'Letters, digits and _, a letter first', 'aria-label': 'Name of the arrival' });
+  }, { spellcheck: 'false', required: true, pattern: '[A-Za-z][A-Za-z0-9_]*', title: t('idRule'), 'aria-label': t('arrival.name') });
 }
-const kind = a => choice(`arrival-${a.id}-kind`, a.kind, KINDS, v => setArrival(a, 'kind', v, `${v === 'air' ? 'By air' : 'By land'}:`), { 'aria-label': `Kind of arrival ${a.id}` });
+const kind = a => choice(`arrival-${a.id}-kind`, a.kind, KINDS(), v => setArrival(a, 'kind', v, v === 'air' ? t('edit.arrival.air', { id: a.id }) : t('edit.arrival.land', { id: a.id })), { 'aria-label': t('arrival.kind', { id: a.id }) });
 
 export function removeArrival(a) {
   const i = arrivalsOf(state.doc).findIndex(x => x.id === a.id);
   select(null);
-  edit(`Remove arrival ${a.id}`, doc => (still(doc, ['arrivals', i], a) ? [{ op: 'remove', path: pointer('arrivals', i) }] : null));
+  edit(t('edit.arrival.remove', { id: a.id }), doc => (still(doc, ['arrivals', i], a) ? [{ op: 'remove', path: pointer('arrivals', i) }] : null));
 }
 
-export const arrivalPanel = a => [h('h5', {}, 'Arrival'), row('Name', name(a, arrivalsOf(state.doc).indexOf(a))), row('Kind', kind(a)),
-  ENDS.map(([end, says]) => row(says, place(a, end, says))),
-  h('p', { class: 'dim' }, 'Drag its two ends on the map. It must end in a deployment zone of the player.'),
-  h('div', { class: 'btns' }, button('Delete arrival', () => removeArrival(a)))];
+export const arrivalPanel = a => [h('h5', {}, t('arrival')), row(t('name'), name(a, arrivalsOf(state.doc).indexOf(a))), row(t('kind'), kind(a)),
+  ENDS().map(([end, says]) => row(says, place(a, end, says))),
+  h('p', { class: 'dim' }, t('arrival.help')),
+  h('div', { class: 'btns' }, button(t('arrival.delete'), () => removeArrival(a)))];
 
 export function drawArrivals(doc) {
   const rows = arrivalsOf(doc);
-  const add = (k, text) => button(text, () => { const a = made(state.doc, k); edit(`Add arrival ${a.id}`, () => [{ op: 'add', path: '/arrivals/-', value: a }]); select({ type: 'arrival', id: a.id }); },
+  const add = (k, text) => button(text, () => { const a = made(state.doc, k); edit(t('edit.arrival.add', { id: a.id }), () => [{ op: 'add', path: '/arrivals/-', value: a }]); select({ type: 'arrival', id: a.id }); },
     '', { 'data-key': `arrival-add-${k}` });
-  return [h('h3', {}, 'Arrivals'),
-    h('p', { class: 'dim' }, rows.length ? 'Where units bought after the launch come in. Each ends in a deployment zone of the player.'
-      : doc.deck.length ? 'None of its own, so bought units come in where the map itself lets them. Add both kinds to choose the places yourself.'
-        : 'Where units bought after the launch come in. There is no deck to buy from yet.'),
-    rows.length > 0 && h('table', { class: 'arrivals' }, h('tr', {}, ['Name', 'Kind', 'From (x, y)', 'To (x, y)', ''].map(t => h('th', {}, t))), rows.map((a, i) =>
+  return [h('h3', {}, t('arrivals')),
+    h('p', { class: 'dim' }, rows.length ? t('arrivals.says')
+      : doc.deck.length ? t('arrivals.none')
+        : t('arrivals.noDeck')),
+    rows.length > 0 && h('table', { class: 'arrivals' }, h('tr', {}, [t('name'), t('kind'), t('arrivals.from'), t('arrivals.to'), ''].map(t => h('th', {}, t))), rows.map((a, i) =>
       h('tr', { class: state.sel?.type === 'arrival' && state.sel.id === a.id && 'on', 'data-ptr': pointer('arrivals', i) },
-        h('td', {}, name(a, i)), h('td', {}, kind(a)), ENDS.map(([end, says]) => h('td', {}, place(a, end, says))),
-        h('td', { class: 'act' }, button('On the map', () => select({ type: 'arrival', id: a.id }, 'map'), 'bare', { 'data-key': `arrival-show-${i}` }),
-          movers(['arrivals'], i, rows, `arrival ${a.id}`), remove(['arrivals', i], a, `arrival ${a.id}`))))),
-    h('div', { class: 'btns' }, add('land', 'Add an arrival by land'), add('air', 'Add an arrival by air'))];
+        h('td', {}, name(a, i)), h('td', {}, kind(a)), ENDS().map(([end, says]) => h('td', {}, place(a, end, says))),
+        h('td', { class: 'act' }, button(t('onMap'), () => select({ type: 'arrival', id: a.id }, 'map'), 'bare', { 'data-key': `arrival-show-${i}` }),
+          movers(['arrivals'], i, rows, t('what.arrival', { id: a.id })), remove(['arrivals', i], a, t('what.arrival', { id: a.id })))))),
+    h('div', { class: 'btns' }, add('land', t('arrivals.addLand')), add('air', t('arrivals.addAir')))];
 }

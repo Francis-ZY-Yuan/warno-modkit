@@ -6,6 +6,7 @@ import { state } from './store.js';
 import { pointer } from './patch.js';
 import { refersTo, same, SIDES } from './doc.js';
 import { boxOf, gripAt, GRIPS, isBox, sameBox, sized } from './boxes.js';
+import { t } from './i18n.js';
 
 export const middle = ring => [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length);
 
@@ -94,7 +95,7 @@ export function overlay({ toScreen, draft, cuts, offer, playable, area, size: sh
     }
     const mids = draft ? [] : ring.map((p, i) => {
       const [cx, cy] = toScreen(middle([p, ring[(i + 1) % ring.length]]));
-      return handle([cx, cy], s('circle', { cx, cy, r: 5, class: 'mid' }), hit('mid', { 'data-corner': i + 1 }), 'Add a corner');
+      return handle([cx, cy], s('circle', { cx, cy, r: 5, class: 'mid' }), hit('mid', { 'data-corner': i + 1 }), t('corner.add'));
     });
     return [...mids, ...ring.map((p, i) =>
       handle(toScreen(p), square(toScreen(p), sel.corner === i ? 'corner sel' : 'corner'), hit('corner', { 'data-corner': i })))];
@@ -133,12 +134,12 @@ export function overlay({ toScreen, draft, cuts, offer, playable, area, size: sh
   function arrival(a, cls) {
     const [x, y] = toScreen(middle([a.start, a.end]));
     return s('g', { 'data-ptr': cls === 'arrival' && pointer('arrivals', doc.arrivals.findIndex(x => x.id === a.id)) }, arrows([a.start, a.end], `${cls} ${a.kind}`),
-      s('text', { x: x + 8, y: y - 8 }, `${a.id} (${cls === 'proposed' ? 'proposed, ' : ''}${a.kind})`));
+      s('text', { x: x + 8, y: y - 8 }, cls === 'proposed' ? t('proposed', { name: a.id }) : t('style.of', { name: a.id, side: t(`arrival.${a.kind}`) })));
   }
 
   const arrivalHandles = a => ['start', 'end'].map(part => {
     const at = toScreen(arrivalNow(a)[part]);
-    return handle(at, square(at, `corner${chosen('arrival', a.id) ? ' sel' : ''}`), { 'data-hit': 'arrival', 'data-id': a.id, 'data-part': part }, `The ${part} of arrival ${a.id}`);
+    return handle(at, square(at, `corner${chosen('arrival', a.id) ? ' sel' : ''}`), { 'data-hit': 'arrival', 'data-id': a.id, 'data-part': part }, t(`arrival.${part}.of`, { id: a.id }));
   });
 
   // Where a wave drives: from its spawn along its route, which left empty is the point the mission holds.
@@ -160,8 +161,8 @@ export function overlay({ toScreen, draft, cuts, offer, playable, area, size: sh
       cuts && s('path', { d: cuts.map(box => frame(rect(box))).join(''), class: 'allowed' }),
       s('rect', { ...r, class: `cut${choosing ? ' sel' : ''}${now ? '' : ' whole'}` }),
       offer && !sameBox(offer, now) && s('rect', { ...rect(offer), class: 'offer' }),
-      s('rect', { ...r, class: 'edge', 'data-hit': 'cut' }, s('title', {}, 'Choose the playable area')),
-      s('text', now && r.y > MARGIN.y + 24 ? { x: r.x, y: r.y - 12 } : { x: r.x + 12, y: r.y + 20 }, now ? `Playable area, ${sized(area)}` : 'Playable area: the whole map'));
+      s('rect', { ...r, class: 'edge', 'data-hit': 'cut' }, s('title', {}, t('cut.choose'))),
+      s('text', now && r.y > MARGIN.y + 24 ? { x: r.x, y: r.y - 12 } : { x: r.x + 12, y: r.y + 20 }, now ? t('cut.size', { size: sized(area) }) : t('cut.whole')));
   }
 
   // What a proposal adds, moves or removes, over what is there now.
@@ -176,13 +177,13 @@ export function overlay({ toScreen, draft, cuts, offer, playable, area, size: sh
         const [x1, y1] = toScreen(now.at);
         out.push(s('line', { x1, y1, x2: x, y2: y, class: 'ghostline' }));
       }
-      out.push(s('circle', { cx: x, cy: y, r: 10, class: 'ghost' }), s('text', { x: x + 15, y: y + 4 }, `${p.label || p.id} (proposed)`));
+      out.push(s('circle', { cx: x, cy: y, r: 10, class: 'ghost' }), s('text', { x: x + 15, y: y + 4 }, t('proposed', { name: p.label || p.id })));
     }
     for (const z of next.zones) {
       const now = doc.zones.find(it => it.id === z.id);
       if (now && same([now.ring, now.side, now.kind], [z.ring, z.side, z.kind])) continue;
       const [x, y] = toScreen(middle(z.ring));
-      out.push(s('polygon', { points: path(z.ring), class: 'ghost' }), s('text', { x, y: y + 16, 'text-anchor': 'middle' }, `${z.id} (proposed)`));
+      out.push(s('polygon', { points: path(z.ring), class: 'ghost' }), s('text', { x, y: y + 16, 'text-anchor': 'middle' }, t('proposed', { name: z.id })));
     }
     for (const p of doc.points.filter(it => !next.points.some(n => n.id === it.id))) {
       const [x, y] = toScreen(p.at);

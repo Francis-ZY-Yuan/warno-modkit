@@ -1,5 +1,6 @@
 // Questions about the document that more than one view asks, and the patches for points and zones.
 import { put, pointer, keysOf } from './patch.js';
+import { has, t } from './i18n.js';
 
 export const SIDES = ['player', 'enemy'];
 export const pointIds = doc => doc.points.map(p => p.id);
@@ -34,16 +35,16 @@ export function uses(doc, id) {
   for (const side of SIDES) {
     doc.forces[side].forEach((r, i) => {
       if (r.spawn === id) {
-        out.push({ path: ['forces', side, i, 'spawn'], what: `${side}: ${r.unit}`, sel: { type: 'row', list: `forces/${side}`, index: i }, tab: 'forces' });
+        out.push({ path: ['forces', side, i, 'spawn'], what: t('edit.value', { what: t(`side.${side}`), value: r.unit }), sel: { type: 'row', list: `forces/${side}`, index: i }, tab: 'forces' });
       }
     });
   }
   for (const path of mentions(doc.flow.params, id, ['flow', 'params'])) {
-    out.push({ path, what: `mission: ${path.at(-1)}`, sel: { type: 'flow' } });
+    out.push({ path, what: t('edit.value', { what: t('mission'), value: has(`mission.${path.at(-1)}`) ? t(`mission.${path.at(-1)}`) : path.at(-1) }), sel: { type: 'flow' } });
   }
   doc.flow.beats.forEach((b, i) => {
     for (const path of mentions(b.params, id, ['flow', 'beats', i, 'params'])) {
-      out.push({ path, what: `beat: ${b.label || b.id}`, sel: { type: 'beat', id: b.id } });
+      out.push({ path, what: t('edit.value', { what: t('beat'), value: b.label || b.id }), sel: { type: 'beat', id: b.id } });
     }
   });
   return out;

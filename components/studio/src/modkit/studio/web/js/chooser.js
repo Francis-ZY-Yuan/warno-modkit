@@ -5,6 +5,7 @@ import * as api from './api.js';
 import { h, button } from './dom.js';
 import { state, hold } from './store.js';
 import { about, card, remember } from './units.js';
+import { has, onLanguage, t, told } from './i18n.js';
 
 const STEP = 80;   // rows drawn at a time
 const NO_DIVISION = 'none';
@@ -15,12 +16,15 @@ const BLANK = { side: null, nation: null, division: null, category: null, carrie
 let stock = null;      // {units, byId, nations, divisions, sides, categories}
 let reading = null;
 let trouble = null;
+onLanguage(() => { stock = null; reading = null; el?.remove(); el = null; part = {}; });   // the names, and the sheet's own words
 export const unitIds = () => stock?.byId;
 
 function read() {
   reading ??= Promise.all([api.units(), api.unitFacets()]).then(([units, facets]) => {
     const rank = new Map(facets.categories.map(({ id }, i) => [id, i]));
     const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+    const named = (list, group) => list.map(x => ({ ...x, name: has(`${group}.${x.id}`) ? t(`${group}.${x.id}`) : x.name }));   // those the server names in English only
+    Object.assign(facets, { sides: named(facets.sides, 'alliance'), categories: named(facets.categories, 'category') });
     remember(units);
     for (const u of units) u.hay = `${u.id} ${u.label} ${u.name} ${u.name.replace(/[^\p{L}\p{N} ]/gu, '')}`.toLowerCase();
     units.sort((a, b) => (rank.get(a.category) ?? 99) - (rank.get(b.category) ?? 99) || byName(a, b));
@@ -75,7 +79,7 @@ function branches(f) {
   const nation = f.nation ?? here?.nation;
   const side = f.side ?? stock.nations.get(nation)?.side;
   const row = (level, id, label, count, to, opened) => ({ level, id, label, count: count ?? 0, to: { side: null, nation: null, division: null, ...to }, opened });
-  const rows = [row(1, 'all', 'All units', [...n.side.values()].reduce((a, b) => a + b, 0), {})];
+  const rows = [row(1, 'all', t('chooser.all'), [...n.side.values()].reduce((a, b) => a + b, 0), {})];
   for (const s of stock.sides) {
     rows.push(row(1, s.id, s.name, n.side.get(s.id), { side: s.id }, s.id === side));
     if (s.id !== side) continue;
@@ -86,7 +90,7 @@ function branches(f) {
       // A division may field units of other nations, so it stands alone as a filter.
       for (const d of stock.divisions.values()) if (d.nation === c.id) rows.push(row(3, d.id, d.name, n.division.get(d.id), { division: d.id }));
       const none = { side: s.id, nation: c.id, division: NO_DIVISION };
-      rows.push(row(3, NO_DIVISION, 'In no division', counted({ ...rest, ...none }, () => [0]).get(0), none));
+      rows.push(row(3, NO_DIVISION, t('chooser.noDivision'), counted({ ...rest, ...none }, () => [0]).get(0), none));
     }
   }
   const on = f.division ?? f.nation ?? f.side ?? 'all';
@@ -95,7 +99,7 @@ function branches(f) {
 
 // ---- drawing
 
-const points = u => (u.cost === null || u.cost === undefined ? '' : `${u.cost} pts`);
+const points = u => (u.cost === null || u.cost === undefined ? '' : t('chooser.points', { cost: u.cost }));
 
 function drawTree() {
   part.tree.replaceChildren(...branches(open.f).map((r, i) => h('div', {
@@ -110,7 +114,7 @@ function drawTree() {
 function drawKinds() {
   const n = counted({ ...open.f, category: null }, u => [u.category]);
   const toggles = [...[...stock.categories.values()].map(c => [c.name, n.get(c.id) ?? 0, open.f.category === c.id, () => ({ category: open.f.category === c.id ? null : c.id })]),
-    ...[['carries', 'Carries troops'], ['command', 'Command']].map(([key, name]) => [name, counted({ ...open.f, [key]: true }, () => [0]).get(0) ?? 0, open.f[key], () => ({ [key]: !open.f[key] })])];
+    ...[['carries', t('chooser.carries')], ['command', t('chooser.command')]].map(([key, name]) => [name, counted({ ...open.f, [key]: true }, () => [0]).get(0) ?? 0, open.f[key], () => ({ [key]: !open.f[key] })])];
   // The buttons stay, so the one that was pressed keeps the focus.
   if (!part.kinds.children.length) part.kinds.append(...toggles.map((_, i) => h('button', { type: 'button', class: i === stock.categories.size ? 'apart' : null, onclick: () => filter(part.toggles[i][3]()) }, h('span'), h('small'))));
   part.toggles = toggles;
@@ -134,7 +138,7 @@ function drawMore(until) {
   for (const end = Math.min(shown.length, Math.max(until, open.drawn + STEP)); open.drawn < end; open.drawn += 1) {
     const u = shown[open.drawn];
     // Best match first has no order of kinds to head.
-    if (!open.f.q && u.category !== shown[open.drawn - 1]?.category) rows.push(h('li', { role: 'presentation', class: 'head' }, stock.categories.get(u.category)?.name ?? 'Other'));
+    if (!open.f.q && u.category !== shown[open.drawn - 1]?.category) rows.push(h('li', { role: 'presentation', class: 'head' }, stock.categories.get(u.category)?.name ?? t('chooser.other')));
     rows.push(option(u, open.drawn));
   }
   part.list.append(...rows);
@@ -143,13 +147,13 @@ function drawMore(until) {
 function drawDetail() {
   const u = open.shown[open.at];
   if (!u) { part.detail.replaceChildren(); return; }
-  const facts = [['Cost', u.cost === null ? null : `${u.cost} command points`], ['Nation', stock.nations.get(u.nation)?.name ?? u.nation], ['Kind', stock.categories.get(u.category)?.name],
-    ['Command', u.command && 'Yes, it can take a zone'], ['Transport', u.carries && 'Yes, it carries troops']];
+  const facts = [[t('chooser.cost'), u.cost === null ? null : t('chooser.commandPoints', { cost: u.cost })], [t('chooser.nation'), stock.nations.get(u.nation)?.name ?? u.nation], [t('kind'), stock.categories.get(u.category)?.name],
+    [t('chooser.command'), u.command && t('chooser.command.yes')], [t('transport'), u.carries && t('chooser.carries.yes')]];
   part.detail.replaceChildren(card(u), h('div', { class: 'who' }, h('b', {}, u.name), about(u.id, u, open.options.side)),
     h('dl', { class: 'facts' }, facts.filter(([, v]) => v).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    h('h5', {}, u.divisions.length ? 'Fielded by' : 'In no division'),
+    h('h5', {}, u.divisions.length ? t('chooser.fielded') : t('chooser.noDivision')),
     u.divisions.length > 0 && h('ul', {}, u.divisions.map(d => h('li', {}, h('span', {}, stock.divisions.get(d.id)?.name ?? d.id),
-      h('small', {}, d.cards === null ? 'as a transport' : `${d.cards} ${d.cards === 1 ? 'card' : 'cards'}, ${d.per_card} each`)))) || '');
+      h('small', {}, d.cards === null ? t('chooser.asTransport') : t('chooser.cards', { n: d.cards, each: d.per_card }))))) || '');
 }
 
 // The unit the arrows are on.
@@ -181,7 +185,7 @@ function drawList(unit) {
   part.input.removeAttribute('aria-activedescendant');
   drawMore(0);
   const { length } = open.shown;
-  part.count.textContent = length ? `${length} ${length === 1 ? 'unit' : 'units'}` : 'No unit passes these filters';
+  part.count.textContent = length ? t('chooser.count', { n: length }) : t('chooser.nothing');
   part.clear.hidden = Object.entries(BLANK).every(([key, none]) => open.f[key] === none);
   const i = unit ? open.shown.findIndex(u => u.id === unit) : -1;
   go(Math.max(0, i), false);
@@ -191,7 +195,7 @@ function drawList(unit) {
   if (length) return;
   drawDetail();
   const others = elsewhere();
-  if (others) part.list.append(h('li', { role: 'presentation', class: 'nothing' }, button(`Look in all units: ${others} found`, widen)));
+  if (others) part.list.append(h('li', { role: 'presentation', class: 'nothing' }, button(t('chooser.elsewhere', { n: others }), widen)));
 }
 
 // What is typed may name a unit the other filters hide: Enter or the button drops them.
@@ -245,17 +249,17 @@ function treeKeys(e) {
 // ---- the sheet
 
 function make() {
-  part.input = h('input', { type: 'search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'chooser-list', 'aria-label': 'Search the units by name or id', placeholder: 'Type a name or an id', autocomplete: 'off', spellcheck: 'false',
+  part.input = h('input', { type: 'search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'chooser-list', 'aria-label': t('chooser.search'), placeholder: t('chooser.type'), autocomplete: 'off', spellcheck: 'false',
     oninput: () => { if (stock) filter({ q: part.input.value.trim() }); }, onkeydown: listKeys });
-  part.tree = h('div', { class: 'branches', role: 'tree', tabindex: 0, 'aria-label': 'Side, nation and division', onkeydown: treeKeys });
-  part.kinds = h('div', { class: 'unitkinds', role: 'group', 'aria-label': 'Kind' });
-  part.list = h('ul', { id: 'chooser-list', role: 'listbox', 'aria-label': 'Units', onscroll: e => { if (stock && e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 600) drawMore(0); } });
+  part.tree = h('div', { class: 'branches', role: 'tree', tabindex: 0, 'aria-label': t('chooser.tree'), onkeydown: treeKeys });
+  part.kinds = h('div', { class: 'unitkinds', role: 'group', 'aria-label': t('kind') });
+  part.list = h('ul', { id: 'chooser-list', role: 'listbox', 'aria-label': t('layer.Units'), onscroll: e => { if (stock && e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 600) drawMore(0); } });
   part.detail = h('div', { class: 'detail' });
   part.count = h('span', { class: 'dim', role: 'status' });
-  part.clear = button('Clear filters', () => { part.input.value = ''; filter(BLANK); part.input.focus(); }, 'bare');
-  part.none = button('No unit', () => take(''), 'bare');
+  part.clear = button(t('chooser.clear'), () => { part.input.value = ''; filter(BLANK); part.input.focus(); }, 'bare');
+  part.none = button(t('chooser.noUnit'), () => take(''), 'bare');
   part.wait = h('p', { class: 'wait' });
-  el = h('div', { id: 'chooser', popover: 'auto', role: 'dialog', 'aria-label': 'Choose a unit', 'data-comment-free': true,
+  el = h('div', { id: 'chooser', popover: 'auto', role: 'dialog', 'aria-label': t('combo.choose'), 'data-comment-free': true,
     onbeforetoggle: e => { if (e.newState === 'closed') closing(); } },
   h('div', { class: 'find' }, part.input, part.count, part.clear, part.none), part.kinds, part.tree, part.list, part.detail, part.wait);
   document.body.append(el);
@@ -299,12 +303,12 @@ export async function choose(anchor, options, q = '') {
   part.input.focus();
   if (!stock) {
     el.classList.add('waiting');
-    part.wait.textContent = 'Reading the units from the game. The first time after the studio starts, this takes a few seconds.';
+    part.wait.textContent = t('chooser.reading');
     part.count.textContent = '';
     part.clear.hidden = true;
     await read();
     if (!isOpenFor(anchor)) return;
-    if (trouble) { part.wait.textContent = `The units could not be read: ${trouble} To use a unit all the same, type its id and press Enter.`; return; }
+    if (trouble) { part.wait.textContent = t('chooser.trouble', { why: told(trouble) }); return; }
     el.classList.remove('waiting');
   }
   open.f = preset(options, part.input.value.trim());

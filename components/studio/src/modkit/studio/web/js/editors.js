@@ -3,6 +3,7 @@
 import { h, button, field } from './dom.js';
 import { edit } from './store.js';
 import { put, pointer } from './patch.js';
+import { t } from './i18n.js';
 
 // Enter leaves a field of one sentence, which saves it; Shift+Enter still breaks the line.
 export function leaving(el) {
@@ -29,15 +30,15 @@ export function words(path, value, what, { row, refuse, ...props } = {}) {
   return leaving(field(path.join('/'), value, typed => {
     const now = typed.trim();
     if (refuse?.(now)) return false;
-    set(path, now, `${what}: ${short(now) || 'cleared'}`, row);
+    set(path, now, now ? t('edit.value', { what, value: short(now) }) : t('edit.cleared', { what }), row);
     return true;
   }, { area: true, rows: 1, 'data-ptr': pointer(...path), 'aria-label': what, ...props }));
 }
 
 export const add = (path, value, what) => edit(what, () => [{ op: 'add', path: pointer(...path, '-'), value }]);
 
-export const remove = (path, row, what) => button('✕', () => edit(`Remove ${what}`, doc =>
-  (still(doc, path, row) ? [{ op: 'remove', path: pointer(...path) }] : null)), 'bare', { 'aria-label': `Remove ${what}`, title: 'Remove' });
+export const remove = (path, row, what) => button('✕', () => edit(t('remove.what', { what }), doc =>
+  (still(doc, path, row) ? [{ op: 'remove', path: pointer(...path) }] : null)), 'bare', { 'aria-label': t('remove.what', { what }), title: t('remove') });
 
 // The patch that takes row `i` of a list to place `to`; null when the rows are no longer those that were on the screen.
 export const moved = (doc, list, i, to, rows) => (!still(doc, [...list, i], rows[i]) || !still(doc, [...list, to], rows[to]) ? null
@@ -46,8 +47,8 @@ export const moved = (doc, list, i, to, rows) => (!still(doc, [...list, i], rows
 // Up and down as two buttons: they work by touch and by key, where a drag does not.
 export function movers(list, i, rows, what) {
   const twins = rows.slice(0, i).filter(row => mark(row) === mark(rows[i])).length;   // the same unit may have two rows
-  const move = (to, text, way) => button(text, () => edit(`Move ${what} ${way}`, doc => moved(doc, list, i, to, rows)), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${twins}/${way}`,
-    'aria-label': `Move ${what} ${way}`, title: `Move ${way}` });
+  const move = (to, text, way) => button(text, () => edit(t(`move.${way}.what`, { what }), doc => moved(doc, list, i, to, rows)), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${twins}/${way}`,
+    'aria-label': t(`move.${way}.what`, { what }), title: t(`move.${way}`) });
   return [move(i - 1, '↑', 'up'), move(i + 1, '↓', 'down')];
 }
 
@@ -57,12 +58,12 @@ export function sentences(path, list, what, placeholder) {
     list.length > 0 && h('ul', {}, list.map((text, i) => h('li', {},
       leaving(field(`${path.join('/')}/${i}`, text, typed => {
         const now = typed.trim();
-        edit(now ? `Change ${what}: ${short(now)}` : `Remove ${what}: ${short(text)}`, doc => (!still(doc, [...path, i], text) ? null
+        edit(now ? t('edit.change', { what, value: short(now) }) : t('edit.removed', { what, value: short(text) }), doc => (!still(doc, [...path, i], text) ? null
           : [now ? { op: 'replace', path: pointer(...path, i), value: now } : { op: 'remove', path: pointer(...path, i) }]));
         return true;
-      }, { area: true, rows: 1, 'aria-label': `${what}, number ${i + 1}` })),
-      remove([...path, i], text, `${what}: ${short(text)}`)))),
-    adder(`${path.join('/')}/add`, placeholder, text => add(path, text, `Add ${what}: ${short(text)}`)));
+      }, { area: true, rows: 1, 'aria-label': t('sentence.n', { what, number: i + 1 }) })),
+      remove([...path, i], text, t('edit.value', { what, value: short(text) }))))),
+    adder(`${path.join('/')}/add`, placeholder, text => add(path, text, t('edit.added', { what, value: short(text) }))));
 }
 
 // The dashed field under a list: what is typed in it becomes a new row.

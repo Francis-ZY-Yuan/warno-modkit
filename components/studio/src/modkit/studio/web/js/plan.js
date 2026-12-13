@@ -6,6 +6,7 @@ import { SIDES } from './doc.js';
 import { symbolKinds, symbolUrl, unitOf, about, card } from './units.js';
 import { unitField } from './combo.js';
 import { DRAWN, KINDS, half, marksOf, nameOfMark, phaseNow, removeBend, removeMark, setMark, showsIn, sideOfStyle, stepPhase, stops, styleOfSide, stylesOf, tint } from './marks.js';
+import { has, language, t } from './i18n.js';
 
 // A storyboard's prose without its marking: {style:words} and **bold**.
 const plain = text => (text ?? '').replace(/\{[\w-]+:([^{}]*)\}/g, '$1').replaceAll('**', '');
@@ -25,13 +26,13 @@ export function drawPhases(el) {
   const shown = el.dataset.phase;
   refresh(el,
     h('div', { class: 'stepper' },
-      button('‹', () => stepPhase(-1), '', { 'data-key': 'phase-back', 'aria-label': 'Phase before', disabled: now === null }),
-      h('div', { class: 'chips' }, chip(null, 'All'), phases.map(p => chip(p.id, `${p.id} · ${p.name || 'No name'}`))),
-      button('›', () => stepPhase(1), '', { 'data-key': 'phase-next', 'aria-label': 'Next phase', disabled: at === phases.length - 1 })),
+      button('‹', () => stepPhase(-1), '', { 'data-key': 'phase-back', 'aria-label': t('phase.back'), disabled: now === null }),
+      h('div', { class: 'chips' }, chip(null, t('all')), phases.map(p => chip(p.id, `${p.id} · ${p.name || t('phase.noName')}`))),
+      button('›', () => stepPhase(1), '', { 'data-key': 'phase-next', 'aria-label': t('phase.next'), disabled: at === phases.length - 1 })),
     phase ? h('div', { class: 'now', 'data-ptr': `/phases/${at}` },
       h('b', {}, phase.name || phase.id), phase.time && h('span', { class: 'at' }, phase.time),
-      h('span', { class: phase.ends_when ? '' : 'dim' }, phase.ends_when ? `Ends when: ${plain(phase.ends_when)}` : 'Ends when: not written yet'))
-      : h('div', { class: 'now' }, h('b', {}, 'Every phase'), h('span', { class: 'dim' }, `${count} marks. Pick a phase to see only its own.`)));
+      h('span', { class: phase.ends_when ? '' : 'dim' }, t('edit.value', { what: t('phase.ends'), value: phase.ends_when ? plain(phase.ends_when) : t('phase.unsaid') })))
+      : h('div', { class: 'now' }, h('b', {}, t('phase.every')), h('span', { class: 'dim' }, t('plan.marks', { n: count }))));
   const chips = el.querySelector('.chips');
   chips.scrollLeft = was;
   if (shown !== String(now)) {
@@ -43,24 +44,26 @@ export function drawPhases(el) {
 
 // ---- the palette
 
+const PALETTE = ['arrow', 'arc', 'ring', 'label', 'burst', 'units'];   // the kinds of mark, as the palette orders them
 let style = null;   // the style the next mark is drawn in
 let unit = '';      // the real unit last picked
 
 const styleNow = () => (style in stylesOf(state.doc) ? style : styleOfSide(state.doc, 'player') ?? Object.keys(stylesOf(state.doc))[0]);
 const styleChoices = doc => Object.keys(stylesOf(doc)).map(name => {
   const side = sideOfStyle(doc, name);
-  return [name, side && side !== name ? `${name} (${side})` : name];
+  const says = has(`side.${name}`) ? t(`side.${name}`) : name === 'fires' ? t('style.fires') : name;   // the three styles every design starts with
+  return [name, side && side !== name ? t('style.of', { name: says, side: t(`side.${side}`) }) : says];
 });
 
-export const toolHint = ({ kind }) => (kind === 'ring' ? 'Drag from the middle of the circle to its edge. Esc cancels.'
-  : DRAWN.includes(kind) ? 'Drag from where it starts to where it ends. Esc cancels.' : `Click the map to place the ${KINDS[kind].toLowerCase()}. Esc cancels.`);
+export const toolHint = ({ kind }) => (kind === 'ring' ? t('plan.ring')
+  : DRAWN.includes(kind) ? t('plan.drag') : t('plan.click', { kind: t(`mark.${kind}`) }));
 
 // Draws the palette into `el`. `tool` is what the next gesture on the map makes, {kind, style, symbol?, unit?}; `take` sets
 // it, or drops it with null.
 export function drawPalette(el, open, tool, take) {
   const { doc } = state;
   // Drawn again only when something in it changed: a redraw of the map would shut the list of units being searched.
-  const now = open ? JSON.stringify([tool, styleNow(), unit, doc.styles, doc.page?.sides, symbolKinds().length, unitOf(unit)?.name]) : '';
+  const now = open ? JSON.stringify([language(), tool, styleNow(), unit, doc.styles, doc.page?.sides, symbolKinds().length, unitOf(unit)?.name]) : '';
   el.hidden = !open;
   if (el.dataset.now === now) return;
   el.dataset.now = now;
@@ -76,62 +79,61 @@ function palette(tool, take) {
   const pick = want => () => take(on(want) ? null : { ...want, style: pen });
   const chosen = unit && unitOf(unit);
   return [
-    h('label', {}, 'Style', choice('mark-style', pen, styleChoices(doc), v => { style = v; if (tool) take({ ...tool, style: v }); else update(); })),
-    h('div', { class: 'shapes' }, ['arrow', 'arc', 'ring', 'label', 'burst', 'units'].map(kind =>
-      button(kind === 'units' ? 'Counters' : KINDS[kind], pick({ kind }), on({ kind }) ? 'on' : '', { 'data-key': `mark-${kind}`, 'aria-pressed': String(Boolean(on({ kind }))) }))),
-    h('b', {}, 'Unit by kind'),
+    h('label', {}, t('style'), choice('mark-style', pen, styleChoices(doc), v => { style = v; if (tool) take({ ...tool, style: v }); else update(); })),
+    h('div', { class: 'shapes' }, PALETTE.map(kind =>
+      button(kind === 'units' ? t('plan.counters') : t(`mark.${kind}`), pick({ kind }), on({ kind }) ? 'on' : '', { 'data-key': `mark-${kind}`, 'aria-pressed': String(Boolean(on({ kind }))) }))),
+    h('b', {}, t('plan.byKind')),
     h('div', { class: 'symbols' }, symbolKinds().map(([symbol, label]) => {
       const want = { kind: 'units', symbol };
       return h('button', { type: 'button', class: on(want) ? 'on' : '', title: label, 'aria-label': label, 'data-key': `mark-symbol-${symbol}`, onclick: pick(want) },
         h('img', { src: symbolUrl(symbol, side, ground), alt: '' }));
     })),
-    h('b', {}, 'Unit of the game'),
-    unitField('mark-unit', unit, id => { unit = id; take(id ? { kind: 'units', unit: id, style: pen } : null); }, { side, placeholder: 'Choose a unit', 'aria-label': 'Unit to place' }),
-    unit && button(`Place ${chosen?.name ?? unit}`, pick({ kind: 'units', unit }), on({ kind: 'units', unit }) ? 'on' : '', { 'data-key': 'mark-unit-place' })];
+    h('b', {}, t('plan.byUnit')),
+    unitField('mark-unit', unit, id => { unit = id; take(id ? { kind: 'units', unit: id, style: pen } : null); }, { side, placeholder: t('combo.choose'), 'aria-label': t('plan.unit') }),
+    unit && button(t('plan.place', { name: chosen?.name ?? unit }), pick({ kind: 'units', unit }), on({ kind: 'units', unit }) ? 'on' : '', { 'data-key': 'mark-unit-place' })];
 }
 
 // ---- the inspector
 
-const HELP = { arrow: 'Drag the ends and the bends on the map. Drag a round handle to add a bend.', arc: 'Drag the ends and the bend on the map.',
-  ring: 'Drag the handle on its edge to resize it.' };
+const HELP = ['arrow', 'arc', 'ring'];   // in words: mark.<kind>.help
 
 export function markPanel(m) {
   const { doc, sel } = state;
   const name = nameOfMark(m);
-  const set = (changes, what) => setMark(m.id, changes, `${what} of ${name}`);
+  const set = (changes, what) => setMark(m.id, changes, t('edit.value', { what: name, value: what }));
   const key = part => `${part}-mark-${m.id}`;
   const whole = (part, value, most, commit) => field(key(part), String(value), v => commit(Number(v)), { type: 'number', required: true, min: 1, max: most, step: part === 'count' ? 1 : 'any' });
   const tick = (part, on, text, change) => h('label', { class: 'layer' }, h('input', { type: 'checkbox', checked: on, 'data-key': key(part), onchange: e => change(e.target.checked) }), text);
   const phases = m.phases ?? [];
   // A label starts beside its mark; drawn right at the mark's place it would cover it.
   const beside = () => { const [x, y] = m.to ? half(...stops(m).slice(0, 2)) : m.at; return [x + 8, y - 8].map(v => Math.max(0, Math.round(v))); };
-  const write = text => set({ text, ...(m.kind !== 'label' && text && !m.text_at && { text_at: beside() }) }, 'Set the text');
+  const write = text => set({ text, ...(m.kind !== 'label' && text && !m.text_at && { text_at: beside() }) }, t('text'));
   const symbol = m.kind === 'units';
   const side = m.side ?? sideOfStyle(doc, m.style) ?? 'player';
   const bendAt = sel.part?.startsWith('via:') && m.kind === 'arrow' ? Number(sel.part.slice(4)) : null;
   const order = ids => doc.phases.map(p => p.id).filter(id => ids.includes(id));
 
-  return [h('h5', {}, KINDS[m.kind]),
+  return [h('h5', {}, t(`mark.${m.kind}`)),
     symbol && m.unit && h('div', { class: 'who' }, card(unitOf(m.unit)), h('b', {}, unitOf(m.unit)?.name ?? m.unit), about(m.unit, unitOf(m.unit), side)),
-    row('Text', field(key('text'), m.text ?? '', write)),
-    row('Hover text', field(key('title'), m.title ?? '', title => set({ title }, 'Set the hover text'))),
-    row('Style', choice(key('style'), m.style || styleOfSide(doc, m.side) || '', styleChoices(doc),
-      v => { const to = sideOfStyle(doc, v); set({ style: v, ...(symbol && m.side && to && { side: to }) }, 'Set the style'); })),
-    symbol && row('Kind', choice(key('symbol'), m.unit ? 'unit' : m.symbol ?? '', [['', 'Plain counters'], ...(m.unit ? [['unit', 'As the unit']] : []), ...symbolKinds()],
-      v => { if (v !== 'unit') set({ symbol: v || null, unit: null, side: v ? side : null }, 'Set the kind'); })),
-    symbol && row('Unit', unitField(key('unit'), m.unit ?? '', id => set({ unit: id || null, symbol: id ? null : m.symbol ?? null, side: id ? side : m.side ?? null }, 'Set the unit'), { side, placeholder: 'Choose a unit' })),
-    symbol && (m.unit || m.symbol) && row('Side', choice(key('side'), side, SIDES, v => set({ side: v, ...(styleOfSide(doc, v) && { style: styleOfSide(doc, v) }) }, 'Set the side'))),
-    symbol && row('Count', whole('count', m.count ?? 1, 60, count => set({ count }, 'Set the count'))),
-    m.kind === 'label' && row('Size', choice(key('size'), m.size ?? 'small', ['small', 'large'], size => set({ size }, 'Set the size'))),
-    m.kind === 'ring' && row('Radius', whole('r', m.r ?? 1, null, r => set({ r }, 'Set the radius'))),
-    (m.kind === 'arrow' || m.kind === 'ring') && tick('dashed', Boolean(m.dashed), 'Dashed', dashed => set({ dashed }, 'Set the line')),
-    row('Place', `x ${m.at[0]}, y ${m.at[1]}`),
-    HELP[m.kind] && h('p', { class: 'dim' }, HELP[m.kind]),
-    (doc.phases ?? []).length > 0 && [h('h5', {}, 'Shows in'),
-      tick('phase-all', !phases.length, 'Every phase', on => set({ phases: on || phaseNow(doc) === null ? [] : [phaseNow(doc)] }, 'Set the phases')),
+    row(t('text'), field(key('text'), m.text ?? '', write)),
+    row(t('mark.title'), field(key('title'), m.title ?? '', title => set({ title }, t('mark.title')))),
+    row(t('style'), choice(key('style'), m.style || styleOfSide(doc, m.side) || '', styleChoices(doc),
+      v => { const to = sideOfStyle(doc, v); set({ style: v, ...(symbol && m.side && to && { side: to }) }, t('style')); })),
+    symbol && row(t('kind'), choice(key('symbol'), m.unit ? 'unit' : m.symbol ?? '', [['', t('mark.plain')], ...(m.unit ? [['unit', t('mark.asUnit')]] : []), ...symbolKinds()],
+      v => { if (v !== 'unit') set({ symbol: v || null, unit: null, side: v ? side : null }, t('kind')); })),
+    symbol && row(t('unit'), unitField(key('unit'), m.unit ?? '', id => set({ unit: id || null, symbol: id ? null : m.symbol ?? null, side: id ? side : m.side ?? null }, t('unit')), { side, placeholder: t('combo.choose') })),
+    symbol && (m.unit || m.symbol) && row(t('side'), choice(key('side'), side, SIDES.map(x => [x, t(`side.${x}`)]), v => set({ side: v, ...(styleOfSide(doc, v) && { style: styleOfSide(doc, v) }) }, t('side')))),
+    symbol && row(t('count'), whole('count', m.count ?? 1, 60, count => set({ count }, t('count')))),
+    m.kind === 'label' && row(t('size'), choice(key('size'), m.size ?? 'small', [['small', t('size.small')], ['large', t('size.large')]], size => set({ size }, t('size')))),
+    m.kind === 'ring' && row(t('radius'), whole('r', m.r ?? 1, null, r => set({ r }, t('radius')))),
+    (m.kind === 'arrow' || m.kind === 'ring') && tick('dashed', Boolean(m.dashed), t('dashed'), dashed => set({ dashed }, t('dashed'))),
+    row(t('place'), `x ${m.at[0]}, y ${m.at[1]}`),
+    HELP.includes(m.kind) && h('p', { class: 'dim' }, t(`mark.${m.kind}.help`)),
+    (doc.phases ?? []).length > 0 && [h('h5', {}, t('mark.showsIn')),
+      tick('phase-all', !phases.length, t('phase.every'), on => set({ phases: on || phaseNow(doc) === null ? [] : [phaseNow(doc)] }, t('phases'))),
       doc.phases.map(p => tick(`phase-${p.id}`, phases.includes(p.id), `${p.id} · ${p.name}`,
-        on => set({ phases: on ? order([...phases, p.id]) : phases.filter(id => id !== p.id) }, 'Set the phases')))],
+        on => set({ phases: on ? order([...phases, p.id]) : phases.filter(id => id !== p.id) }, t('phases'))))],
     h('div', { class: 'btns' },
-      bendAt !== null && button('Delete bend', () => removeBend(m.id, bendAt)),
-      button('Delete mark', () => removeMark(m.id)))];
+      bendAt !== null && button(t('mark.unbend'), () => removeBend(m.id, bendAt)),
+      button(t('mark.delete'), () => removeMark(m.id)))];
 }

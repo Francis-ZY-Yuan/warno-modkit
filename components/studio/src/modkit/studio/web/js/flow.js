@@ -5,6 +5,7 @@ import { state, select, update } from './store.js';
 import { pointer } from './patch.js';
 import { beatsInOrder, clock, same } from './doc.js';
 import { moveBeat, titleOf } from './beats.js';
+import { t } from './i18n.js';
 
 const STEPS = [60, 120, 300, 600, 900, 1800, 3600];
 
@@ -53,7 +54,7 @@ export function drawFlow(el) {
 
   const lanes = [];   // where each lane is free from, in px
   const marks = beats.map(({ b, ghost }) => {
-    const text = `${b.label || b.id}${ghost ? ' (proposed)' : ''}`;
+    const text = ghost ? t('proposed', { name: b.label || b.id }) : b.label || b.id;
     const room = text.length * 7.5 + 20;
     const left = Math.max(0, Math.min((b.at_s ?? 0) / end * width, width - room));
     let lane = lanes.findIndex(free => free <= left);
@@ -62,11 +63,11 @@ export function drawFlow(el) {
     const on = !ghost && state.sel?.type === 'beat' && state.sel.id === b.id;
     const cls = ghost ? 'ghost' : `${b.kind === 'wave' ? 'wave' : ''}${on ? ' on' : ''}`;
     const chip = button(text, () => { if (!ghost) select({ type: 'beat', id: b.id }); }, cls,
-      { style: `left:${left}px;top:${20 + lane * 24}px`, title: ghost ? `At ${clock(b.at_s)}` : `At ${clock(b.at_s)}. Drag it to move it in time.`, 'data-key': `flow-${ghost}-${b.id}`,
+      { style: `left:${left}px;top:${20 + lane * 24}px`, title: ghost ? t('flow.at', { at: clock(b.at_s) }) : t('flow.drag', { at: clock(b.at_s) }), 'data-key': `flow-${ghost}-${b.id}`,
         'data-ptr': !ghost && pointer('flow', 'beats', state.doc.flow.beats.indexOf(b)) });
     return ghost ? chip : movable(chip, b, width / end);
   });
-  refresh(el, h('h5', {}, 'Flow (minutes:seconds)'),
+  refresh(el, h('h5', {}, t('flow.title')),
     h('div', { class: 'track', style: `width:${width}px;height:${Math.max(least, 26 + lanes.length * 24)}px` }, ticks, marks,
-      !beats.length && h('p', {}, 'No waves or messages yet. Add one under Implementation.')));
+      !beats.length && h('p', {}, t('flow.none'))));
 }

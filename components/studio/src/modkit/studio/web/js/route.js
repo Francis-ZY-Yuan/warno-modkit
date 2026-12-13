@@ -3,24 +3,22 @@
 import * as api from './api.js';
 import { h, button, refresh, toast } from './dom.js';
 import { state, update, updateQuietly } from './store.js';
+import { t, told } from './i18n.js';
 
-// The server's step: the part of the page it opens, its name, and the name where room is short.
+// The server's step: the part of the page it opens. Its name is step.<id>, and step.<id>.short where room is short.
 const STEPS = {
-  brief: ['brief', 'Brief'], map: ['map', 'Map and zones', 'Map'], phases: ['phases', 'Phases and objectives', 'Phases'],
-  forces: ['forces', 'Forces and deck', 'Forces'], presentation: ['texts', 'Presentation'],
-  implementation: ['implementation', 'Implementation'], build: ['build', 'Build and trial', 'Build'], ship: ['ship', 'Ship'],
+  brief: 'brief', map: 'map', phases: 'phases', forces: 'forces', presentation: 'texts', implementation: 'implementation', build: 'build', ship: 'ship',
 };
-export const TABS = { ...Object.fromEntries(Object.values(STEPS).map(([tab, name]) => [tab, name])), history: 'History' };
+export const tabs = () => ({ ...Object.fromEntries(Object.entries(STEPS).map(([id, tab]) => [tab, t(`step.${id}`)])), history: t('history') });
 
-const WORDS = { empty: ['Not started', 'dim'], started: ['Started', 'caution'], ready: ['Ready', 'ok'], problems: ['Problem', 'bad'] };
-const OLD = 'This studio was started before it knew the workflow. Stop it in its terminal (Ctrl+C), start it again, and reload this page.';
+const COLOURS = { empty: 'dim', started: 'caution', ready: 'ok', problems: 'bad' };   // of the words state.<state>
 
 // What the server last said of one step; undefined while it is read, or when the server has no such route.
 export const stepOf = id => state.workflow?.steps.find(s => s.id === id);
 
 // The design came with the workflow: a server from before it has a document without these fields.
 export const hasDesign = doc => Boolean(doc.brief && doc.implementation);
-export const oldStudio = () => h('p', { class: 'notice' }, OLD);
+export const oldStudio = () => h('p', { class: 'notice' }, t('route.old'));
 
 // ---- reading it: again after every change, and when a step is opened, since what Ship asks for lies outside the document
 
@@ -48,30 +46,29 @@ addEventListener('focus', () => { asked = null; if (state.doc) read(); });
 // The tab opens with the press, or the browser blocks it. What keeps the page from being made is said here, not there.
 export async function openAuthoringPage(opId) {
   const tab = open('', '_blank');
-  if (!tab) { toast('The browser blocked the new tab. Allow pop-ups for the studio, then press it again.'); return; }
-  tab.document.title = 'Making the authoring page…';
+  if (!tab) { toast(t('route.popup')); return; }
+  tab.document.title = t('route.making');
   try {
     await api.authoringPage(opId);
     tab.opener = null;
     tab.location.replace(new URL(api.authoringUrl(opId), location.href));
   } catch (error) {
     tab.close();
-    toast(`The authoring page could not be opened: ${error.message}`);
+    toast(t('route.noPage', { why: told(error.message) }));
   }
 }
 
 // ---- drawing
 
-const sentence = text => text.charAt(0).toUpperCase() + text.slice(1);
+const sentence = said => { const text = told(said); return text.charAt(0).toUpperCase() + text.slice(1); };
 
-function stepButton([id, [tab, name, short]]) {
+function stepButton([id, tab]) {
   const found = stepOf(id);
-  const [word, cls] = WORDS[found?.state] ?? ['', 'dim'];
-  const many = found?.state === 'problems' && found.problems.length > 1;
+  const name = t(`step.${id}`);
   const on = state.tab === tab;
-  return button([h('b', {}, h('span', { class: 'long' }, name), h('span', { class: 'short' }, short ?? name)),
-    h('small', { class: `state ${cls}` }, many ? `${found.problems.length} problems` : word), h('small', { class: 'reason' }, found && sentence(found.reason))],
-  () => update({ tab }), on ? 'tab on' : 'tab', { 'data-key': `tab-${tab}`, 'aria-current': on && 'step', title: found && `${name}: ${found.reason}` });
+  return button([h('b', {}, h('span', { class: 'long' }, name), h('span', { class: 'short' }, t(`step.${id}.short`))),
+    h('small', { class: `state ${COLOURS[found?.state] ?? 'dim'}` }, found && t(`state.${found.state}`, { n: found.problems.length })), h('small', { class: 'reason' }, found && sentence(found.reason))],
+  () => update({ tab }), on ? 'tab on' : 'tab', { 'data-key': `tab-${tab}`, 'aria-current': on && 'step', title: found && `${name}: ${told(found.reason)}` });
 }
 
 export function drawRoute(el) {
@@ -79,12 +76,12 @@ export function drawRoute(el) {
   if (!state.doc) return;
   read();
   const history = state.tab === 'history';
-  const found = stepOf(Object.keys(STEPS).find(id => STEPS[id][0] === state.tab));
-  refresh(el, h('nav', { class: 'tabs', 'aria-label': 'The steps of an Operation' }, Object.entries(STEPS).map(stepButton)),
+  const found = stepOf(Object.keys(STEPS).find(id => STEPS[id] === state.tab));
+  refresh(el, h('nav', { class: 'tabs', 'aria-label': t('route.steps') }, Object.entries(STEPS).map(stepButton)),
     h('div', { class: 'standing' },
-      h('p', { class: state.workflow === null ? 'caution' : 'dim' }, state.workflow === null ? OLD
-        : history ? 'Every change, newest first. Restoring one is a change too, so nothing is lost.' : found && sentence(found.reason)),
-      button('Authoring page', () => openAuthoringPage(state.opId), '', { 'data-key': 'authoring', disabled: state.saving > 0,
-        title: 'The whole design as one page to read and to show others. It opens in a new tab.' }),
-      button('History', () => update({ tab: 'history' }), history ? 'on' : '', { 'data-key': 'tab-history', 'aria-current': history && 'page' })));
+      h('p', { class: state.workflow === null ? 'caution' : 'dim' }, state.workflow === null ? t('route.old')
+        : history ? t('route.history') : found && sentence(found.reason)),
+      button(t('authoring'), () => openAuthoringPage(state.opId), '', { 'data-key': 'authoring', disabled: state.saving > 0,
+        title: t('authoring.help') }),
+      button(t('history'), () => update({ tab: 'history' }), history ? 'on' : '', { 'data-key': 'tab-history', 'aria-current': history && 'page' })));
 }

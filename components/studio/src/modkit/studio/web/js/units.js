@@ -3,6 +3,7 @@
 import * as api from './api.js';
 import { h } from './dom.js';
 import { update } from './store.js';
+import { has, onLanguage, t } from './i18n.js';
 
 const rows = new Map();   // id: its row of the API; null: there is no such unit, or it could not be read
 const asked = new Set();
@@ -33,6 +34,8 @@ export function unitOf(id) {
   return rows.get(id);
 }
 
+onLanguage(() => { rows.clear(); asked.clear(); });   // the names come in the page's language
+
 export const nameOf = id => unitOf(id)?.name ?? id;
 
 function table() {
@@ -44,7 +47,7 @@ function table() {
 }
 
 // The kinds of symbol there are, as [key, words]; none until they are read.
-export const symbolKinds = () => Object.entries(table()?.icons ?? {}).map(([key, { label }]) => [key, label]);
+export const symbolKinds = () => Object.entries(table()?.icons ?? {}).map(([key, { label }]) => [key, has(`symbol.${key}`) ? t(`symbol.${key}`) : label]);
 
 // The APP-6 symbol as a picture's address, or null. `side` is whose the unit is in the Operation: player or enemy.
 // `ground`, a colour, fills the frame instead of its own: the plan draws a side in the Operation's style for it.
@@ -69,14 +72,14 @@ export function readable(text, ids) {
 
 // The card picture, or the words that there is none.
 export const card = unit => h('span', { class: 'card' }, unit?.image
-  ? h('img', { src: unit.image.replace(/^\//, ''), alt: '', loading: 'lazy', onerror: e => e.target.replaceWith('No picture') }) : 'No picture');
+  ? h('img', { src: unit.image.replace(/^\//, ''), alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(t('units.noPicture')) }) : t('units.noPicture'));
 
-const words = kind => (kind ? kind.replaceAll('_', ' ') : '');
+const words = kind => (has(`kind.${kind}`) ? t(`kind.${kind}`) : kind?.replaceAll('_', ' '));
 
 // The symbol and what kind of unit it is, then the id: the line under a unit's name.
 export function about(id, unit, side) {
   const url = unit && symbolUrl(unit.symbol, side);
   return h('span', { class: 'about' }, url && h('img', { class: 'symbol', src: url, alt: '' }),
-    h('span', {}, unit ? [words(unit.kind), unit.side].filter(Boolean).join(', ') : unit === null ? 'Not a unit of the game' : 'Reading…'),
+    h('span', {}, unit ? [words(unit.kind), has(`alliance.${unit.side}`) ? t(`alliance.${unit.side}`) : unit.side].filter(Boolean).join(', ') : unit === null ? t('units.unknown') : t('reading')),
     h('small', {}, id));
 }

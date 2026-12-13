@@ -3,6 +3,7 @@
 import * as api from './api.js';
 import { state, update, updateQuietly, runChecks, settled } from './store.js';
 import { look } from './agent.js';
+import { t, told } from './i18n.js';
 
 const EVERY = 4000;     // ms between two looks at the trials
 const WHILE_BUSY = 1000;
@@ -72,7 +73,7 @@ async function step(name, request) {
     return true;
   } catch (error) {
     if (state.opId === opId) {
-      update({ stepping: null, trouble: error.status === 409 ? `Not started: ${error.message}.` : error.message });
+      update({ stepping: null, trouble: error.status === 409 ? t('trial.notStarted', { why: told(error.message) }) : told(error.message) });
       loadLoop();
     }
     return false;
@@ -84,12 +85,11 @@ async function step(name, request) {
 export const toAgree = () => { const code = state.loop?.code; return code && !code.problem && !code.approved ? code : null; };
 // What keeps that program in (code_box.py), and what does not: in the words of both places that ask.
 export const bounds = code => (code.confined
-  ? ['Windows confines it: it cannot open your files, use the network, start another program or see your screen.',
-    'It can still put anything into the mod you then install and into the log your AI reads, and it can claim a check passed that did not.']
-  : ['Nothing confines it on this system: it can do everything you can do here, with your files and the network.']);
+  ? [t('code.confined'), t('code.confined.still')]
+  : [t('code.unconfined')]);
 export async function build() {
   const code = toAgree();
-  if (code && !confirm(`Building runs this Operation's own code on your computer. It is new, or has changed since you last agreed.\n\n${bounds(code).join('\n\n')}\n\n${code.files.join('\n')}\n\nRun it only if you trust who wrote it, or have read it. Run it and build?`)) return false;
+  if (code && !confirm([t('code.ask'), ...bounds(code), code.files.join('\n'), t('code.ask.run')].join('\n\n'))) return false;
   return step('build', opId => api.buildTrial(opId, code?.digest));
 }
 export const install = () => step('install', api.installTrial);
@@ -127,7 +127,7 @@ export async function view(n) {
   try {
     if (!read.has(key)) read.set(key, await api.trial(opId, n));
     if (state.opId === opId) update({ viewing: n, step: null, trouble: null });
-  } catch (error) { if (state.opId === opId) update({ trouble: error.message }); }
+  } catch (error) { if (state.opId === opId) update({ trouble: told(error.message) }); }
 }
 
 // ---- the report while it is written: kept in this browser, since the modder goes back and forth between it and the game

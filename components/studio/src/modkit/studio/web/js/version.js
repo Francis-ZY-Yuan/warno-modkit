@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { state } from './store.js';
 import { slip } from './popover.js';
+import { listed, t } from './i18n.js';
 
 // What the server knows. One from before these fields says only which build is installed and whether it is verified.
 function facts() {
@@ -18,33 +19,32 @@ function facts() {
 }
 
 function gamePart({ found, game }) {
-  const name = 'Game';
+  const name = t('version.game');
   if (!found) {
-    return { name, value: 'not found', level: 'bad', says: 'No WARNO installation was found, so the checks and the build cannot run. '
-      + 'Point the kit at your install with the warno-setup skill, then start the studio again.' };
+    return { name, value: t('version.notFound'), level: 'bad', says: t('version.game.none') };
   }
-  if (!game) return { name, value: 'unknown', level: 'caution', says: 'WARNO is installed here, but its build number could not be read.' };
-  return { name, value: game, says: 'The build of WARNO installed on this computer.' };
+  if (!game) return { name, value: t('version.unknown'), level: 'caution', says: t('version.game.unread') };
+  return { name, value: game, says: t('version.game.says') };
 }
 
 function kitPart({ found, game, builds, latest, verified }) {
-  const part = { name: 'Kit verified', value: latest ?? (game ? 'another build' : 'unknown') };
-  const tested = `${latest ? 'The newest game build this kit has been tested on in play.' : 'This kit was tested in play on other game builds.'}${
-    builds.length > 1 ? ` It was also tested on ${builds.slice(0, -1).join(' and ')}.` : ''}`;
+  const part = { name: t('version.kit'), value: latest ?? (game ? t('version.kit.other') : t('version.unknown')) };
+  const tested = [latest ? t('version.kit.newest') : t('version.kit.others'),
+    builds.length > 1 && t('version.kit.also', { builds: listed(builds.slice(0, -1)) })].filter(Boolean).join(' ');
   if (!found || !game) return { ...part, says: tested };
-  if (verified) return { ...part, says: `${tested} Your game is covered.` };
+  if (verified) return { ...part, says: `${tested} ${t('version.kit.covered')}` };
   const newer = !latest || Number(game) > Number(latest);
   return { ...part, level: 'caution', says: `${tested} ${newer
-    ? 'Your game is newer. You can still edit, check and build, but a passing check is provisional until you have played the mod.'
-    : 'Your game is not one of them. Update it in Steam, or treat a passing check as provisional.'}` };
+    ? t('version.kit.newer')
+    : t('version.kit.older')}` };
 }
 
 function opPart({ game, op }) {
-  const part = { name: 'Op built on', value: op.build ?? 'not built' };
-  if (!op.build) return { ...part, says: 'No successful build is recorded for this Operation. Build it from the Build tab once its checks pass.' };
-  if (!game) return { ...part, says: 'The game build this Operation was last built for.' };
-  if (op.build === game) return { ...part, says: 'This Operation was built for the game you have installed.' };
-  return { ...part, level: 'caution', says: `This Operation was built for ${op.build}, but your game is ${game}. Build it again before you play it.` };
+  const part = { name: t('version.op'), value: op.build ?? t('version.op.none') };
+  if (!op.build) return { ...part, says: t('version.op.unbuilt') };
+  if (!game) return { ...part, says: t('version.op.last') };
+  if (op.build === game) return { ...part, says: t('version.op.same') };
+  return { ...part, level: 'caution', says: t('version.op.differs', { op: op.build, game }) };
 }
 
 export function versionControl() {
@@ -52,7 +52,7 @@ export function versionControl() {
   const known = facts();
   const parts = [gamePart(known), kitPart(known), known.op && opPart(known)].filter(Boolean);
   slip('version-about', 'version', h('dl', {}, parts.map(p => h('div', {}, h('dt', {}, p.name, h('span', { class: p.level }, p.value)), h('dd', {}, p.says)))));
-  return h('button', { type: 'button', id: 'version', popovertarget: 'version-about', 'data-key': 'version', title: 'What these game builds mean',
-    'aria-label': `Game builds. ${parts.map(p => `${p.name}: ${p.value}`).join('. ')}` },
+  return h('button', { type: 'button', id: 'version', popovertarget: 'version-about', 'data-key': 'version', title: t('version.help'),
+    'aria-label': [t('version.builds'), ...parts.map(p => `${p.name}: ${p.value}`)].join('. ') },
   parts.map(p => h('span', { class: p.level }, p.name, h('strong', {}, p.value))));
 }

@@ -1,4 +1,5 @@
 """The browser UI's static rules, and the mock server it is developed against."""
+import json
 import re
 import types
 import unittest
@@ -13,6 +14,7 @@ from modkit.ops import storyboard
 from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks, stock
 from modkit.studio.server import create_app
 
+WORDS = json.loads((mock_api.WEB / "i18n" / "en.json").read_text("utf-8"))
 SCRIPTS = sorted((mock_api.WEB / "js").glob("*.js"))
 
 
@@ -56,7 +58,7 @@ class TestMapAndForces(unittest.TestCase):
         self.assertIn("boxAt(areas(), ", self.js["map"])   # the map offers what the list does
         self.assertIn("choose: chooseArea", self.js["map"])
         self.assertNotIn("data-grip", re.search(r"function cut\(\).+?\n  \}", self.js["shapes"], re.S).group(0))
-        self.assertIn("Only these areas are offered", self.js["areas"])
+        self.assertIn("t('areas.why')", self.js["areas"])
         self.assertRegex(self.js["map"], r"put\(doc\.map, 'cut', box, 'map'\)")
         self.assertIn("top === 'map' && a === 'cut'", self.js["doc"])   # its failed check leads to it
 
@@ -71,7 +73,7 @@ class TestMapAndForces(unittest.TestCase):
         for name in ("forces", "chooser"):
             self.assertRegex(self.js[name], r"\bcard\(")
             self.assertRegex(self.js[name], r"\babout\(")
-        self.assertIn("No picture", self.js["units"])
+        self.assertIn("t('units.noPicture')", self.js["units"])
 
 
 class TestForcesByHand(unittest.TestCase):
@@ -91,7 +93,7 @@ class TestForcesByHand(unittest.TestCase):
 
     def test_a_started_order_of_battle_makes_an_authoring_page(self):
         doc = opdoc.new("Plan", "Geisa")
-        self.assertIn("{ heading: 'Order of battle', oob: [", self.js["oob"])
+        self.assertIn("{ heading: t('oob.heading'), oob: [", self.js["oob"])
         self.assertIn("{ name, when: '', note: '', units: [] }", self.js["oob"])
         self.assertIn("[1, nameOf(id), id]", self.js["oob"])
         group = {"name": "First", "when": "", "note": "", "units": [[1, "A tank", "SomeTank"]]}
@@ -142,7 +144,7 @@ class TestRecipeByHand(unittest.TestCase):
         for model in (opdoc.HoldParams, opdoc.WaveParams, opdoc.HintParams, opdoc.WaveUnit):
             for name in model.model_fields:
                 self.assertRegex(beats, rf"\b{name}\b", model.__name__)
-        self.assertEqual(set(re.findall(r"(\w+): '", re.search(r"const KINDS = \{(.+?)\}", beats).group(1))), set(opdoc.BEAT_KINDS))
+        self.assertLessEqual({f"beat.{kind}" for kind in opdoc.BEAT_KINDS}, set(WORDS))
         self.assertEqual(re.findall(r"^const \w+ = '(Scripting/\w+)'", beats, re.M), [opdoc.DIALOG_DICT, opdoc.LOC_DICT])
 
     def test_the_usual_values_shown_are_the_compilers(self):
@@ -167,12 +169,14 @@ class TestPlan(unittest.TestCase):
         self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
 
     def keys(self, name):
-        return re.findall(r"(\w+): '", re.search(rf"const {name} = \{{(.+?)\}};", self.js["marks"], re.S).group(1))
+        kept = re.search(rf"const {name} = ([{{\[].+?[}}\]]);", self.js["marks"], re.S).group(1)
+        return re.findall(r"(\w+): '", kept) if kept[0] == "{" else re.findall(r"'(\w+)'", kept)
 
     def test_every_kind_of_mark_can_be_made_and_drawn(self):
         self.assertEqual(set(self.keys("KINDS")), set(storyboard.MARKS))
         shapes = re.search(r"\{ ([\w, ]+) \}\[m\.kind\]", self.js["markshapes"]).group(1).split(", ")
         self.assertEqual({*shapes, "label"}, set(storyboard.MARKS))
+        self.assertLessEqual({f"mark.{kind}" for kind in storyboard.MARKS}, set(WORDS))
         self.assertEqual(self.keys("STYLES"), list(design.STYLES))
 
     def test_a_new_mark_is_one_the_document_takes(self):
@@ -218,7 +222,7 @@ class TestBuildTab(unittest.TestCase):
 
     def keys(self, name):
         body = re.search(rf"^const {name} = \{{(.+?)\}};", self.page, re.S | re.M).group(1)
-        return set(re.findall(r"(\w+): (?=\[|')", body))
+        return set(re.findall(r"(\w+): '", body))
 
     def test_its_calls_are_routes_of_the_server(self):
         served = {(method.upper(), re.sub(r"\{\w+\}", "{}", path)) for path, item in create_app().openapi()["paths"].items()
@@ -235,7 +239,7 @@ class TestBuildTab(unittest.TestCase):
         outcomes = {outcome(), outcome(menu="no"), outcome(loaded="no"), outcome(end="no"), outcome(end="unknown"),
                     outcome(error="x")}
         self.assertEqual(self.keys("OUTCOMES"), outcomes)
-        self.assertEqual(self.keys("GROUPS"), set(playsheet.GROUPS))
+        self.assertLessEqual({f"outcome.{x}" for x in outcomes} | {f"sheet.{x}" for x in playsheet.GROUPS}, set(WORDS))
         steps = re.findall(r"'(\w+)'", re.search(r"STEPS = \[(.+?)\]", self.loop).group(1))
         self.assertEqual([s for s in steps if s != "play"], list(pipeline.STEPS))
 
@@ -252,7 +256,7 @@ class TestRoute(unittest.TestCase):
 
     def test_the_navigation_is_the_workflow(self):
         table = re.search(r"const STEPS = \{(.+?)\n\};", self.js["route"], re.S).group(1)
-        shown = re.findall(r"(\w+): \['(\w+)', '([^']+)'", table)
+        shown = [(id_, tab, WORDS[f"step.{id_}"]) for id_, tab in re.findall(r"(\w+): '(\w+)'", table)]
         http = TestClient(mock_api.create_mock())
         steps = http.get("/api/ops/demo-ridge/workflow").json()["steps"]
         self.assertEqual([(id_, name) for id_, _, name in shown], [(s["id"], s["title"]) for s in steps])
@@ -261,8 +265,9 @@ class TestRoute(unittest.TestCase):
         for tab in [*(tab for _, tab, _ in shown), "history"]:
             self.assertIn(f'<div id="{tab}"', page)
             self.assertIn(f"{tab}: draw", pages)
-        words = set(re.findall(r"(\w+): \[", re.search(r"const WORDS = \{(.+?)\};", self.js["route"]).group(1)))
-        self.assertEqual(words, {"empty", "started", "ready", "problems"})
+        states = set(re.findall(r"(\w+): '", re.search(r"const COLOURS = \{(.+?)\};", self.js["route"]).group(1)))
+        self.assertEqual(states, {"empty", "started", "ready", "problems"})
+        self.assertLessEqual({f"state.{x}" for x in states}, set(WORDS))
 
     def test_its_calls_are_routes_of_the_server_and_the_mock(self):
         for app in (create_app(), mock_api.create_mock()):

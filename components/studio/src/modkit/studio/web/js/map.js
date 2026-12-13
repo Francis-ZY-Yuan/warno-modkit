@@ -4,7 +4,7 @@ import { h, s, button, refresh, toast } from './dom.js';
 import { state, update, select, edit, fail } from './store.js';
 import { freeId, removeItem, same, setMember, uses } from './doc.js';
 import { pointer, put } from './patch.js';
-import { boxAt, boxOf, cutsNow, gripAt, isBox, readCuts, resizeBox, ringOn, sameBox, sized, stockMap, wholeArea, within } from './boxes.js';
+import { boxAt, boxOf, cutsNow, gripAt, isBox, readCuts, placed, resizeBox, ringOn, sameBox, sized, stockMap, wholeArea, within } from './boxes.js';
 import { areas, drawAreas, reveal } from './areas.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
@@ -12,6 +12,7 @@ import { arrivalOf, removeArrival, setArrival } from './arrivals.js';
 import { planLayer } from './markshapes.js';
 import { placeAt } from './places.js';
 import { drawPalette, drawPhases, toolHint } from './plan.js';
+import { t } from './i18n.js';
 
 const view = { k: 0, x: 0, y: 0, own: false };   // screen = map * k + (x, y); k 0 means "fit at the next draw"; own: the modder zoomed or panned
 let drag = null;                     // the gesture under way
@@ -74,19 +75,21 @@ function commit({ type, id, at, ring, mark, arrival }, { hit, corner, grip, part
     if (!markOf(state.doc, mark.id)) { addMark(mark); return; }
     const { at: from, via, to, r, text_at } = mark;
     const places = Object.fromEntries(Object.entries({ at: from, via, to, r, text_at }).filter(([, value]) => value !== undefined));
-    setMark(mark.id, places, `${part?.startsWith('mid') ? 'Bend' : part === 'r' ? 'Resize' : part === 'text' ? 'Move the text of' : 'Move'} ${nameOfMark(mark)}`);
+    const name = nameOfMark(mark);
+    setMark(mark.id, places, part?.startsWith('mid') ? t('edit.mark.bend', { name }) : part === 'r' ? t('edit.mark.resize', { name })
+      : part === 'text' ? t('edit.mark.moveText', { name }) : t('edit.mark.move', { name }));
     return;
   }
-  if (type === 'arrival') { setArrival(arrivalOf(state.doc, id), part, arrival[part], `Move the ${part} of`); return; }
-  const message = type === 'point' ? `Move point ${id}` : hit === 'mid' ? `Add a corner to zone ${id}`
-    : hit === 'corner' ? `Move corner ${corner + 1} of zone ${id}` : `${grip ? 'Resize' : 'Move'} zone ${id}`;
+  if (type === 'arrival') { setArrival(arrivalOf(state.doc, id), part, arrival[part], t(`edit.arrival.${part}`, { id })); return; }
+  const message = type === 'point' ? t('edit.point.move', { id }) : hit === 'mid' ? t('edit.zone.corner', { id })
+    : hit === 'corner' ? t('edit.zone.moveCorner', { id, corner: corner + 1 }) : grip ? t('edit.zone.resize', { id }) : t('edit.zone.move', { id });
   const [key, value] = type === 'point' ? ['at', at] : ['ring', ring];
   edit(message, doc => (same(doc[`${type}s`].find(x => x.id === id)?.[key], value) ? null : setMember(doc, `${type}s`, id, key, value)));
 }
 
 // null: the whole map.
 export function setCut(box) {
-  edit(box ? `Set the playable area to ${sized(box)}` : 'Play on the whole map', doc => [put(doc.map, 'cut', box, 'map')]);
+  edit(box ? t('edit.cut', { size: sized(box) }) : t('area.whole'), doc => [put(doc.map, 'cut', box, 'map')]);
 }
 
 let offer = null;     // the allowed area outlined on the map: its row in the list, or the map under the pointer, is pointed at
@@ -106,13 +109,13 @@ function addAt(type, at) {
   const value = type === 'point' ? { id, at, label: '' }
     : { id, kind: 'command', side: 'player', points: 1,
       ring: [[-r, -r], [r, -r], [r, r], [-r, r]].map(([dx, dy]) => onMap([at[0] + dx, at[1] + dy])) };
-  edit(`Add ${type} ${id}`, () => [{ op: 'add', path: `/${type}s/-`, value }]);
+  edit(t(`edit.${type}.add`, { id }), () => [{ op: 'add', path: `/${type}s/-`, value }]);
   select({ type, id });
 }
 
 // A corner on the longest side, in its middle: from then on each corner of the zone moves by itself.
 export function addCorner(id) {
-  edit(`Add a corner to zone ${id}`, doc => {
+  edit(t('edit.zone.corner', { id }), doc => {
     const ring = doc.zones.find(z => z.id === id)?.ring;
     if (!ring) return null;
     const ends = i => [ring[i], ring[(i + 1) % ring.length]];
@@ -124,7 +127,7 @@ export function addCorner(id) {
 
 export function removeCorner(id, corner) {
   select({ type: 'zone', id });
-  edit(`Delete corner ${corner + 1} of zone ${id}`, doc => {
+  edit(t('edit.zone.deleteCorner', { corner: corner + 1, id }), doc => {
     const i = doc.zones.findIndex(z => z.id === id);
     return !(doc.zones[i]?.ring.length > 3) ? null : [{ op: 'remove', path: pointer('zones', i, 'ring', corner) }];
   });
@@ -132,9 +135,9 @@ export function removeCorner(id, corner) {
 
 export function removeItemAsked(type, id) {
   const used = uses(state.doc, id).length;
-  if (used && !confirm(`${id} is used in ${used} place${used > 1 ? 's' : ''}, which will no longer find it. Delete it?`)) return;
+  if (used && !confirm(t('map.used', { id, n: used }))) return;
   select(null);
-  edit(`Delete ${type} ${id}`, doc => removeItem(doc, `${type}s`, id));
+  edit(t(`edit.${type}.delete`, { id }), doc => removeItem(doc, `${type}s`, id));
 }
 
 // ---- gestures
@@ -143,13 +146,13 @@ export function removeItemAsked(type, id) {
 function holding({ hit, id, grip, part }, corner) {
   const { points, zones } = state.doc;
   const go = (at, by) => onMap([at[0] + by[0], at[1] + by[1]]);
-  const placed = at => `x ${at[0]}, y ${at[1]}`;
+
   const whole = (box, by) => within(box, by.map(Math.round), size());
   if (hit === 'mark') {
     const from = markOf(state.doc, id);
     return by => {
       const mark = movedMark(from, part, by, go, size());
-      return { type: 'mark', mark, said: part === 'r' ? `radius ${mark.r} px` : placed(part === 'text' ? mark.text_at : part === 'to' ? mark.to : mark.at) };
+      return { type: 'mark', mark, said: part === 'r' ? t('map.radius', { r: mark.r }) : placed(part === 'text' ? mark.text_at : part === 'to' ? mark.to : mark.at) };
     };
   }
   if (hit === 'point') {
@@ -197,7 +200,7 @@ function down(e) {
 const heldAt = e => {
   if (drag.making) {
     const mark = drawnTo(drag.making, toMap(spot(e)));
-    return { type: 'mark', mark, said: mark.kind === 'ring' ? `radius ${mark.r} px` : `x ${mark.to[0]}, y ${mark.to[1]}` };
+    return { type: 'mark', mark, said: mark.kind === 'ring' ? t('map.radius', { r: mark.r }) : placed(mark.to) };
   }
   const now = fromClient([e.clientX, e.clientY]);
   return drag.draft([now[0] - drag.start[0], now[1] - drag.start[1]]);
@@ -313,7 +316,7 @@ function resized() {
 }
 
 function setUp(el) {
-  svg = s('svg', { onpointerdown: down, onpointermove: move, onpointerup: up, onpointercancel: cancel, 'aria-label': 'Map' });
+  svg = s('svg', { onpointerdown: down, onpointermove: move, onpointerup: up, onpointercancel: cancel });
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), spot(e)); }, { passive: false });
   svg.addEventListener('pointermove', track);
   svg.addEventListener('pointerleave', track);
@@ -330,11 +333,11 @@ function setUp(el) {
 let broken = null;   // the picture address that could not be read
 let under = null;    // the map position under the pointer
 
-const said = () => (tool?.place ? `Click where ${tool.place} is. Esc cancels.` : tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? `Click the map to place the ${tool}. Esc cancels.`
-  : broken === api.pictureUrl(state.doc.map.stock) ? 'The map picture could not be read.'
-    : draft ? draft.said : [state.sel?.type === 'cut' ? aboutCut() : under && `x ${under[0]}, y ${under[1]}`].filter(Boolean).join('  '));
-const aboutCut = () => (!cutsNow() ? 'Reading which areas this map allows…' : offer ? (sameBox(offer, state.doc.map.cut) ? `${sized(offer)}, the area now.` : `Click for ${sized(offer)}.`)
-  : 'Choose an area in the list, or click one on the map; click again for a smaller one.');
+const said = () => (tool?.place ? t('map.placeHint', { name: tool.place }) : tool?.kind && !draft ? toolHint(tool) : tool && !tool.kind ? t(`map.hint.${tool}`)
+  : broken === api.pictureUrl(state.doc.map.stock) ? t('map.noPicture')
+    : draft ? draft.said : [state.sel?.type === 'cut' ? aboutCut() : under && placed(under)].filter(Boolean).join('  '));
+const aboutCut = () => (!cutsNow() ? t('areas.reading') : offer ? (sameBox(offer, state.doc.map.cut) ? t('map.areaNow', { size: sized(offer) }) : t('map.areaClick', { size: sized(offer) }))
+  : t('map.areaChoose'));
 
 function track(e) {
   if (!state.doc) return;
@@ -362,6 +365,7 @@ function readMap() {
 
 export function drawMap(el) {
   if (!svg) setUp(el);
+  svg.setAttribute('aria-label', t('map'));
   readMap();
   drawPhases(phases);   // before the map is fitted: they share the height
   const onCut = state.sel?.type === 'cut';
@@ -387,17 +391,17 @@ export function drawMap(el) {
   svg.setAttribute('class', tool ? 'adding' : drag && !drag.holds ? 'panning' : '');
   hint.textContent = said();
 
-  const adder = name => button(`Add ${name}`, () => { tool = tool === name ? null : name; update(); },
+  const adder = name => button(t(`map.add.${name}`), () => { tool = tool === name ? null : name; update(); },
     tool === name ? 'on' : '', { 'data-key': `add-${name}` });
   refresh(tools, adder('point'), adder('zone'),
-    doc.marks && button('Add mark', () => { planning = !planning; if (tool?.kind) tool = null; update(); }, planning ? 'on' : '',
+    doc.marks && button(t('map.add.mark'), () => { planning = !planning; if (tool?.kind) tool = null; update(); }, planning ? 'on' : '',
       { 'data-key': 'add-mark', 'aria-expanded': String(planning) }),
-    button('Playable area', () => update({ sel: onCut ? null : { type: 'cut' }, layers: { ...state.layers, 'Playable area': true } }),
+    button(t('cut'), () => update({ sel: onCut ? null : { type: 'cut' }, layers: { ...state.layers, 'Playable area': true } }),
       onCut ? 'on' : '', { 'data-key': 'edit-cut', 'aria-expanded': String(onCut) }),
-    button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': 'Zoom in' }),
-    button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': 'Zoom out' }),
-    button('Fit', () => { wide = Boolean(doc.map.cut) && !view.own && !wide; view.k = 0; view.own = false; update(); }, '',
-      { 'data-key': 'zoom-fit', title: doc.map.cut ? 'Fit the playable area; again: the whole map' : 'Fit the map' }));
+    button('+', () => zoom(1.4), '', { 'data-key': 'zoom-in', 'aria-label': t('map.zoomIn') }),
+    button('−', () => zoom(1 / 1.4), '', { 'data-key': 'zoom-out', 'aria-label': t('map.zoomOut') }),
+    button(t('map.fit'), () => { wide = Boolean(doc.map.cut) && !view.own && !wide; view.k = 0; view.own = false; update(); }, '',
+      { 'data-key': 'zoom-fit', title: doc.map.cut ? t('map.fit.cut') : t('map.fit.map') }));
   const covers = Boolean(tool?.kind) && svg.clientWidth < 900;   // a narrow map needs the room while a mark is placed
   drawPalette(kit, planning && Boolean(doc.marks) && !covers, tool?.kind ? tool : null, to => {
     tool = to;

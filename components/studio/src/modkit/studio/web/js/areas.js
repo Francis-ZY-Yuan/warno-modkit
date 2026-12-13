@@ -2,11 +2,12 @@
 // drawn by hand.
 import { h, button, field, refresh } from './dom.js';
 import { state, update } from './store.js';
-import { cutsNow, sameBox, sized, wholeArea } from './boxes.js';
+import { cutsNow, placed, sameBox, sized, wholeArea } from './boxes.js';
+import { language, t } from './i18n.js';
 import { pictureUrl } from './api.js';
 
 const MORE = 60;   // rows at a time: some maps have hundreds
-const WHY = 'Only these areas are offered: the kit builds a playable area from whole tiles of the game’s AI grid.';
+
 
 let least = [0, 0];      // the smallest width and height to show, px
 let shown = MORE;
@@ -19,10 +20,8 @@ export const areas = () => (cutsNow() ?? []).filter(([x0, y0, x1, y1]) => x1 - x
 
 function where([x0, y0, x1, y1]) {
   const [left, top, right, bottom] = wholeArea();
-  const third = (v, from, to, names) => names[Math.min(2, Math.max(0, Math.floor(3 * (v - from) / (to - from))))];
-  const ns = third((y0 + y1) / 2, top, bottom, ['north', '', 'south']);
-  const ew = third((x0 + x1) / 2, left, right, ['west', '', 'east']);
-  return ns || ew ? `In the ${[ns, ew].filter(Boolean).join('-')}` : 'In the middle';
+  const third = (v, from, to) => Math.min(2, Math.max(0, Math.floor(3 * (v - from) / (to - from))));
+  return t(`areas.where.${third((y0 + y1) / 2, top, bottom)}${third((x0 + x1) / 2, left, right)}`);   // row and column
 }
 
 function thumb(box, size) {
@@ -45,7 +44,7 @@ export function drawAreas(el, open, { size, offer, show, choose }) {
   const { cut, stock } = state.doc.map;
   const list = areas();
   const at = list.findIndex(box => sameBox(box, cut));
-  const key = JSON.stringify([state.opId, stock, cut, least, Boolean(cutsNow()), list.length]);
+  const key = JSON.stringify([language(), state.opId, stock, cut, least, Boolean(cutsNow()), list.length]);
   const fresh = made?.key !== key;
   const need = Math.max(at, offer ? list.indexOf(offer) : -1) + 1;
   if (need > shown) shown = Math.ceil(need / MORE) * MORE;
@@ -53,20 +52,20 @@ export function drawAreas(el, open, { size, offer, show, choose }) {
     const first = !made;
     made = { key, shown };
     const limit = i => field(`area-least-${i}`, String(least[i]), v => { least = least.with(i, Number(v)); shown = MORE; update(); },
-      { type: 'number', required: true, min: 0, step: 10, 'aria-label': `Smallest ${i ? 'height' : 'width'} in px` });
-    refresh(head, h('h5', {}, 'Playable area'), h('p', { class: 'dim' }, WHY),
-      h('div', { class: 'least' }, 'At least', limit(0), '×', limit(1), 'px'));
+      { type: 'number', required: true, min: 0, step: 10, 'aria-label': i ? t('areas.height') : t('areas.width') });
+    refresh(head, h('h5', {}, t('cut')), h('p', { class: 'dim' }, t('areas.why')),
+      h('div', { class: 'least' }, t('areas.least'), limit(0), '×', limit(1), 'px'));
     const row = (box, name, place) => h('button', { type: 'button', class: 'area', 'data-key': `area-${box?.join() ?? 'whole'}`,
       'aria-pressed': String(box ? sameBox(box, cut) : !cut), onclick: () => choose(box),
       onpointerenter: e => { if (e.pointerType === 'mouse') show(box); }, onpointerleave: () => show(null),
       onfocus: () => filling || show(box), onblur: () => filling || show(null) },
     thumb(box, size), h('span', {}, h('b', {}, name), h('small', {}, place)));
     filling = true;
-    refresh(rows, row(null, 'The whole map', sized(wholeArea())),
-      !cutsNow() ? h('p', { class: 'dim' }, 'Reading which areas this map allows…')
-        : !list.length && h('p', { class: 'dim' }, cutsNow().length ? 'No area is that large. Lower the numbers above.' : 'This map cannot be cut to a smaller area.'),
-      list.slice(0, shown).map(box => row(box, sized(box), `${where(box)}, from x ${Math.round(box[0])}, y ${Math.round(box[1])}`)),
-      list.length > shown && button(`Show more (${list.length - shown} left)`, () => { shown += MORE; update(); }, '', { 'data-key': 'area-more' }));
+    refresh(rows, row(null, t('wholeMap'), sized(wholeArea())),
+      !cutsNow() ? h('p', { class: 'dim' }, t('areas.reading'))
+        : !list.length && h('p', { class: 'dim' }, cutsNow().length ? t('areas.tooLarge') : t('areas.none')),
+      list.slice(0, shown).map(box => row(box, sized(box), t('areas.from', { where: where(box), at: placed(box) }))),
+      list.length > shown && button(t('areas.more', { n: list.length - shown }), () => { shown += MORE; update(); }, '', { 'data-key': 'area-more' }));
     filling = false;
     if (fresh || first) rows.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
   }

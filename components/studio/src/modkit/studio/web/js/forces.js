@@ -10,11 +10,12 @@ import { movers } from './editors.js';
 import { drawArrivals } from './arrivals.js';
 import { drawOob, hasOob } from './oob.js';
 import { drawBuilt, hasBuilt } from './built.js';
+import { t } from './i18n.js';
 
-const TABLES = [
-  { list: 'forces/player', title: 'Player forces', where: "the player's forces", spawn: true, none: 'The player starts with no units on the map. Add one below, or give the player a deck.' },
-  { list: 'forces/enemy', title: 'Enemy forces', where: "the enemy's forces", spawn: true, none: 'No enemy stands on the map at the start. Add a unit below, or let waves bring them in.' },
-  { list: 'deck', title: 'Player deck', where: 'the deck', none: 'No cards, so the Operation starts without a deployment phase. Add one below to give the player a deck.' },
+const TABLES = () => [
+  { list: 'forces/player', title: t('forces.player'), where: t('forces.player.where'), spawn: true, none: t('forces.player.none') },
+  { list: 'forces/enemy', title: t('forces.enemy'), where: t('forces.enemy.where'), spawn: true, none: t('forces.enemy.none') },
+  { list: 'deck', title: t('forces.deck'), where: t('forces.deck.where'), none: t('forces.deck.none') },
 ];
 
 const rowsOf = (doc, list) => list.split('/').reduce((node, key) => node[key], doc);
@@ -31,38 +32,38 @@ function table({ list, title, where, spawn, none }) {
     const name = nameOf(r.unit);
     // The row is found by number, so make sure it is still the one that was on screen.
     const ifThere = make => doc => (rowsOf(doc, list)[i]?.unit === r.unit ? make(rowsOf(doc, list)[i]) : null);
-    const set = what => v => edit(`${r.unit} in ${where}: ${what} ${v ?? 'none'}`, ifThere(now => [put(now, what, v, ...path, i)]));
+    const set = what => v => edit(t('edit.value', { what: where, value: t(`edit.row.${what}`, { unit: r.unit, value: v ?? t('none.short') }) }), ifThere(now => [put(now, what, v, ...path, i)]));
     const number = (what, min, max) => h('td', { class: 'num' }, field(key(what), String(r[what] ?? 0), v => set(what)(Number(v)),
-      { type: 'number', required: true, min, max, step: 1, 'aria-label': `${what} of ${name}` }));
+      { type: 'number', required: true, min, max, step: 1, 'aria-label': t(`${what}.of`, { name }) }));
     const on = state.sel?.type === 'row' && state.sel.list === list && state.sel.index === i;
     return h('tr', { class: on && 'on', 'data-ptr': pointer(...path, i) },
       h('td', { class: 'unit' }, h('div', {}, card(unit), h('div', { class: 'who' },
-        unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { side, 'aria-label': 'Unit' }), about(r.unit, unit, side)))),
+        unitField(key('unit'), r.unit, v => (v ? set('unit')(v) : false), { side, 'aria-label': t('unit') }), about(r.unit, unit, side)))),
       number('count', 1),
-      h('td', { class: 'transport' }, spawn && !r.transport ? h('span', { class: 'dim', title: 'A unit that is there from the start stands on its own. Give its carrier a row too.' }, 'Has its own row') : unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { side, carries: r.unit, placeholder: 'none', 'aria-label': `Transport of ${name}` }),
+      h('td', { class: 'transport' }, spawn && !r.transport ? h('span', { class: 'dim', title: t('forces.ownRow.help') }, t('forces.ownRow')) : unitField(key('transport'), r.transport ?? '', v => set('transport')(v || null), { side, carries: r.unit, placeholder: t('none.lower'), 'aria-label': t('transport.of', { name }) }),
         r.transport && about(r.transport, unitOf(r.transport), side)),
       number('xp', 0, 3),
-      !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: 'Battlegroup', 'aria-label': `Deck page of ${name}` })),
-      spawn && h('td', { class: 'spawn' }, choice(key('spawn'), r.spawn, spawns, set('spawn'), { 'aria-label': `Spawn of ${name}` })),
-      h('td', { class: 'act' }, movers(path, i, rows, `${r.unit} in ${where}`), button('✕', () => {
+      !spawn && h('td', { class: 'deckpage' }, field(key('page'), r.page ?? '', set('page'), { placeholder: t('forces.page.usual'), 'aria-label': t('forces.page.of', { name }) })),
+      spawn && h('td', { class: 'spawn' }, choice(key('spawn'), r.spawn, spawns, set('spawn'), { 'aria-label': t('forces.spawn.of', { name }) })),
+      h('td', { class: 'act' }, movers(path, i, rows, t('what.in', { name: r.unit, where })), button('✕', () => {
         select(null);
-        edit(`Remove ${r.unit} from ${where}`, ifThere(() => [{ op: 'remove', path: pointer(...path, i) }]));
-      }, 'bare', { 'aria-label': `Remove ${name}`, title: 'Remove' })));
+        edit(t('remove.from', { name: r.unit, where }), ifThere(() => [{ op: 'remove', path: pointer(...path, i) }]));
+      }, 'bare', { 'aria-label': t('remove.named', { name }), title: t('remove') })));
   }
 
   const add = unit => {
     if (!unit) return false;
     const value = { unit, count: 1, transport: null, xp: 0, ...(spawn && { spawn: spawns[0] }) };
-    edit(`Add ${unit} to ${where}`, () => [{ op: 'add', path: pointer(...path, '-'), value }]);
+    edit(t('add.to', { name: unit, where }), () => [{ op: 'add', path: pointer(...path, '-'), value }]);
     return true;
   };
   return [h('h3', {}, title),
     rows.length
-      ? h('table', { class: 'units' }, h('tr', {}, ['Unit', 'Count', 'Transport', 'XP', spawn ? 'Spawn' : 'Page', ''].map(t => h('th', {}, t))), rows.map(unitRow))
+      ? h('table', { class: 'units' }, h('tr', {}, [t('unit'), t('count'), t('transport'), t('xp'), spawn ? t('spawn') : t('deckPage'), ''].map(t => h('th', {}, t))), rows.map(unitRow))
       : h('p', { class: 'dim' }, none),
     h('div', { class: 'add' }, spawn && !spawns.length
-      ? h('p', { class: 'dim' }, 'Add a point on the map first: units need one to spawn at.')
-      : unitField(`${list}-add`, '', add, { side, placeholder: 'Add a unit', 'aria-label': `Add a unit to ${where}` }))];
+      ? h('p', { class: 'dim' }, t('forces.needsPoint'))
+      : unitField(`${list}-add`, '', add, { side, placeholder: t('unit.add'), 'aria-label': t('unit.addTo', { where }) }))];
 }
 
 let last = null;   // the selection already scrolled to
@@ -71,12 +72,12 @@ export function drawForces(el) {
   const code = doc.implementation?.kind === 'code';
   const empty = !doc.deck.length && !doc.arrivals?.length && SIDES.every(side => !doc.forces[side].length);
   // A recipe is built from the tables; code makes its own units, and the design's order of battle says which.
-  const tables = !(code && empty) && [TABLES.map(table), drawArrivals(doc)];
+  const tables = !(code && empty) && [TABLES().map(table), drawArrivals(doc)];
   const made = hasBuilt() && drawBuilt(code ? null : 'next');
-  const plan = ((code && !made) || hasOob(doc)) && [h('h2', { class: (tables || made) && 'next' }, 'Order of battle of the design'),
-    h('p', { class: 'dim' }, code ? 'What the authoring page shows. The code makes the units: after a change here, ask your agent to bring the code in line.'
-      : 'What the authoring page shows. The mod is built from the tables above.'), drawOob(doc)];
-  refresh(el, code && made, tables && h('h2', { class: code && made && 'next' }, 'Forces and deck'), tables, !code && made, plan);
+  const plan = ((code && !made) || hasOob(doc)) && [h('h2', { class: (tables || made) && 'next' }, t('forces.oob')),
+    h('p', { class: 'dim' }, code ? t('forces.oob.code')
+      : t('forces.oob.recipe')), drawOob(doc)];
+  refresh(el, code && made, tables && h('h2', { class: code && made && 'next' }, t('step.forces')), tables, !code && made, plan);
   if (state.sel !== last) el.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' });
   last = state.sel;
 }
