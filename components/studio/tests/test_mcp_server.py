@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import mcp_server, opdoc, stock, workspace
+from modkit.studio import history, mcp_server, opdoc, stock, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
 
@@ -281,6 +281,18 @@ class RealStudio(McpCase):
         self.assertTrue((self.ok(server, "list_proposals", op=self.op))[0]["stale"])
         self.ok(server, "get_operation", op=self.op)
         self.ok(server, "propose_change", op=self.op, patch=PATCH, summary="Why.")
+
+    def test_a_version_that_only_adds_a_trial_is_no_edit(self):
+        server = mcp_server.create_server(self.http)
+        self.ok(server, "get_operation", op=self.op)
+        folder = workspace.op_dir(self.op)
+        (folder / "trials").mkdir()
+        (folder / "trials" / "1.json").write_text("{}", encoding="utf-8")
+        head = history.commit(folder, "Build 1: failed")
+        self.ok(server, "propose_change", op=self.op, patch=PATCH, summary="Why.")
+        card, = self.http.get(f"{self.url}/ai/proposals").json()
+        self.assertEqual(card["head"], head)
+        self.assertEqual(self.http.post(f"{self.url}/ai/proposals/{card['id']}/apply").status_code, 200)
 
     def test_an_edit_during_the_checks_is_refused(self):
         self.during_checks = self.edit

@@ -42,7 +42,9 @@ def router(studio: Any) -> APIRouter:
 
     def patched(op_id: str, body: Trial) -> tuple[Any, str | None]:
         doc, head = studio.load(op_id)
-        if body.head is not None and body.head != head:
+        # A failed build and every other step of a trial commit without touching the document, so the patch still fits.
+        if body.head is not None and body.head != head \
+                and not history.same(workspace.op_dir(op_id), body.head, head, workspace.DOC_NAME):
             raise HTTPException(409, "the Operation has changed since you read it; read it again and redo the patch")
         return studio.patched(doc, body.patch), head
 
