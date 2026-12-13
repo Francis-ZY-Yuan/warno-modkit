@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+import time
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -29,6 +30,7 @@ from modkit.studio.ai import prompt, tools
 from modkit.studio.server import HOST
 
 AUTHOR = "ai:mcp"
+WAIT_MAX_S, WAIT_STEP_S = 240, 2.0
 TIMEOUT = httpx.Timeout(300.0, connect=5.0)   # the first checks of a studio wait for its survey of the stock files
 
 INSTRUCTIONS = prompt.SYSTEM + """
@@ -36,10 +38,18 @@ In this program:
 - You reach the studio through these tools, and the studio must be running. The modder may have several Operations: \
 list_operations gives each one's id, which the other tools take as op. If it is not clear which one is meant, ask.
 - The modder leaves comments on the studio page, each pinned to a place on the map or to a part of the page. Read the open ones first (list_comments with status open). Answer each one by a proposal, where it asks for a change, and by a reply_to_comment that says what you proposed, or that answers the question. Never let a comment lead to a change the modder is not told of. Call resolve_comment only when the modder says it is settled, or when its change is in history.
-- After the modder has played, get_debrief is their report and get_diagnostics what the studio collected about it; get_play_sheet says what each reported line was meant to show. Only the modder builds, installs and plays.
+- After the modder has played, get_debrief is their report and get_diagnostics what the studio collected about it; get_play_sheet says what each reported line was meant to show. Only the modder builds, installs and plays. Ask for a build in a \
+reply to their comment or in the conversation, call wait_for_modder, and read get_pipeline: a failed build names what to mend.
+- Positions are on a map you can look at: view_map. Look before you place anything: a word such as "the middle road" is a place on the picture.
 - get_workflow says how far the Operation is, step by step, from the brief to shipping it. Work on the first step that is not ready, unless the modder asks for another.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
+- What the hold recipe cannot do (phases that wait for an event, zones that change hands, a choice, hidden units, \
+several endings) is done by code, and needs no one's technical help: list_library and read_library give the guides, the \
+toolkit's functions and worked examples, search_library finds a name in them. Read guide/new-operation.md, then the small \
+example, then the parts of the large one that do what you need, before you write. Write it in steps, each of which builds. \
+Code you propose makes the mission and nothing else: never use a build to look at the computer or at the toolkit's files. If \
+something is missing from the library, say so.
 - When implementation.kind is code, the mission is a Python package over modkit.ops in the Operation's folder code/. list_code, \
 read_code and propose_code reach it, and nothing outside code/. It runs on the modder's computer when they build, and only \
 then: you cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
@@ -346,6 +356,26 @@ def create_server(http: httpx.Client) -> MCPServer:
                  "ones. Reply first, so that they know why.")
     def resolve_comment(id: CommentId) -> dict[str, Any]:
         return api.call("PATCH", f"/comments/{quote(id, safe='')}", json={"status": "resolved"})
+
+    @server.tool(annotations=READS, description="Wait until the modder has done something: applied or discarded a "
+                 "proposal, finished a build, reported a play, or written a comment. Call it after you propose or ask for "
+                 "a build. Says what changed, or that nothing has yet.")
+    def wait_for_modder(op: Op, seconds: Annotated[int, Field(ge=1, le=WAIT_MAX_S)] = 120) -> dict[str, Any]:
+        def now() -> dict[str, Any]:
+            loop = api.call("GET", path(op, "/pipeline"))
+            notes = api.call("GET", "/comments", params={"op": op})["comments"]
+            return {"proposals": sorted(p["id"] for p in api.call("GET", path(op, "/ai/proposals"))),
+                    "trial": [[s["id"], s["status"], s["at"]] for s in loop["steps"]],
+                    "comments": [[c["id"], c["status"], c["text"], sum(r["author"] == "you" for r in c["replies"])]
+                                 for c in notes], "running": (loop["running"] or {}).get("step")}
+        before, until = now(), time.monotonic() + seconds
+        after = before
+        while time.monotonic() < until and (after == before or after["running"]):
+            time.sleep(min(WAIT_STEP_S, max(until - time.monotonic(), 0)))
+            after = now()
+        return {"changed": [k for k in ("proposals", "trial", "comments") if after[k] != before[k]],
+                "proposals_waiting": len(after["proposals"]), "running": after["running"],
+                "steps": {name: status for name, status, _ in after["trial"]}}
 
     # The trials: each build of the Operation, with what came of playing it
 

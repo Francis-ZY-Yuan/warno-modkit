@@ -24,8 +24,8 @@ from modkit.studio.server import create_app
 NAMES = ["list_operations", "get_operation", "list_maps", "search_units", "search_knowledge", "run_checks",
          "get_checks", "propose_change", "list_proposals", "history", "list_comments", "reply_to_comment",
          "resolve_comment", "get_pipeline", "get_play_sheet", "get_debrief", "get_diagnostics", "get_workflow",
-         "list_code", "read_code", "propose_code", "read_knowledge", "list_library",
-         "read_library", "search_library", "view_map"]
+         "list_code", "read_code", "propose_code", "view_map", "read_knowledge", "list_library", "read_library",
+         "search_library", "wait_for_modder"]
 CHANGES = {"propose_change", "propose_code", "reply_to_comment", "resolve_comment"}
 NOTE = {"text": "Too close.", "tab": "map", "op": None, "head": None, "element_text": "Neck mid",
         "anchor": {"map": [412, 530], "path": "#map", "offset": None, "pointer": "/points/0"}, "viewport": [1200, 800]}
@@ -200,6 +200,17 @@ class FakeTrials(McpCase):
         server = self.fake(missing, missing)
         for tool in ("get_pipeline", "get_debrief"):
             self.assertIn("does not have this feature", self.error(server, tool, op="a"))
+
+
+class WaitTest(McpCase):
+    def test_it_ends_when_a_build_has(self):
+        def seen(status, running=None):
+            step = {"id": "build", "status": status, "at": status}
+            return [{"steps": [step], "running": running and {"step": running}}, {"comments": []}, []]
+        server = self.fake(*seen("todo"), *seen("running", "build"), *seen("ok"))
+        with mock.patch.object(mcp_server, "WAIT_STEP_S", 0.01):
+            got = self.ok(server, "wait_for_modder", op="a", seconds=5)
+        self.assertEqual((got["changed"], got["steps"], got["running"]), (["trial"], {"build": "ok"}, None))
 
 
 class RealStudio(McpCase):
