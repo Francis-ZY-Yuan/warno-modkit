@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import sys
 import time
+from collections import defaultdict
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -158,6 +159,8 @@ def create_server(http: httpx.Client) -> MCPServer:
                        middleware=[learn_name])
     # The version of each Operation the agent last read, so that a patch made for an older one is refused.
     read: dict[str, str | None] = {}
+    proposed: defaultdict[str, set[str]] = defaultdict(set)     # this agent's proposals it has not waited on yet
+    trials: dict[str, list] = {}                                # the steps of the trial it last heard of
     code_read: dict[tuple[str, str], str] = {}   # and the sha256 of each code file, for the same reason
 
     def path(op: str, rest: str = "") -> str:
@@ -269,6 +272,7 @@ def create_server(http: httpx.Client) -> MCPServer:
             description="One or two sentences for the modder: what changes and why.")]) -> dict[str, Any]:
         made = api.call("POST", path(op, "/ai/proposals"),
                         json={"patch": patch, "summary": summary, "author": AUTHOR, "head": read.get(op)})
+        proposed[op].add(made["id"])
         return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has "
                 "changed yet", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
 
@@ -317,6 +321,7 @@ def create_server(http: httpx.Client) -> MCPServer:
         for f in sent:      # once applied, the file is what was sent: an edit of it needs no reading again
             if f["text"] is not None:
                 code_read[op, f["path"]] = hashlib.sha256(f["text"].encode()).hexdigest()
+        proposed[op].add(made["id"])
         return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has been "
                 "written", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
 
@@ -368,11 +373,14 @@ def create_server(http: httpx.Client) -> MCPServer:
                     "trial": [[s["id"], s["status"], s["at"]] for s in loop["steps"]],
                     "comments": [[c["id"], c["status"], c["text"], sum(r["author"] == "you" for r in c["replies"])]
                                  for c in notes], "running": (loop["running"] or {}).get("step")}
-        before, until = now(), time.monotonic() + seconds
-        after = before
+        after, until = now(), time.monotonic() + seconds
+        # What was done before this call is news too: the modder may press Apply while the agent is still writing.
+        before = after | {"trial": trials.get(op, after["trial"]),
+                          "proposals": sorted({*after["proposals"], *proposed.pop(op, ())})}
         while time.monotonic() < until and (after == before or after["running"]):
             time.sleep(min(WAIT_STEP_S, max(until - time.monotonic(), 0)))
             after = now()
+        trials[op] = after["trial"]
         return {"changed": [k for k in ("proposals", "trial", "comments") if after[k] != before[k]],
                 "proposals_waiting": len(after["proposals"]), "running": after["running"],
                 "steps": {name: status for name, status, _ in after["trial"]}}
@@ -389,6 +397,7 @@ def create_server(http: httpx.Client) -> MCPServer:
                  "earlier trials, and whether the document has changed since the build.")
     def get_pipeline(op: Op) -> dict[str, Any]:
         state = api.call("GET", path(op, "/pipeline"))
+        trials[op] = [[s["id"], s["status"], s["at"]] for s in state["steps"]]
         trial = state.pop("trial")
         placed = state.pop("installed_at")   # a folder on the modder's computer, which the agent has no use for
         return state | {"installed": placed is not None, "trial": in_brief(trial) if trial else None}

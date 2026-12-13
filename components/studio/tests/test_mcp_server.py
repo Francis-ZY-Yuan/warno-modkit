@@ -156,7 +156,7 @@ class FakeTrials(McpCase):
 
     def state(self, *rows, trial=None, **more):
         steps = ("build", "install", "debrief", "diagnose")
-        return {"head": "h", "changed": False, "installed_at": None, "trial": trial, "trials": [
+        return {"head": "h", "changed": False, "installed_at": None, "trial": trial, "steps": [], "trials": [
             {"n": n, "steps": {s: "ok" if s in done else "todo" for s in steps}} for n, done in rows]} | more
 
     def test_a_reply_says_who_wrote_it(self):
@@ -211,6 +211,14 @@ class WaitTest(McpCase):
         with mock.patch.object(mcp_server, "WAIT_STEP_S", 0.01):
             got = self.ok(server, "wait_for_modder", op="a", seconds=5)
         self.assertEqual((got["changed"], got["steps"], got["running"]), (["trial"], {"build": "ok"}, None))
+
+    def test_what_was_done_before_the_call_ends_it_at_once(self):
+        def seen(status):
+            return [{"steps": [{"id": "build", "status": status, "at": status}], "running": None}, {"comments": []}, []]
+        server = self.fake({"id": "p1", "checks": []}, *seen("todo"), *seen("failed"))
+        self.ok(server, "propose_change", op="a", patch=PATCH, summary="Why.")
+        self.assertEqual(self.ok(server, "wait_for_modder", op="a", seconds=60)["changed"], ["proposals"])
+        self.assertEqual(self.ok(server, "wait_for_modder", op="a", seconds=60)["changed"], ["trial"])
 
 
 class RealStudio(McpCase):
