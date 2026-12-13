@@ -159,15 +159,15 @@ that covers and does not is below; still, build only code you or someone you tru
 It is **not** kept from these:
 
 - **What it makes comes out.** The mod folder is what you install and may share, and the log is read by you and by your
-  agent. It could hide something in either, such as the name of the build folder, or what it can read.
+  agent. It could hide something in either, such as your user name, which is in the path of its folder, or what it can read.
 - **It can lie about its own build.** The gates run in the same program as the code, so code written to deceive could report
   a gate as passed. The check beside your other mods, before an install, runs outside it.
 - **It can read** Windows' and installed programs' own files, the settings for the whole computer, and files on a drive
   without permissions (exFAT, FAT32). It can use the processor and fill the disk while it runs.
 - A hole in Windows itself.
 
-For this the studio keeps copies of Python, the kit and the stock data the gates read in `studio/.box` in your build folder,
-about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
+For this the studio keeps copies of Python, the kit and the stock data the gates read in `modkit-studio` in
+your local application data (`%LOCALAPPDATA%`), about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
 are not changed. If the confinement cannot be set up, the code is not run and the build says so. On a system other than
 Windows there is none, and the question before a build says that too.
 

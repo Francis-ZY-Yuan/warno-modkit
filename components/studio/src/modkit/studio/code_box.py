@@ -1,8 +1,8 @@
 """Where an Operation's own code is built on Windows: confined (``confine``), with copies of what a build reads.
 
 The program may open nothing of the modder's: not the extraction, the game, the Python the studio runs on, or the
-checkout. Their permissions are theirs and stay as they are. A build gets copies in a folder of the studio's, ``.box`` in
-its build folder:
+checkout. Their permissions are theirs and stay as they are. A build gets copies in a folder of the studio's, ``home``,
+one for each user of the computer:
 
 * ``kit``, which it may only read: Python, ``modkit.core`` and ``modkit.ops`` with what they import, the extraction, and
   the few files of the game and of the derived data that the gates read. It is kept, and brought up to date before each
@@ -22,7 +22,6 @@ import shutil
 import stat
 import sys
 import tempfile
-import threading
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -34,11 +33,11 @@ from modkit.core.packaging import clean_out
 from modkit.ops.gates import UNIT_ARCHIVE
 from modkit.studio import code_build, confine
 
-BOX = ".box"
+BOX = "modkit-studio"
+PATH_MAX = 259                                          # longer, and Windows opens it for some programs only
 BESIDE = {".tsv", ".txt", ".md", ".json", ".png"}       # what may come out beside the mod: nothing that runs
 TOLD_MAX = 8_000_000                                    # characters of log or result that are read
 _LEFT_OUT = {"test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "site-packages"}
-_busy = threading.Lock()
 
 
 class Outcome(NamedTuple):
@@ -48,7 +47,11 @@ class Outcome(NamedTuple):
 
 
 def home() -> Path:
-    return paths.build_root() / "studio" / BOX
+    """In the user's local application data: a short path, because the names under the extraction are long, and the same one
+    wherever the build folder is."""
+    if not (local := os.environ.get("LOCALAPPDATA")):
+        raise OSError("the environment does not say where this user's application data is")
+    return Path(local) / BOX
 
 
 # --------------------------------------------------------------------------- the kit
@@ -120,6 +123,9 @@ def _refresh(kit: Path) -> None:
             kit.rmdir()
             raise
     wanted = _wanted()
+    if (longest := max((len(str(kit / rel)) for rel in wanted), default=0)) > PATH_MAX:
+        raise OSError(f"a file's path in {kit} would have {longest} characters, and Windows allows {PATH_MAX}")
+    part = kit / "part"
     build = paths.game_build()
     for rel, source in wanted.items():
         target, now = kit / rel, source.stat()
@@ -130,7 +136,6 @@ def _refresh(kit: Path) -> None:
         else:
             if (had.st_size, int(had.st_mtime)) == (now.st_size, int(now.st_mtime)):
                 continue
-        part = target.with_name(target.name + ".part")
         shutil.copy2(source, part)
         os.replace(part, target)
     # With this file beside it Python looks nowhere else, whatever the environment or the registry say.
@@ -200,7 +205,7 @@ def build(code: Mapping[str, Path], job: dict[str, Any], out_dir: Path, timeout_
     """Build the package in ``code`` (files by their path under the code folder) and put what it makes in ``out_dir``.
     ``job`` is ``code_build``'s without its folders. ``OSError`` when the program cannot be confined: then nothing of it
     has run."""
-    with _busy:
+    with confine.alone():
         kit = home() / "kit"
         _refresh(kit)
         work = Path(tempfile.mkdtemp(prefix="work-", dir=home()))

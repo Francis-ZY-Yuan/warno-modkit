@@ -19,7 +19,6 @@ import ctypes
 import os
 import subprocess
 import sys
-import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -70,6 +69,8 @@ if AVAILABLE:
               ctypes.POINTER(w.HANDLE))),
             (_advapi, "FreeSid", ctypes.c_void_p, (ctypes.c_void_p,)),
             (_kernel, "LocalFree", ctypes.c_void_p, (ctypes.c_void_p,)),
+            (_kernel, "CreateMutexW", w.HANDLE, (ctypes.c_void_p, w.BOOL, w.LPCWSTR)),
+            (_kernel, "ReleaseMutex", w.BOOL, (w.HANDLE,)),
             (_kernel, "CreateJobObjectW", w.HANDLE, (ctypes.c_void_p, w.LPCWSTR)),
             (_kernel, "SetInformationJobObject", w.BOOL, (w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD)),
             (_kernel, "InitializeProcThreadAttributeList", w.BOOL,
@@ -95,10 +96,10 @@ _HOW = 1 << 19 | 1 << 10 | 1 << 3    # extended startup info, Unicode environmen
 _JOB_LIMITS, _JOB_UI = 9, 4
 _KILL_ON_CLOSE, _ACTIVE, _MEMORY, _NO_FAULT_BOX = 0x2000, 0x8, 0x100, 0x400
 _TIMEOUT, _THERE_ALREADY = 0x102, -2147024713
+_FOREVER = _FAILED = (1 << 32) - 1
 _TOKEN_USER, _TOKEN_LOGON = 1, 28
 _USERS = "S-1-5-32-545"
 
-_one = threading.Lock()        # two programs would share the container, and each other's files
 
 
 def _good(result: int) -> int:
@@ -147,6 +148,22 @@ def windows() -> str:
     if not (folder := os.environ.get("SystemRoot")):
         raise OSError("the environment does not say where Windows is")
     return folder
+
+
+@contextmanager
+def alone() -> Iterator[None]:
+    """One program at a time, whichever studio of this user's started it: two would share the container, so each other's
+    files, and the first to end would take the profile away. A thread that has it may ask for it again."""
+    mutex = _good(_kernel.CreateMutexW(None, False, f"Local\\{NAME}"))
+    try:
+        if _kernel.WaitForSingleObject(mutex, _FOREVER) == _FAILED:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            yield
+        finally:
+            _kernel.ReleaseMutex(mutex)
+    finally:
+        _kernel.CloseHandle(mutex)
 
 
 @contextmanager
@@ -217,7 +234,7 @@ def run(command: Sequence[str], folder: Path, env: Mapping[str, str], printed: P
     the file ``printed``. Its exit code, or None when it was stopped after ``timeout_s``. One program at a time."""
     if not AVAILABLE:
         raise OSError("only Windows has app containers")
-    with _one, _profile():
+    with alone(), _profile():
         return _run(command, folder, env, printed, timeout_s)
 
 

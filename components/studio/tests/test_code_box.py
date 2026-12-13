@@ -139,6 +139,16 @@ class TestBarriers(BoxCase):
         self.assertEqual([p.name for p in code_box.home().iterdir()], ["kit"])
         self.assertFalse((Path(os.environ["LOCALAPPDATA"]) / "Packages" / confine.NAME).exists())
 
+    def test_two_studios_wait_for_each_other(self):
+        here = "import sys\nsys.path.insert(0, sys.argv[1])\nimport test_code_box as t\n" \
+               "case = t.TestBarriers('test_nothing_is_left'); case.setUp()\n" \
+               "print(case.inside('own_folder')); case.doCleanups()\n"
+        both = [subprocess.Popen([sys.executable, "-c", here, str(Path(__file__).parent)], stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        for other in both:
+            said, wrong = other.communicate(timeout=300)
+            self.assertIn("'did', 'x'", said, wrong)
+
     def test_it_is_stopped_in_time(self):
         self.assertEqual(self.build("while True: pass\n", timeout=3)[::2], (False, None))
 
@@ -195,6 +205,17 @@ class TestWhatComesOut(BoxCase):
 
 class TestKit(unittest.TestCase):
     """What is copied, and when, without a program."""
+
+    def test_it_does_not_depend_on_the_build_folder(self):
+        """The extraction's names are long: under a deep build folder they passed what Windows opens."""
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": "short", paths.ENV_BUILD: "deep/" * 50}):
+            self.assertEqual(code_box.home(), Path("short") / code_box.BOX)
+
+    def test_a_path_that_is_too_long_is_said(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(confine, "grant"), \
+                mock.patch.object(code_box, "_wanted", lambda: {"x" * 260: Path(__file__)}), \
+                self.assertRaisesRegex(OSError, "Windows allows 259"):
+            code_box._refresh(Path(tmp) / "kit")
 
     def test_it_follows_its_sources(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
