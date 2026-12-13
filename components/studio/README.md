@@ -77,6 +77,7 @@ speaks MCP), and it reaches the studio through the MCP server here:
   whole, the toolkit's guides, its functions, and two worked examples (the smallest probe and Twin Strike).
 - It **proposes** changes, to the document and to the [code](#an-operation-written-as-code) of an Operation that has any.
   Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
+- It can propose a new, empty Operation; you create it, or not, on the start screen.
 - It asks you where the places you name are ("Where is Village E?"); you answer with a click on the map. Places on the
   Map and zones step also lists the names in your design that have no place yet.
 - It reads the comments you pin on the page, replies under them, and can mark them resolved.

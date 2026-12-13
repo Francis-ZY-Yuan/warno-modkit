@@ -316,6 +316,24 @@ def create_mock() -> FastAPI:
         ops[op_id] = Op(new_doc(body["name"], body["map"]))
         return get_op(op_id)
 
+    proposed = [{"id": "n1", "name": "Night Crossing", "map": "DemoValley", "summary": "You asked for a river crossing.",
+                 "author": "ai:mock", "status": "waiting", "op": None}]
+
+    @app.get("/api/proposed-ops")
+    def proposed_ops():
+        return proposed
+
+    @app.post("/api/proposed-ops/{pid}/accept")
+    def accept_op(pid: str):
+        row = next(r for r in proposed if r["id"] == pid)
+        row["status"] = "created"
+        return create({"name": row["name"], "map": row["map"]})
+
+    @app.delete("/api/proposed-ops/{pid}")
+    def discard_op(pid: str):
+        next(r for r in proposed if r["id"] == pid)["status"] = "discarded"
+        return {"ok": True}
+
     @app.get("/api/ops/{op_id}")
     def get_op(op_id: str):
         if op_id not in ops:

@@ -45,6 +45,8 @@ reply to their comment or in the conversation, call wait_for_modder, and read ge
 - get_workflow says how far the Operation is, step by step, from the brief to shipping it. Work on the first step that is not ready, unless the modder asks for another.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
+- If the modder wants an Operation that is not there, propose_operation asks them to create it, by name and map; \
+wait_for_modder without op then gives its id.
 - What the hold recipe cannot do (phases that wait for an event, zones that change hands, a choice, hidden units, \
 several endings) is done by code, and needs no one's technical help: list_library and read_library give the guides, the \
 toolkit's functions and worked examples, search_library finds a name in them. Read guide/new-operation.md, then the small \
@@ -176,6 +178,7 @@ def create_server(http: httpx.Client) -> MCPServer:
     read: dict[str, str | None] = {}
     proposed: defaultdict[str, set[str]] = defaultdict(set)     # this agent's proposals it has not waited on yet
     asked: defaultdict[str, set[str]] = defaultdict(set)        # the places it asked for and has not been told of
+    founding: set[str] = set()         # the new Operations it proposed and has not been told of
     trials: dict[str, list] = {}                                # the steps of the trial it last heard of
     code_read: dict[tuple[str, str], str] = {}   # and the sha256 of each code file, for the same reason
 
@@ -392,11 +395,42 @@ def create_server(http: httpx.Client) -> MCPServer:
         asked[op] |= {q["id"] for q in found if q["status"] == "open"}
         return {"places": told(found), "waiting_for": sum(q["status"] == "open" for q in found)}
 
+    @server.tool(annotations=PROPOSES, description="Propose a new, empty Operation: a name and one of list_maps' maps. "
+                 "The modder creates or discards it on the studio's start screen. Then call wait_for_modder without op, "
+                 "which gives the Operation's id once it is there. Only for one that list_operations does not have.")
+    def propose_operation(name: Annotated[str, Field(min_length=1, max_length=80)],
+                          map: Annotated[str, Field(description="The map's id, from list_maps.")],
+                          summary: Annotated[str, Field(max_length=1000, description="Why, for the modder.")] = "",
+                          ) -> dict[str, Any]:
+        made = api.call("POST", "/proposed-ops", json={"name": name, "map": map, "summary": summary, "author": AUTHOR})
+        founding.add(made["id"])
+        return {k: made[k] for k in ("id", "name", "map", "status")}
+
+    def wait_for_operation(seconds: int) -> dict[str, Any]:
+        """The answer to what ``propose_operation`` asked: ``operations``, each with the id it got."""
+        if not founding:
+            raise ToolError("say which Operation: op may be left out only after propose_operation")
+        until = time.monotonic() + seconds
+        while True:
+            rows = {r["id"]: r for r in api.call("GET", "/proposed-ops")}
+            lost = [{"name": None, "status": "gone: the studio was restarted, propose it again", "op": None}
+                    for pid in founding if pid not in rows]
+            done = [r for pid, r in rows.items() if pid in founding and r["status"] != "waiting"]
+            if done or lost or time.monotonic() >= until:
+                founding.intersection_update(pid for pid, r in rows.items() if r["status"] == "waiting")
+                return {"changed": ["operations"] if done or lost else [], "waiting_for": len(founding),
+                        "operations": [{k: r[k] for k in ("name", "status", "op")} for r in done] + lost}
+            time.sleep(min(WAIT_STEP_S, max(until - time.monotonic(), 0)))
+
     @server.tool(annotations=READS, description="Wait until the modder has done something: applied or discarded a "
                  "proposal, finished a build, reported a play, written a comment, or shown every place you asked for. Call "
                  "it after you propose or ask for something. Says what changed, or that nothing has yet. places: the "
-                 "answers to ask_for_places. The answers change the document: read it again before your next patch.")
-    def wait_for_modder(op: Op, seconds: Annotated[int, Field(ge=1, le=WAIT_MAX_S)] = 120) -> dict[str, Any]:
+                 "answers to ask_for_places. The answers change the document: read it again before your next patch. "
+                 "Without op: waits for the answer to propose_operation.")
+    def wait_for_modder(op: Op | None = None, seconds: Annotated[int, Field(ge=1, le=WAIT_MAX_S)] = 120) -> dict[str, Any]:
+        if op is None:
+            return wait_for_operation(seconds)
+
         def now() -> dict[str, Any]:
             loop = api.call("GET", path(op, "/pipeline"))
             notes = api.call("GET", "/comments", params={"op": op})["comments"]

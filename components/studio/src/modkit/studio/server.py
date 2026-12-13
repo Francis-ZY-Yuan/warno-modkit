@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import agent_status, code_package, comments, history, places, proposals, workspace
+from modkit.studio import agent_status, code_package, comments, history, new_ops, places, proposals, workspace
 from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
 from modkit.studio.opdoc import pointer
 from modkit.studio.pipeline import Pipeline
@@ -452,6 +452,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     app.include_router(proposals.router(studio))
     app.include_router(routes_code.router(studio))
     app.include_router(places.router(studio))
+    app.include_router(new_ops.router(studio))
 
     # The modder's comments on the app
 

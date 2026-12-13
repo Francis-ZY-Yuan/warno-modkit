@@ -3,6 +3,7 @@ import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
 import { state, update, fail } from './store.js';
 import { openAuthoringPage } from './route.js';
+import { look, nameOf } from './agent.js';
 
 async function create(event) {
   event.preventDefault();
@@ -56,6 +57,20 @@ const told = doc => (doc ? `${doc.map.stock}, ${doc.game_build ? `built on ${doc
 const sheet = (map, cls) => h('img', { class: cls, src: map && api.pictureUrl(map), alt: '' });
 const openOp = id => () => { location.hash = encodeURIComponent(id); };
 
+// What an agent proposes to create: nothing is there until the modder says so.
+async function answer(event, request) {
+  event.target.disabled = true;
+  try {
+    const made = await request();
+    update({ newOps: null });
+    if (made.doc) location.hash = encodeURIComponent(made.id); else look();
+  } catch (error) { event.target.disabled = false; fail(error); look(); }
+}
+const proposed = () => (state.newOps ?? []).filter(p => p.status === 'waiting').map(p => h('div', { class: 'prop', 'data-key': `new-op-${p.id}` },
+  h('b', {}, `New Operation: ${p.name}`), h('div', {}, `On ${p.map}`), p.summary && h('div', {}, p.summary), h('div', { class: 'dim' }, nameOf(p.author)),
+  h('div', { class: 'btns' }, button('Create it', e => answer(e, () => api.acceptOp(p.id)), 'go', { 'data-key': `accept-${p.id}` }),
+    button('Discard', e => answer(e, () => api.discardOp(p.id)), '', { 'data-key': `discard-${p.id}` }))));
+
 export function drawStart(el) {
   if (state.opId) { refresh(el, h('div', {}, h('p', { class: 'dim' }, 'Opening…'))); return; }
   read(state.ops);
@@ -68,7 +83,7 @@ export function drawStart(el) {
   }
   refresh(el, h('div', {},
     state.status && !state.status.configured && h('p', { class: 'notice' }, state.status.message || 'The game folder is not set up yet.'),
-    h('section', {}, h('h2', {}, 'Operations'),
+    h('section', {}, h('h2', {}, 'Operations'), proposed(),
     state.ops.length
       ? h('div', { class: 'oplist' }, state.ops.map(o => h('div', {},
         h('button', { type: 'button', class: 'open', onclick: openOp(o.id) }, sheet(docs.get(o.id)?.map.stock, 'thumb'),
@@ -76,7 +91,7 @@ export function drawStart(el) {
         button('Authoring page', () => openAuthoringPage(o.id), 'bare', { 'aria-label': `Authoring page of ${o.name}`, title: 'The whole design as one page, in a new tab' }),
         button('Rename', () => renamed(o).catch(fail), 'bare', { 'aria-label': `Rename ${o.name}` }),
         button('Delete', () => deleted(o).catch(fail), 'bare', { 'aria-label': `Delete ${o.name}` }))))
-      : h('p', { class: 'dim' }, 'None yet. Name your first one and pick the map it is played on.')),
+      : h('p', { class: 'dim' }, 'None yet. Name your first one and pick the map it is played on, or ask your AI to propose one.')),
     h('div', { class: 'ways' }, h('form', { class: 'newop paper', onsubmit: create }, sheet(map.value, 'sheet'), h('h3', {}, 'New Operation'),
       h('label', {}, 'Name', title), h('label', {}, 'Map', map),
       h('button', { name: 'create', class: 'go', disabled: !state.maps.length }, 'Create')),

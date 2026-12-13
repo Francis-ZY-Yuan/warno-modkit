@@ -53,6 +53,7 @@ function draw() {
 function drawNews() {
   drawBar($('bar'));
   drawRoute($('route'));
+  if (!state.opId) drawStart($('start'));
   if (state.doc) { drawLeft($('left')); drawQuestions($('questions')); drawProposals($('proposals')); drawTalk($('talk')); drawAgentLine(); }
   drawComments();
 }
