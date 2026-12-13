@@ -878,13 +878,31 @@ def survey_shapes(patterns: tuple[str, ...], minimum: int) -> tuple[Shapes, int]
     check(len(paths) >= minimum, f"shape gate: {len(paths)} stock files match {patterns}, expected {minimum}+")
     total = Shapes()
     for p in paths:
-        nb, _, _ = decode(read_file(p))
-        imports = {i: path for path, i in ndfbin.tree_paths(nb, nb.imports)}
-        for i in range(len(nb.objects)):
-            sh = object_shapes(nb, i, imports)
-            for f in ("classes", "props", "targets", "before"):
-                getattr(total, f).update(getattr(sh, f))
+        there = os.stat(p)
+        sh = _file_shapes(p, there.st_mtime_ns, there.st_size)
+        for f in ("classes", "props", "targets", "before"):
+            getattr(total, f).update(getattr(sh, f))
     return total, len(paths)
+
+
+@functools.cache
+def _file_shapes(path: str, _mtime: int, _size: int) -> Shapes:
+    """Union of the shapes of one stock file's objects. Kept while the file is the same, so not to be changed. A path cache
+    holds some ten thousand objects of one shape: an object without a reference or an import in it adds nothing once another
+    of its class with the same properties and value tags has been read."""
+    nb, _, _ = decode(read_file(path))
+    imports = {i: name for name, i in ndfbin.tree_paths(nb, nb.imports)}
+    total, read = Shapes(), set()
+    for i, ob in enumerate(nb.objects):
+        flat = all(v.tag not in (0x09, 0x11, 0x12, 0x22) for _, v in ob.props)
+        like = (ob.cls, tuple((pi, v.tag) for pi, v in ob.props))
+        if flat and like in read:
+            continue
+        read.add(like)
+        sh = object_shapes(nb, i, imports)
+        for f in ("classes", "props", "targets", "before"):
+            getattr(total, f).update(getattr(sh, f))
+    return total
 
 
 def check_shapes(raw: bytes, stock: Shapes, what: str) -> int:
