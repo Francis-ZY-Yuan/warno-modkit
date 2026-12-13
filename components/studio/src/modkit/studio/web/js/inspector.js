@@ -6,6 +6,7 @@ import { pointer } from './patch.js';
 import { clock, rename, setMember, uses, SIDES } from './doc.js';
 import { addCorner, removeCorner, removeItemAsked, setCut } from './map.js';
 import { markPanel } from './plan.js';
+import { arrivalPanel, arrivalsOf } from './arrivals.js';
 import { boxOf, cutLimits, isBox, sized, wholeArea } from './boxes.js';
 
 function renamer(type, item) {
@@ -48,6 +49,7 @@ const settings = params => [h('h5', {}, 'Settings'),
 
 const PANELS = {
   mark: markPanel,
+  arrival: arrivalPanel,
   point(p) {
     const set = (key, message) => v => edit(message, d => setMember(d, 'points', p.id, key, v));
     return [h('h5', {}, 'Point'),
@@ -100,7 +102,7 @@ export function drawInspector(el) {
     refresh(el, PANELS.cut(doc.map.cut));
     return;
   }
-  const list = { point: doc.points, zone: doc.zones, mark: doc.marks, beat: doc.flow.beats }[sel?.type];
+  const list = { point: doc.points, zone: doc.zones, mark: doc.marks, arrival: arrivalsOf(doc), beat: doc.flow.beats }[sel?.type];
   const item = sel?.type === 'flow' ? doc.flow : list?.find(x => x.id === sel.id);
   el.dataset.ptr = !item ? '' : sel.type === 'flow' ? '/flow'
     : pointer(...(sel.type === 'beat' ? ['flow', 'beats'] : [`${sel.type}s`]), list.indexOf(item));

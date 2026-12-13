@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from modkit.ops import storyboard
-from modkit.studio import design, opdoc, pipeline, playsheet, routes_marks
+from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks
 from modkit.studio.server import create_app
 
 SCRIPTS = sorted((mock_api.WEB / "js").glob("*.js"))
@@ -69,6 +69,36 @@ class TestMapAndForces(unittest.TestCase):
             self.assertRegex(self.js[name], r"\bcard\(")
             self.assertRegex(self.js[name], r"\babout\(")
         self.assertIn("No picture", self.js["units"])
+
+
+class TestForcesByHand(unittest.TestCase):
+    """What the Forces page adds, against the document's models and the authoring page's."""
+
+    def setUp(self):
+        self.js = {path.stem: path.read_text("utf-8") for path in SCRIPTS}
+
+    def test_a_new_arrival_is_one_the_document_takes(self):
+        made = re.search(r"function made\(.+?\n\}", self.js["arrivals"], re.S).group(0).rsplit("return", 1)[1]
+        self.assertEqual(set(re.findall(r"\b(id|kind|start|end)\b(?=[:, ])", made)), set(opdoc.Arrival.model_fields))
+        self.assertIn("top === 'arrivals'", self.js["doc"])   # its failed check leads to it
+
+    def test_every_table_can_be_reordered(self):
+        for name, count in (("forces", 1), ("arrivals", 1), ("oob", 3)):
+            self.assertEqual(len(re.findall(r"\bmovers\(", self.js[name])), count, name)
+
+    def test_a_started_order_of_battle_makes_an_authoring_page(self):
+        doc = opdoc.new("Plan", "Geisa")
+        self.assertIn("{ heading: 'Order of battle', oob: [", self.js["oob"])
+        self.assertIn("{ name, when: '', note: '', units: [] }", self.js["oob"])
+        self.assertIn("[1, nameOf(id), id]", self.js["oob"])
+        group = {"name": "First", "when": "", "note": "", "units": [[1, "A tank", "SomeTank"]]}
+        doc.page.sections = [{"heading": "Order of battle", "oob": [{"title": "Player", "style": "player", "groups": [group]},
+                                                                    {"title": "Enemy", "style": "enemy", "groups": []}]}]
+        storyboard.Spec.read(design_page.to_storyboard(doc))
+
+    def test_no_redraw_takes_an_open_list(self):
+        self.assertIn("if (pressed || picking) return;", self.js["store"])
+        self.assertIn("hold(false)", re.search(r"const close = .+", self.js["combo"]).group(0))
 
 
 class TestPlan(unittest.TestCase):

@@ -23,10 +23,11 @@ let drawQuietly = () => {};
 let quiet = false;
 let due = false;
 let pressed = false;
+let picking = false;
 export const onDraw = (all, some) => { draw = all; drawQuietly = some; };
 
 function redraw() {
-  if (pressed) return;
+  if (pressed || picking) return;
   if (due) { due = quiet = false; draw(); }
   else if (quiet) { quiet = false; drawQuietly(); }
 }
@@ -38,6 +39,13 @@ addEventListener('pointerdown', e => { pressed = !e.target.closest('svg, select'
 addEventListener('pointerup', release, true);
 addEventListener('pointercancel', release, true);
 addEventListener('blur', e => { if (e.target === window) release(); });
+
+// A list that is open to pick from would go with its field: no redraw until it is closed.
+export function hold(on) {
+  if (picking === on) return;
+  picking = on;
+  if (!on) setTimeout(redraw);
+}
 
 export function update(changes = {}) {
   Object.assign(state, changes);

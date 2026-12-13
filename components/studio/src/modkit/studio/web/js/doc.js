@@ -80,7 +80,7 @@ export function locate(doc, where) {
   }
   if (top === 'marks') return { sel: doc.marks[a] ? { type: 'mark', id: doc.marks[a].id } : null, tab: 'map' };
   if (top === 'map' && a === 'cut') return { sel: { type: 'cut' }, tab: 'map' };
-  if (top === 'arrivals') return { sel: null, tab: 'map' };
+  if (top === 'arrivals') return { sel: doc.arrivals[a] ? { type: 'arrival', id: doc.arrivals[a].id } : null, tab: 'forces' };
   if (top === 'forces') return { sel: b === undefined ? null : { type: 'row', list: `forces/${a}`, index: Number(b) }, tab: 'forces' };
   if (top === 'deck') return { sel: a === undefined ? null : { type: 'row', list: 'deck', index: Number(a) }, tab: 'forces' };
   if (top === 'texts') return { sel: b === undefined ? null : { type: 'text', dict: a, token: b }, tab: 'texts' };

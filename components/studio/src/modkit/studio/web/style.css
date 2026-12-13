@@ -290,6 +290,12 @@ table.units td.unit{width:44%} td.unit>div{display:flex;gap:10px;align-items:cen
 table.units td.unit .combo input{font:600 14px var(--face)}
 table.units .about{padding-left:8px}
 table.units td:not(.unit){padding-top:8px}
+table.units td.act{width:96px;white-space:nowrap} .arrivals td.act{width:172px;white-space:nowrap;text-align:right} .arrivals .pair input{width:50%} .arrivals td:nth-child(2){width:104px}
+.units td.behind{width:26%} .units input.name{width:100%;font:600 14px var(--face)}
+.oob .group{margin:0 0 var(--gap-4);padding-left:12px;border-left:3px solid var(--line)}
+.grouphead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:start} .grouphead.force{grid-template-columns:minmax(0,1fr) auto;margin-bottom:8px}
+.oob>:is(.grouphead,.group) textarea:not(:hover,:focus),.group .grouphead textarea:not(:hover,:focus){border-color:transparent}
+.grouphead .name{font:600 14px/1.4 var(--face)} .force .name{font-size:var(--size-l)}
 td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
 .combo ul{width:min(420px,80cqi)}
 @container (max-width:900px){
@@ -302,7 +308,7 @@ td.transport{width:22%} td.transport .combo ul{left:auto;right:0}
   th,td{padding-left:3px;padding-right:3px}
   td>input,td>select,td .combo input{padding-left:5px;padding-right:3px}
   .card{width:72px;height:37px}
-  td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
+  table.units td.act{width:44px;white-space:normal} td.num{width:56px} td.spawn{width:112px} td.deckpage{width:100px} td.act{width:30px}
   td.key{width:130px} #texts .key{left:-10px}
   #texts td:not(.key):not(.act){min-width:140px}
   .steps button{padding:7px 8px} .panel .acts{top:-14px}

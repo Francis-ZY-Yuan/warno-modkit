@@ -14,9 +14,9 @@ export const at = (doc, path) => path.reduce((node, key) => node?.[key], doc);
 const short = text => (text.length > 60 ? `${text.slice(0, 57)}…` : text);
 
 // A row is found by its number, so each edit makes sure it is still the one that was on the screen: `was` is the row as
-// it was drawn, told apart by its id or name, or for a sentence by all of it.
-const mark = row => (row !== null && typeof row === 'object' ? row.id ?? row.name : row);
-const still = (doc, path, was) => at(doc, path) !== undefined && mark(at(doc, path)) === mark(was);
+// it was drawn, told apart by its id, name, title or unit, or for a sentence and a list by all of it.
+const mark = row => (row !== null && typeof row === 'object' ? row.id ?? row.name ?? row.title ?? row.unit ?? JSON.stringify(row) : row);
+export const still = (doc, path, was) => at(doc, path) !== undefined && mark(at(doc, path)) === mark(was);
 
 // Set the member that `path` ends in. `row` is the list row it belongs to, when it belongs to one.
 export const set = (path, value, what, row) => edit(what, doc => {
@@ -41,10 +41,11 @@ export const remove = (path, row, what) => button('✕', () => edit(`Remove ${wh
 
 // Up and down as two buttons: they work by touch and by key, where a drag does not.
 export function movers(list, i, rows, what) {
+  const twins = rows.slice(0, i).filter(row => mark(row) === mark(rows[i])).length;   // the same unit may have two rows
   const move = (to, text, way) => button(text, () => edit(`Move ${what} ${way}`, doc => {
     if (!still(doc, [...list, i], rows[i]) || !still(doc, [...list, to], rows[to])) return null;
     return [{ op: 'remove', path: pointer(...list, i) }, { op: 'add', path: pointer(...list, to), value: at(doc, [...list, i]) }];
-  }), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${way}`,
+  }), 'bare', { disabled: to < 0 || to >= rows.length, 'data-key': `${list.join('/')}/${mark(rows[i])}/${twins}/${way}`,
     'aria-label': `Move ${what} ${way}`, title: `Move ${way}` });
   return [move(i - 1, '↑', 'up'), move(i + 1, '↓', 'down')];
 }

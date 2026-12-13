@@ -2,6 +2,7 @@
 // or an id typed in full will do as well.
 import * as api from './api.js';
 import { h, field, toast } from './dom.js';
+import { hold } from './store.js';
 import { about, card, nameOf, remember } from './units.js';
 
 // `value` is the unit's id. `commit(id)` takes the one picked, or '' when the field was emptied; it may return false to
@@ -13,7 +14,7 @@ export function unitField(key, value, commit, { side = 'player', ...props } = {}
   let timer = 0;
   let picked = null;
   const list = h('ul', { hidden: true });
-  const close = () => { asked += 1; clearTimeout(timer); list.hidden = true; at = -1; };
+  const close = () => { asked += 1; clearTimeout(timer); list.hidden = true; at = -1; hold(false); };
 
   const take = id => (id === value ? false : commit(id));
   const input = field(key, value ? nameOf(value) : '', typed => {
@@ -46,6 +47,7 @@ export function unitField(key, value, commit, { side = 'player', ...props } = {}
     }, card(u), h('span', { class: 'who' }, h('b', {}, u.name || u.label || u.id), about(u.id, u, side)))));
     const opens = list.hidden && found.length;
     list.hidden = !found.length;
+    hold(!list.hidden);
     if (opens) list.scrollIntoView({ block: 'nearest' });
     list.children[at]?.scrollIntoView({ block: 'nearest' });
   }

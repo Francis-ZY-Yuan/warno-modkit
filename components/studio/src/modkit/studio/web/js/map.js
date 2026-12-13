@@ -7,6 +7,7 @@ import { pointer, put } from './patch.js';
 import { boxOf, cutLimits, cutsNow, gripAt, moveBox, nearest, readCuts, resizeBox, ringOn, sized, stockMap, wholeArea, within } from './boxes.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
+import { arrivalOf, removeArrival, setArrival } from './arrivals.js';
 import { planLayer } from './markshapes.js';
 import { drawPalette, drawPhases, toolHint } from './plan.js';
 
@@ -61,7 +62,7 @@ function zoom(factor, at) {
 
 // ---- edits
 
-function commit({ type, id, at, ring, box, mark }, { hit, corner, grip, part }) {
+function commit({ type, id, at, ring, box, mark, arrival }, { hit, corner, grip, part }) {
   if (type === 'mark') {
     if (!markOf(state.doc, mark.id)) { addMark(mark); return; }
     const { at: from, via, to, r, text_at } = mark;
@@ -69,6 +70,7 @@ function commit({ type, id, at, ring, box, mark }, { hit, corner, grip, part }) 
     setMark(mark.id, places, `${part?.startsWith('mid') ? 'Bend' : part === 'r' ? 'Resize' : part === 'text' ? 'Move the text of' : 'Move'} ${nameOfMark(mark)}`);
     return;
   }
+  if (type === 'arrival') { setArrival(arrivalOf(state.doc, id), part, arrival[part], `Move the ${part} of`); return; }
   if (type === 'cut') { settleCut(box); return; }
   const message = type === 'point' ? `Move point ${id}` : hit === 'mid' ? `Add a corner to zone ${id}`
     : hit === 'corner' ? `Move corner ${corner + 1} of zone ${id}` : `${grip ? 'Resize' : 'Move'} zone ${id}`;
@@ -155,6 +157,10 @@ function holding({ hit, id, grip, part }, corner) {
     const from = points.find(p => p.id === id).at;
     return by => { const at = go(from, by); return { type: 'point', id, at, said: placed(at) }; };
   }
+  if (hit === 'arrival') {
+    const from = arrivalOf(state.doc, id);
+    return by => { const at = go(from[part], by); return { type: 'arrival', id, arrival: { ...from, [part]: at }, said: placed(at) }; };
+  }
   if (hit === 'cut') {
     const from = map.cut ?? wholeArea();
     return by => {
@@ -227,7 +233,7 @@ function up(e) {
     draft = null;
     if (moved) { commit(heldAt(e), drag); tool = null; }
   } else if (holds) {
-    select(hit === 'mark' ? { type: 'mark', id, part: part?.replace('mid', 'via') } : hit === 'point' ? { type: 'point', id } : hit === 'cut' ? { type: 'cut' } : { type: 'zone', id, corner });
+    select(hit === 'mark' ? { type: 'mark', id, part: part?.replace('mid', 'via') } : hit === 'point' || hit === 'arrival' ? { type: hit, id } : hit === 'cut' ? { type: 'cut' } : { type: 'zone', id, corner });
     draft = null;
     if (moved || hit === 'mid' || part?.startsWith('mid')) {
       const done = heldAt(e);
@@ -259,6 +265,7 @@ function keys(e) {
   const { sel } = state;
   if (sel?.type === 'mark' && sel.part?.startsWith('via:')) removeBend(sel.id, Number(sel.part.slice(4)));
   else if (sel?.type === 'mark') removeMark(sel.id);
+  else if (sel?.type === 'arrival' && arrivalOf(state.doc, sel.id)) removeArrival(arrivalOf(state.doc, sel.id));
   else if (sel?.type === 'zone' && sel.corner != null) removeCorner(sel.id, sel.corner);
   else if (sel?.type === 'point' || sel?.type === 'zone') removeItemAsked(sel.type, sel.id);
 }

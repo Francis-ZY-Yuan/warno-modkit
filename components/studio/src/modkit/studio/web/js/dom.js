@@ -34,6 +34,7 @@ export function refresh(container, ...children) {
   now.focus({ preventScroll: true });
   if (typed !== null) now.value = typed;
   if (caret && caret[0] !== null) now.setSelectionRange(...caret);
+  if (typed !== null) now.dispatchEvent(new Event('input'));   // a unit field searches again: its list went with the old one
 }
 
 // A text field that calls `commit(value)` once, on Enter or on leaving it, and only when the value changed.

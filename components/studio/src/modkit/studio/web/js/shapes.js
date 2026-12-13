@@ -126,12 +126,19 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan
     return s('g', {}, s('polyline', { points: path(stops), class: `route ${cls}` }), heads);
   }
 
+  const arrivalNow = a => (drafted('arrival', a.id) ? draft.arrival : a);
+
   // Where units bought after the launch come in. None of its own means the map's entries, which are not in the document.
   function arrival(a, cls) {
     const [x, y] = toScreen(middle([a.start, a.end]));
-    return s('g', {}, arrows([a.start, a.end], `${cls} ${a.kind}`),
+    return s('g', { 'data-ptr': cls === 'arrival' && pointer('arrivals', doc.arrivals.findIndex(x => x.id === a.id)) }, arrows([a.start, a.end], `${cls} ${a.kind}`),
       s('text', { x: x + 8, y: y - 8 }, `${a.id} (${cls === 'proposed' ? 'proposed, ' : ''}${a.kind})`));
   }
+
+  const arrivalHandles = a => ['start', 'end'].map(part => {
+    const at = toScreen(arrivalNow(a)[part]);
+    return handle(at, square(at, `corner${chosen('arrival', a.id) ? ' sel' : ''}`), { 'data-hit': 'arrival', 'data-id': a.id, 'data-part': part }, `The ${part} of arrival ${a.id}`);
+  });
 
   // Where a wave drives: from its spawn along its route, which left empty is the point the mission holds.
   function route(of, b, cls) {
@@ -198,11 +205,12 @@ export function overlay({ toScreen, draft, playable, area, size: sheetSize, plan
     layers.Zones && stock.map(stockZone),
     layers.Zones && doc.zones.map(zone),
     sel?.type === 'beat' && route(doc, beat, beat?.params.side === 'ally' ? 'player' : 'enemy'),
-    layers.Arrivals && doc.arrivals?.map(a => arrival(a, 'arrival')),
+    layers.Arrivals && doc.arrivals?.map(a => arrival(arrivalNow(a), 'arrival')),
     layers.Marks && plan.marks,
     layers.Units && doc.points.map(units),
     layers['Playable area'] && cutHandles(),
     layers.Zones && handles(),
+    layers.Arrivals && doc.arrivals?.map(arrivalHandles),
     layers.Points && doc.points.map(point),
     layers.Marks && plan.handles,
     preview && ghosts(preview.doc), plan.ghosts);
