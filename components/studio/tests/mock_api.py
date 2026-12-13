@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.studio import design, design_page, symbols, workflow
+from modkit.studio import design, design_page, pipeline, playsheet, symbols, workflow
 from modkit.studio.opdoc import OpDoc
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
@@ -68,18 +68,28 @@ def demo_doc() -> dict:
     doc["flow"] = {"recipe": "hold", "params": {"hold_at": "BRIDGE", "hold_s": 900}, "beats": [
         {"id": "intro", "kind": "hint", "at_s": 5, "label": "Briefing", "params": {"text": "demo_intro"}},
         {"id": "wave1", "kind": "wave", "at_s": 240, "label": "Wave 1",
-         "params": {"spawn": "ROAD_EAST", "route": ["BRIDGE"]}},
+         "params": {"units": [{"unit": "Demo_Tank_3", "count": 4, "transport": None}], "spawn": "ROAD_EAST",
+                    "route": ["BRIDGE"]}},
         {"id": "warn", "kind": "hint", "at_s": 270, "label": "Warning", "params": {"text": "demo_warn"}},
         {"id": "wave2", "kind": "wave", "at_s": 600, "label": "Wave 2",
-         "params": {"spawn": "ROAD_EAST", "route": ["HILL"]}}]}
-    doc["texts"] = {"Scripting/Dialog": {"demo_intro": {"US": "Hold the bridge.", "SC": "守住大桥。"},
-                                         "demo_warn": {"US": "Tanks on the east road!"}}}
+         "params": {"units": [{"unit": "Demo_Gun_3", "count": 2, "transport": "Demo_Truck_3"}], "spawn": "ROAD_EAST",
+                    "route": ["HILL"]}}]}
+    doc["texts"] = {"Scripting/Dialog": {"demo_intro": {"US": "Hold the bridge.", "SC": "守住大桥。"}},
+                    "Scripting/Localization": {"demo_intro": {"US": "The bridge is yours."},
+                                               "demo_warn": {"US": "Tanks on the east road!"}}}
     doc["brief"]["intent"] = "Hold the bridge until the relief arrives."
     doc["phases"] = [{"id": "1", "name": "Dig in", "time": "4 min", "summary": "Place the tanks.", "ends_when": "The launch",
                       "deadline": "4 min", "details": []},
                      {"id": "2", "name": "The waves", "time": "~10 min", "summary": "Two waves from the east.",
                       "ends_when": "", "deadline": "", "details": ["The second one is larger."]}]
     doc["objectives"] = [{"id": "P1", "text": "Hold the bridge", "counter": "", "fails_when": "", "phases": ["2"]}]
+    doc["arrivals"] = [{"id": "WEST", "kind": "land", "start": [60, 780], "end": [220, 780]}]
+    doc["marks"] = [{"id": "m1", "kind": "units", "at": [180, 760], "unit": "Demo_Tank_1", "side": "player",
+                     "style": "player", "count": 4, "phases": []},
+                    {"id": "m2", "kind": "arrow", "at": [640, 250], "via": [[560, 400]], "to": [400, 510], "style": "enemy",
+                     "text": "first wave", "phases": ["2"]},
+                    {"id": "m3", "kind": "ring", "at": [380, 520], "r": 60, "style": "fires", "phases": ["2"]}]
+    doc["page"]["map"] = {"command_zones": [{"stock": "MILL", "name": "Mill"}]}
     doc["endings"] = [{"id": "end1", "kind": "win", "grade": "Victory", "text": "", "when": "15 min held"}]
     return doc
 
@@ -144,8 +154,8 @@ def check(doc: dict) -> list[dict]:
 
 
 TIME = "2030-01-01T00:00:00Z"
-IDLE = {"running": None, "trial": None, "changed": False, "code": None}   # the trials of an Operation never built
 GAME = "000003"   # the installed game build: newer than the ones the mock's kit is verified on
+MILL = {"name": "Mill", "points": 2, "ring": [[420, 720], [560, 720], [560, 820], [420, 820]]}   # a zone of the "stock" map
 
 PROPOSAL = {
     "summary": "One new point, a wider crossing zone, one flank wave and its message.",
@@ -154,8 +164,10 @@ PROPOSAL = {
         {"op": "replace", "path": "/zones/1/ring/1", "value": [560, 420]},
         {"op": "add", "path": "/flow/beats/-", "value": {"id": "flank", "kind": "wave", "at_s": 720,
                                                          "label": "Flank wave",
-                                                         "params": {"spawn": "FORD", "route": ["HILL"]}}},
-        {"op": "add", "path": "/texts/Scripting~1Dialog/demo_flank", "value": {"US": "They found the ford!"}}]}
+                                                         "params": {"units": [{"unit": "Demo_Scout_3", "count": 2, "transport": None}],
+                                                                    "spawn": "FORD", "route": ["HILL"],
+                                                                    "hint": "demo_flank"}}},
+        {"op": "add", "path": "/texts/Scripting~1Localization/demo_flank", "value": {"US": "They found the ford!"}}]}
 
 
 class Op:
@@ -163,6 +175,8 @@ class Op:
         self.log: list[dict] = []
         self.docs: dict[str, dict] = {}
         self.proposals: dict[str, dict] = {}
+        self.trials: list[dict] = []     # oldest first, as Contract 4 has them
+        self.agreed: str | None = None   # the digest of the code the modder agreed to run
         self.commit(doc, "Create the Operation", "hand")
 
     def commit(self, doc: dict, message: str, author: str) -> dict:
@@ -172,6 +186,47 @@ class Op:
         self.log.insert(0, {"sha": self.head, "message": message, "author": author,
                             "time": f"2030-01-01T{n // 60 % 24:02}:{n % 60:02}:00Z"})
         return {"doc": doc, "head": self.head, "checks": None}
+
+    # The trial loop (Contract 4). Each step is done at once, and nothing is written or run.
+
+    def code(self) -> dict | None:
+        made = self.doc["implementation"]
+        if made["kind"] != "code":
+            return None
+        name = made["package"]
+        return {"package": name, "problem": None if name else "name the Operation's package in implementation.package",
+                "digest": f"digest-of-{name}", "approved": self.agreed == f"digest-of-{name}",
+                "files": [f"code/{name}/__init__.py", f"code/{name}/op.py"] if name else []}
+
+    def state(self) -> dict:
+        trial = self.trials[-1] if self.trials else None
+        done = trial["steps"] if trial else dict.fromkeys(pipeline.STEPS)
+        built = trial is not None and done["build"]["status"] == "ok"
+        placed = done["install"] is not None
+        return {"head": self.head, "running": None, "code": self.code(), "trial": trial, "proposal": None,
+                "changed": trial is not None and self.docs[trial["head"]] != self.doc,
+                "steps": [{"id": name, "status": done[name]["status"] if done[name] else "todo",
+                           "at": done[name]["at"] if done[name] else None, "available": name == "build" or built}
+                          for name in pipeline.STEPS],
+                "installed_at": f"mock/mod/{trial['sheet']['mod_folder']}" if placed else None,
+                "trials": [pipeline.Pipeline._row(t) for t in reversed(self.trials)]}
+
+    def step(self, name: str, message: str, **fields) -> dict:
+        trial = self.trials[-1]
+        trial["steps"][name] = {"status": "ok", "at": TIME, **fields}
+        self.commit(self.doc, f"Trial {trial['n']}: {message}", "hand")
+        return self.state()
+
+    def build(self) -> dict:
+        last = self.trials[-1]["steps"] if self.trials else None
+        if last and not (last["install"] or last["debrief"]):
+            self.trials.pop()
+        self.commit({**self.doc, "game_build": GAME}, f"Built for game version {GAME}", "hand")
+        self.trials.append({"format": 1, "n": len(self.trials) + 1, "started": TIME, "head": self.head, "game_build": GAME,
+                            "verified": False, "sheet": playsheet.play_sheet(self.doc), "code": None,
+                            "steps": dict.fromkeys(pipeline.STEPS)})
+        return self.step("build", "built", checks=check(self.doc), files=["demo.dat"], fingerprint="mock", log=[
+            {"gate": "mock", "ok": True, "message": "the mock server builds nothing", "where": None}])
 
 
 def create_mock() -> FastAPI:
@@ -266,7 +321,57 @@ def create_mock() -> FastAPI:
         doc = OpDoc.model_validate(op.doc)
         advice = [{"id": id_, "ok": False, "message": message, "where": "".join(f"/{part}" for part in where)}
                   for id_, message, where in design.faults(doc, None)]
-        return {"head": op.head, "steps": workflow.steps(doc, advice, IDLE, Path("no-such-folder"))}
+        return {"head": op.head, "steps": workflow.steps(doc, advice, op.state(), Path("no-such-folder"))}
+
+    @app.get("/api/ops/{op_id}/stock-zones")
+    def stock_zones(op_id: str):
+        page = ops[op_id].doc["page"]
+        return [MILL] if page["stock_zones"] or page["map"].get("command_zones") else []
+
+    @app.get("/api/ops/{op_id}/pipeline")
+    def loop(op_id: str):
+        return ops[op_id].state()
+
+    @app.get("/api/ops/{op_id}/pipeline/trials/{n}")
+    def trial(op_id: str, n: int):
+        return next((t for t in ops[op_id].trials if t["n"] == n), None) or error(f"no trial {n}", 404)
+
+    @app.post("/api/ops/{op_id}/pipeline/build")
+    def build_trial(op_id: str, body: dict | None = Body(None)):
+        op, code = ops[op_id], ops[op_id].code()
+        if code and not code["problem"] and not code["approved"]:
+            if (body or {}).get("run_code") != code["digest"]:
+                return error("building runs this Operation's own program: look at it, then confirm the build", 409)
+            op.agreed = code["digest"]
+        return op.build()
+
+    def started(op_id: str) -> bool:
+        return bool(ops[op_id].trials)
+
+    @app.post("/api/ops/{op_id}/pipeline/install")
+    def install(op_id: str):
+        if not started(op_id):
+            return error("build the mod first", 409)
+        folder = ops[op_id].trials[-1]["sheet"]["mod_folder"]
+        return ops[op_id].step("install", "installed", gates=[], log=["The mock server installs nothing."], folder=folder,
+                               replaced=False, files=[{"path": f"{folder}/demo.dat", "size": 1024, "sha256": "0" * 64}],
+                               other_files=[], active=[folder])
+
+    @app.post("/api/ops/{op_id}/pipeline/debrief")
+    def debrief(op_id: str, body: pipeline.Debrief):
+        if not started(op_id):
+            return error("build the mod first", 409)
+        report = body.model_dump()
+        ops[op_id].trials[-1]["steps"]["diagnose"] = None
+        return ops[op_id].step("debrief", "reported", outcome=pipeline.outcome(report), **report)
+
+    @app.post("/api/ops/{op_id}/pipeline/diagnose")
+    def diagnose(op_id: str):
+        if not started(op_id):
+            return error("build the mod first", 409)
+        finding = {"id": "mock", "ok": None, "message": "The mock server looks at nothing.", "records": [], "where": None}
+        return ops[op_id].step("diagnose", "diagnosed", findings=[finding], records=[], provider=None, diagnosis=None,
+                               error=None)
 
     @app.get("/api/ops/{op_id}/authoring-page")
     def authoring_page(op_id: str):

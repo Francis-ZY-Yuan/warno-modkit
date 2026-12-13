@@ -271,6 +271,37 @@ class TestRoute(unittest.TestCase):
 
 
 class TestMock(unittest.TestCase):
+    def test_it_has_every_route_the_page_calls(self):
+        served = {(method.upper(), re.sub(r"\{\w+\}", "{}", path)) for path, item in self.app.openapi()["paths"].items()
+                  for method in item}
+        text = (mock_api.WEB / "js" / "api.js").read_text("utf-8")
+        calls = re.findall(r"call\('(\w+)', (?:[`'](/.*?)[`']|(op\(id\)))[,)]", text.replace("${op(id)}", "/ops/{}"))
+        self.assertEqual(len(calls), text.count("call('"))
+        for method, path, bare in calls:
+            path = "/ops/{}" if bare else re.sub(r"\$\{[^}]*\}", "{}", path.split("?")[0])
+            self.assertIn((method, f"/api{path}"), served)
+
+    def test_a_trial_goes_round(self):
+        url = "/api/ops/demo-ridge/pipeline"
+        self.assertIsNone(self.http.get(url).json()["trial"])
+        state = self.http.post(f"{url}/build").json()
+        self.assertEqual((state["trial"]["n"], state["changed"]), (1, False))
+        self.assertEqual(self.http.post(f"{url}/install").json()["trial"]["steps"]["install"]["status"], "ok")
+        lines = [{"id": line["id"], "seen": "seen", "note": ""} for line in state["trial"]["sheet"]["lines"]]
+        report = {"reached_menu": "yes", "loaded": "yes", "played_to_end": "yes", "lines": lines, "error_text": "", "text": ""}
+        done = self.http.post(f"{url}/debrief", json=report).json()
+        self.assertEqual(done["trials"][0]["outcome"], "clean")
+        self.assertEqual(self.http.get("/api/ops/demo-ridge/workflow").json()["steps"][6]["state"], "ready")
+        self.http.post(f"{url}/diagnose", json={})
+        self.assertEqual(self.http.post(f"{url}/build").json()["trial"]["n"], 2)
+
+    def test_its_operation_is_one_the_recipe_reads(self):
+        doc = opdoc.OpDoc.model_validate(mock_api.demo_doc())
+        for beat in doc.flow.beats:
+            opdoc.BEAT_KINDS[beat.kind].model_validate(beat.params)
+        self.assertEqual([f for f in design.faults(doc, None) if f[0] == "design-marks"], [])
+        self.assertEqual(len(self.http.get("/api/ops/demo-ridge/stock-zones").json()), 1)
+
     @classmethod
     def setUpClass(cls):
         cls.app = mock_api.create_mock()
