@@ -10,6 +10,7 @@ theirs too: the trial tools only read what came of them.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -18,7 +19,7 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field, WithJsonSchema
+from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
 from modkit.studio import agent_status
 from modkit.studio.__main__ import DEFAULT_PORT
@@ -61,9 +62,22 @@ Category = Annotated[Literal["logistics", "recon", "infantry", "tanks", "artille
 Patch = Annotated[list[dict[str, Any]], WithJsonSchema(tools.PATCH_SCHEMA)]
 
 
+class CodeEdit(BaseModel):
+    old: str = Field(min_length=1, description="Text that is in the file exactly once.")
+    new: str = Field(description="What takes its place.")
+
+
 class CodeFile(BaseModel):
     path: str = Field(description="Its path in the Operation's folder: code/<package>/<file>, with / between folders.")
-    text: str | None = Field(description="The whole new text of the file, or null to delete it.")
+    text: str | None = Field(default=None, description="The whole new text of the file; null, with no edits, deletes it.")
+    edits: list[CodeEdit] = Field(default=[], description="Instead of text, for a file that is there: replacements made in "
+                                  "order.")
+
+    @model_validator(mode="after")
+    def _one_of(self) -> CodeFile:
+        if self.edits and self.text is not None:
+            raise ValueError("give text or edits, not both")
+        return self
 
 
 class StudioApi:
@@ -185,20 +199,41 @@ def create_server(http: httpx.Client) -> MCPServer:
     @server.tool(annotations=READS, description="One text file of the Operation's code.")
     def read_code(op: Op, file: Annotated[str, Field(description="Its path from list_code, such as "
                                                      "code/<package>/op.py.")]) -> str:
+        code_read.pop((op, file), None)     # a new file whose proposal was discarded is not there
         got = api.call("GET", path(op, "/code/file"), params={"path": file})
         code_read[op, file] = got["sha256"]
         return got["text"]
 
+    def edited(op: str, f: CodeFile) -> str:
+        got = api.call("GET", path(op, "/code/file"), params={"path": f.path})
+        if (op, f.path) in code_read and code_read[op, f.path] != got["sha256"]:
+            raise ToolError(f"{f.path} is not as you last saw it (a proposal that still waits, or was discarded, or a "
+                            "change by hand): read it with read_code and redo the edits")
+        text = got["text"]
+        for n, e in enumerate(f.edits, 1):
+            if (found := text.count(e.old)) != 1:
+                raise ToolError(f"{f.path}, edit {n}: its old text is there {found} times; it must be there once")
+            text = text.replace(e.old, e.new)
+        return text
+
     @server.tool(annotations=PROPOSES, description="Offer a change to the Operation's code, as one proposal: whole files, "
-                 "with the change of the document that belongs to it, if any. Writes nothing itself: the files are written "
-                 "when the modder presses Apply, and run only when they build. A file that is already there must have "
-                 "been read with read_code first.")
+                 "or edits of a file that is there, with the change of the document that belongs to it, if any. Writes "
+                 "nothing itself: the files are written when the modder presses Apply, and run only when they build. A "
+                 "file that is already there must have been read with read_code, or proposed by you, first. The checks "
+                 "that come back read the code without running it: a code-names failure is a name or a call that does "
+                 "not exist.")
     def propose_code(op: Op, files: Annotated[list[CodeFile], Field(min_length=1)], summary: Annotated[str, Field(
             description="One or two sentences for the modder: what changes and why.")],
             patch: Patch | None = None) -> dict[str, Any]:
+        sent = []
+        for f in files:
+            text = edited(op, f) if f.edits else f.text
+            sent.append({"path": f.path, "text": text, "base": code_read.get((op, f.path))})
         made = api.call("POST", path(op, "/ai/proposals"), json={
-            "patch": patch or [], "summary": summary, "author": AUTHOR, "head": read.get(op),
-            "files": [{"path": f.path, "text": f.text, "base": code_read.get((op, f.path))} for f in files]})
+            "patch": patch or [], "summary": summary, "author": AUTHOR, "head": read.get(op), "files": sent})
+        for f in sent:      # once applied, the file is what was sent: an edit of it needs no reading again
+            if f["text"] is not None:
+                code_read[op, f["path"]] = hashlib.sha256(f["text"].encode()).hexdigest()
         return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has been "
                 "written", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
 

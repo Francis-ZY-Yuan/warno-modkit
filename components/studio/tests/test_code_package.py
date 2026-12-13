@@ -159,8 +159,9 @@ class ProposalTest(CodeCase):
         self.assertFalse((self.folder / RAN).exists())
 
         fix = {"op": self.id, "summary": "Fix.", "files": [{"path": "code/mission/op.py", "text": OP}]}
+        other = mcp_server.create_server(self.http)
+        self.assertIn("read it again", self.error(other, "propose_code", **fix))     # never read: it would be lost
         self.ok(server, "get_operation", op=self.id)
-        self.assertIn("read it again", self.error(server, "propose_code", **fix))     # never read: it would be lost
         self.assertEqual(self.ok(server, "read_code", op=self.id, file="code/mission/op.py"), "def content(:\n")
         made = self.ok(server, "propose_code", **fix)
         self.put(op="edited = 'by hand'\n")
@@ -191,6 +192,40 @@ class ProposalTest(CodeCase):
         with mock.patch.object(Path, "write_bytes", second_fails), self.assertRaises(code_package.CodeError):
             code_package.write(self.folder, changes)
         self.assertEqual([(self.folder / f"code/mission/{n}.py").read_text() for n in "ab"], ["1", "2"])
+
+
+    def test_edits_of_a_file_that_is_there(self):
+        self.put(__init__=INIT, op="a = 1\nb = 1\n")
+        server, file = mcp_server.create_server(self.http), "code/mission/op.py"
+
+        def fix(*edits):
+            return {"op": self.id, "summary": "Fix.", "files": [
+                {"path": file, "edits": [{"old": old, "new": new} for old, new in edits]}]}
+        self.assertIn("read it again", self.error(server, "propose_code", **fix(("a = 1", "a = 2"))))
+        self.ok(server, "read_code", op=self.id, file=file)
+        self.assertIn("edit 2: its old text is there 2 times",
+                      self.error(server, "propose_code", **fix(("a = 1", "a = 1"), ("= 1", "= 2"))))
+        made = self.ok(server, "propose_code", **fix(("a = 1", "a = 2"), ("b = 1", "b = a")))
+        self.good(self.http.post(f"{self.url}/ai/proposals/{made['proposal']}/apply"))
+        self.assertEqual((self.folder / file).read_text(encoding="utf-8"), "a = 2\nb = a\n")
+        self.ok(server, "propose_code", **fix(("b = a", "b = 3")))      # as it sent it, so it need not read it again
+        self.error(server, "propose_code", **fix(("b = a", "b = 4")) | {"files": [{"path": file, "text": "", "edits": [
+            {"old": "a", "new": "b"}]}]})
+
+    def test_names_that_do_not_exist_are_found_without_running(self):
+        self.put(__init__="", forces="ROWS = ()\n")
+        text = ("from modkit.ops import shapes\nfrom modkit.ops.bricks import g_wait, g_nothing\n"
+                "from mission.forces import ROWS, MORE\nfrom .missing import x\n\n\ndef content():\n    shapes.nothing()\n"
+                "    return g_wait(), g_wait(1.0), typo, ROWS\n")
+        made = self.good(self.propose_files({"path": "code/mission/op.py", "text": text}))
+        told = sorted(c["message"] for c in made["checks"] if c["id"] == "code-names" and not c["ok"])
+        self.assertEqual([t.removeprefix("code/mission/op.py:").split(";")[0] for t in told], [
+            "2: modkit.ops.bricks has no g_nothing", "3: code/mission/forces.py has no MORE",
+            "4: there is no module mission.missing in the Operation's code", "8: modkit.ops.shapes has no nothing",
+            "9: missing a required argument: 'seconds'", "9: typo is not defined"])
+
+    def propose_files(self, *files):
+        return self.http.post(f"{self.url}/ai/proposals", json={"files": files, "summary": "Why.", "author": "ai:mcp"})
 
 
 class BuildTest(CodeCase):

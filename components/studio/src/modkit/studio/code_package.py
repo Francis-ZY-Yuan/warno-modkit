@@ -27,7 +27,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from modkit.core import gamebuild
-from modkit.studio import history, workspace
+from modkit.studio import code_check, history, workspace
 from modkit.studio.compile import BuildResult, package_problem
 
 CODE = "code"
@@ -207,6 +207,22 @@ def syntax(changes: Sequence[dict]) -> list[dict]:
                 out.append({"id": "code-syntax", "ok": False, "message": f"{change['path']}{line}: {message}",
                             "where": None})
     return out or [{"id": "code-syntax", "ok": True, "message": "the Python files parse", "where": None}]
+
+
+def names(folder: Path, changes: Sequence[dict]) -> list[dict]:
+    """A check of the names and calls in the Python files among ``changes``, read with the rest of ``code/`` as it would
+    be with them applied (``code_check``). Nothing of the Operation's is run."""
+    texts = {}
+    for rel, path in files(folder).items():
+        if rel.endswith(".py") and path.stat().st_size <= TEXT_MAX:
+            texts[rel] = path.read_bytes().decode("utf-8", "replace")
+    for change in changes:
+        texts.pop(change["path"], None)
+        if change["text"] is not None:
+            texts[change["path"]] = change["text"]
+    found = code_check.problems(texts, {c["path"] for c in changes})
+    return [{"id": "code-names", "ok": False, "message": text, "where": None} for text in found] \
+        or [{"id": "code-names", "ok": True, "message": "every name the code uses exists", "where": None}]
 
 
 # --------------------------------------------------------------------------- whether it can be built, and may be

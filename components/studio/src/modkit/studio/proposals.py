@@ -67,7 +67,8 @@ def router(studio: Any) -> APIRouter:
                     "checks": studio.checks(doc)}
         if files:
             proposal |= {"files": files, "summary": code_package.summary(proposal["summary"], files),
-                         "checks": [*proposal["checks"], *code_package.syntax(files)]}
+                         "checks": [*proposal["checks"], *code_package.syntax(files),
+                                    *code_package.names(workspace.op_dir(op_id), files)]}
         pid = uuid.uuid4().hex
         with studio.locks[op_id]:
             if studio.load(op_id)[1] != head:   # edited, or deleted, while the checks ran
