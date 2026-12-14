@@ -425,5 +425,13 @@ class StockTest(CodeCase):
             self.assertIn("phase-1", [line["id"] for line in state["trial"]["sheet"]["lines"]])
 
 
+class TestFailure(unittest.TestCase):
+    def test_a_gates_list_starts_on_the_line_the_page_shows(self):
+        said = code_build.failure(ValueError("fire range:\n  A is too near\n  B is too near"), "no-such-folder")
+        self.assertEqual([line.strip() for line in said], ["FAILED: fire range: A is too near (and 1 more)", "B is too near"])
+        self.assertEqual(code_build.failure(ValueError("map:\n  A"), "no-such-folder"), ["FAILED: map: A"])
+        self.assertEqual(code_build.failure(ValueError("one line"), "no-such-folder"), ["FAILED: one line"])
+
+
 if __name__ == "__main__":
     unittest.main()

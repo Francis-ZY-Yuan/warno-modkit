@@ -75,6 +75,9 @@ def failure(exc: BaseException, code: str) -> list[str]:
     if not isinstance(exc, ops_build.FAILURES) or isinstance(exc, UnicodeError) or not text:
         text = f"{type(exc).__name__}: {text}" if text else type(exc).__name__
     first, *rest = text.splitlines()
+    if rest and first.endswith(":"):     # a gate's list: its name alone says nothing
+        more = f" (and {len(rest) - 1} more)" if len(rest) > 1 else ""
+        first, rest = f"{first} {rest[0].strip()}{more}", rest[1:]
     at = f"{places[-1]}: " if places else ""
     return [f"FAILED: {at}{first}", *rest, *(f"called from {p}" for p in places[-2:-2 - CALLERS_MAX:-1])]
 
