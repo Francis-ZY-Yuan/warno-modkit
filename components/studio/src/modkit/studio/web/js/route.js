@@ -67,7 +67,7 @@ function stepButton([id, tab]) {
   const name = t(`step.${id}`);
   const on = state.tab === tab;
   return button([h('b', {}, h('span', { class: 'long' }, name), h('span', { class: 'short' }, t(`step.${id}.short`))),
-    h('small', { class: `state ${COLOURS[found?.state] ?? 'dim'}` }, found && t(`state.${found.state}`, { n: found.problems.length })), h('small', { class: 'reason' }, found && sentence(found.reason))],
+    h('small', { class: `state ${COLOURS[found?.state] ?? 'dim'}` }, found && t(`state.${found.state}`, { n: found.problems.length || 1 })), h('small', { class: 'reason' }, found && sentence(found.reason))],
   () => update({ tab }), on ? 'tab on' : 'tab', { 'data-key': `tab-${tab}`, 'aria-current': on && 'step', title: found && `${name}: ${told(found.reason)}` });
 }
 
