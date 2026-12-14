@@ -10,12 +10,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
 
 from modkit.core import paths
 from modkit.studio import workspace
 from modkit.studio.ai import agent, providers
 from modkit.studio.server import create_app
+from page_client import page
 
 RENAME = [{"op": "replace", "path": "/identity/name", "value": "Renamed"}]
 
@@ -82,7 +82,7 @@ class ServerCase(unittest.TestCase):
         (web / "index.html").write_text("<p>studio</p>")
         (web / "app.js").write_text("export {}")
         self.app = create_app(opdoc=OPDOC, compile=COMPILE, stock=STOCK, ai=self.ai(), web_dir=web)
-        self.http = TestClient(self.app, base_url="http://127.0.0.1")
+        self.http = page(self.app)
 
     def ai(self):
         return types.SimpleNamespace()
@@ -394,7 +394,7 @@ class StockAndPagesTest(ServerCase):
             self.refused(self.http.get("/api/maps"), 503)
 
     def test_a_crash_answers_an_error(self):
-        http = TestClient(self.app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+        http = page(self.app, raise_server_exceptions=False)
         with mock.patch.object(STOCK, "units", side_effect=RuntimeError("boom")):
             self.refused(http.get("/api/units"), 500)
 
@@ -406,7 +406,10 @@ class StockAndPagesTest(ServerCase):
     def test_other_sites_are_refused(self):
         self.refused(self.http.post("/api/ops", json={"name": "Op", "map": "SomeMap"},
                                     headers={"Origin": "http://elsewhere.example"}), 403)
-        self.assertEqual(self.http.get("/api/ops", headers={"Origin": "http://127.0.0.1"}).status_code, 200)
+        own = f"http://127.0.0.1:{self.app.state.keys.port}"
+        self.assertEqual(self.http.get("/api/ops", headers={"Origin": own}).status_code, 200)
+        # Another port of this computer is another site (test_access has the rest).
+        self.assertEqual(self.http.get("/api/ops", headers={"Origin": "http://127.0.0.1"}).status_code, 403)
         self.assertEqual(self.http.get("/api/ops", headers={"Host": "elsewhere.example"}).status_code, 400)
         self.assertEqual(self.http.get("/api/ops").json(), [])
 

@@ -26,13 +26,15 @@ flowchart LR
 
 | Step | Where |
 | --- | --- |
-| 1. Install and start the Studio | [README, Start](README.md#start): `.venv/Scripts/python -m modkit.studio`, then http://127.0.0.1:8765/ |
+| 1. Install and start the Studio | [README, Start](README.md#start): `.venv/Scripts/python -m modkit.studio`; it opens its page with a key that is new at each start, and prints the address |
 | 2. Point it at your install | the `warno-setup` skill; until then the Studio starts and says what is missing |
 | 3. Connect your AI | [README, Connect an AI](README.md#connect-an-ai) has the configuration for Claude Desktop and Claude Code; **Connect an AI** in the top bar gives the same, ready to copy |
 | 4. Check it is connected | ask your AI to list your Operations (`list_operations`); the top bar then says **AI connected** |
 
-The Studio must stay running while the AI works: the MCP server holds no data, and only forwards to the Studio's page on
-your own computer. If you start the Studio with `--port N`, the MCP server needs `--port N` too.
+The Studio must stay running while the AI works: the MCP server holds no data, and only forwards to the Studio on your
+own computer, with a key of its own that the Studio writes at each start. That key lets the AI read, propose, ask and
+reply, never apply, build or install: those are yours, on the page. If you start the Studio with `--port N`, the MCP
+server needs `--port N` too.
 
 ![The top bar says AI connected; Connect an AI names the agent that used the Studio in the last few minutes](/docs/screenshots/studio-ai-connected.jpg)
 

@@ -32,13 +32,32 @@ py -3.14 -m venv .venv
 ```
 
 The `warno-setup` skill points the toolkit at your install; until then the studio starts, and says what is missing.
-It opens http://127.0.0.1:8765/ in your browser (`--port N`, `--no-browser`), answers only to your own computer, and
-stops with Ctrl+C. The first checks after a start take about half a minute, because they survey the stock files; you
-can edit meanwhile.
+It opens http://127.0.0.1:8765/ in your browser (`--port N`, `--no-browser`) with a key in the address, and stops with
+Ctrl+C. The key is new at each start: the page keeps it and takes it out of the address bar, and the terminal prints the
+whole address, to open again if the tab is closed. Without the key the studio answers nothing but its page and the stock
+pictures. The first checks after a start take about half a minute, because they survey the stock files; you can edit
+meanwhile.
 
 Your Operations are in the `studio` folder beside the toolkit's build folder, or in `warno-studio` beside the checkout
 when the build folder is inside one; the terminal prints which. Set `MODKIT_STUDIO_HOME` to choose another folder,
 outside the checkout.
+
+### Who can reach it
+
+The studio listens on 127.0.0.1, which every program on the computer can reach, and which a web page in your browser can
+send requests to. It holds your Operations, runs the code of an Operation written as code, and installs mods, so:
+
+- **A web page of another site**, in your browser, gets nothing: the studio answers only to its own address and port
+  (so a site that renames itself to your computer's address is refused), refuses a request that another site's page
+  sends (`Origin`, `Referer`, `Sec-Fetch-Site`), and takes no request to its API without the key, which such a page
+  cannot read and cannot send.
+- **Another user of the computer** gets nothing either: the keys are in your browser and in a file under your own
+  `%LOCALAPPDATA%`, which only you and the administrators may read.
+- **An agent** (the [MCP server](#connect-an-ai)) has a key of its own, which reads, proposes, asks and replies. It cannot
+  apply a proposal, agree to run code, build or install, and is not told the code's consent digest: only you, on the
+  page, do those.
+- **A program that runs as you** is not kept out. It can read both keys, from your browser's files and from the agent's
+  key file, and do all you can do on the page. Run nothing you do not trust under your own account.
 
 ## The page: from brief to ship
 
@@ -125,7 +144,11 @@ Keep the studio running, and use the full path to the Python of your checkout's 
   ```
 
 Other MCP hosts take the same command and arguments. If you start the studio with `--port N`, add `"--port", "N"` to the
-arguments. What the agent reads goes to the service behind it.
+arguments. The MCP server reaches the studio with the agent's key, which the studio writes at each start to
+`%LOCALAPPDATA%\modkit-studio-access\agent-<port>.key` and takes away when it stops; the MCP server reads it at every
+call, so a studio started again is reached without restarting your agent. The agent may read, propose, ask and reply;
+applying, agreeing to run code, building and installing are yours, on the page ([Who can reach it](#who-can-reach-it)).
+What the agent reads goes to the service behind it.
 
 ## Build and play
 

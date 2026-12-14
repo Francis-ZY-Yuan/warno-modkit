@@ -7,11 +7,11 @@ from pathlib import Path
 from unittest import mock
 
 import stub_ai
-from fastapi.testclient import TestClient
 
 from modkit.core import paths
 from modkit.studio import stock, workspace
 from modkit.studio.server import create_app
+from page_client import page
 
 
 class RealStudio(unittest.TestCase):
@@ -23,7 +23,7 @@ class RealStudio(unittest.TestCase):
                                                paths.ENV_BUILD: str(self.tmp / "build")})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.http = TestClient(create_app(), base_url="http://127.0.0.1")
+        self.http = page(create_app())
         self.made = self.ok(self.http.post("/api/ops", json={"name": "Hold the Neck", "map": "Geisa"}))
         self.op = f"/api/ops/{self.made['id']}"
 

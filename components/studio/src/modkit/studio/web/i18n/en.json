@@ -29,6 +29,7 @@
   "alliance.NATO": "NATO",
   "alliance.PACT": "PACT",
   "api.down": "The studio server does not answer. Is it still running?",
+  "api.key": "The studio did not take this page's key: it changes each time the studio starts. Open the address WARNO Studio printed when it started.",
   "area": "Area",
   "area.help": "Choose another in the list beside the map, or click one on the map. Zones and points left outside stay where they are, and the checks name them.",
   "area.part": "A part of the map",

@@ -12,7 +12,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
 
 from modkit.core import gamebuild, paths
 from modkit.core.gates import CheckError
@@ -20,6 +19,7 @@ from modkit.studio import code_box, code_build, code_package, history, mcp_serve
 from modkit.studio.playsheet import play_sheet
 from modkit.studio.server import create_app
 from test_mcp_server import McpCase
+from page_client import page
 
 TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike"
 RAN = "the package ran"
@@ -61,7 +61,7 @@ class CodeCase(McpCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         share_the_box(self)
-        self.http = TestClient(create_app(), base_url="http://127.0.0.1")
+        self.http = page(create_app())
         studio = self.http.app.state.studio     # the document's own checks: the same with and without stock data
         patcher = mock.patch.object(studio, "check", lambda doc: studio.compiler.check_document(doc))
         patcher.start()
@@ -397,7 +397,7 @@ class StockTest(CodeCase):
                                    env=os.environ | {paths.ENV_BUILD: str(own_root)})
             self.addCleanup(own.wait)
             self.addCleanup(own.kill)
-            http = self.http = TestClient(create_app(), base_url="http://127.0.0.1")
+            http = self.http = page(create_app())
             spec = json.loads((TWIN_STRIKE / "docs" / "storyboard.json").read_text(encoding="utf-8"))
             self.id = self.good(http.post("/api/ops/import-storyboard", json=spec))["id"]
             self.url, folder = f"/api/ops/{self.id}", workspace.op_dir(self.id)

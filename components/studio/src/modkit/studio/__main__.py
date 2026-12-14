@@ -6,9 +6,9 @@ import sys
 import threading
 import webbrowser
 
-from modkit.studio import comments, server, workspace
+from modkit.studio import access, comments, server, workspace
 
-DEFAULT_PORT = 8765
+DEFAULT_PORT = server.DEFAULT_PORT
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,21 +24,37 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    url = f"http://{server.HOST}:{args.port}/"
+    app = server.create_app(port=args.port)
+    keys = app.state.keys
+    # The page's key reaches the browser only in this address; the page keeps it and takes it out of the address bar.
+    url = f"http://{server.HOST}:{args.port}/?key={keys.page}"
 
     class Server(uvicorn.Server):
         async def startup(self, sockets=None):
             await super().startup(sockets=sockets)
-            if self.started and not args.no_browser:   # only once the port is ours
+            if not self.started:
+                return
+            # Only once the port is ours: a second studio that could not start must not take the first one's key file.
+            try:
+                written = access.write_agent_key(keys)
+                print(f"Agent key (for the MCP server; it changes at each start): {written}")
+            except OSError as exc:
+                print(f"The agent's key was not written, so no MCP server can reach this studio: {exc}", file=sys.stderr)
+            if not args.no_browser:
                 threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
-    app = server.create_app()
     app.state.studio.warm()
-    print(f"WARNO Studio: {url}\nOperations: {home}\nComments: {comments.path()}\nCtrl+C stops it.")
+    print(f"WARNO Studio: {url}\n(the key in this address changes at each start; it lets a page do what the modder "
+          f"does, so do not share it)\nOperations: {home}\nComments: {comments.path()}\nCtrl+C stops it.")
     try:
         Server(uvicorn.Config(app, host=server.HOST, port=args.port, log_level="warning")).run()
     except KeyboardInterrupt:
         pass
+    finally:
+        try:
+            access.remove_agent_key(keys)
+        except OSError:
+            pass
     return 0
 
 

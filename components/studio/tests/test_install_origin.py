@@ -7,13 +7,13 @@ import shutil
 import types
 from unittest import mock
 
-from fastapi.testclient import TestClient
 
 from modkit.studio import compile as compiler
 from modkit.studio import pipeline, workspace
 from modkit.studio.server import create_app
 from test_code_package import junction
 from test_pipeline import Loop, write_mod
+from page_client import page
 
 UP = ".."     # the part of the hostile names below that climbs out of a folder
 
@@ -82,9 +82,8 @@ class InstallOriginTest(Loop):
 
     def test_a_build_from_before_the_studio_started(self):
         self.ok(self.post("build"))
-        self.http = TestClient(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
-                                                                        build=self.compile)),
-                               base_url="http://127.0.0.1")
+        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
+                                                                        build=self.compile)))
         self.assertIn("build again", self.refused_install())
         self.ok(self.post("build"))
         self.ok(self.post("install"))

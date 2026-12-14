@@ -274,9 +274,13 @@ class TestRoute(unittest.TestCase):
     def test_its_calls_are_routes_of_the_server_and_the_mock(self):
         for app in (create_app(), mock_api.create_mock()):
             served = app.openapi()["paths"]
-            for path in ("workflow", "authoring-page"):
-                self.assertIn(f"${{op(id)}}/{path}`", self.js["api"])
-                self.assertIn("get", served[f"/api/ops/{{op_id}}/{path}"])
+            self.assertIn("${op(id)}/workflow`", self.js["api"])
+            self.assertIn("get", served["/api/ops/{op_id}/workflow"])
+            # The authoring page loads in a tab of its own, with a ticket the page asks for with its key.
+            self.assertIn("${op(id)}/authoring-page?ticket=${encodeURIComponent(ticket)}`", self.js["api"])
+            self.assertIn("${op(id)}/authoring-page/ticket`", self.js["api"])
+            self.assertIn("get", served["/api/ops/{op_id}/authoring-page"])
+            self.assertIn("post", served["/api/ops/{op_id}/authoring-page/ticket"])
             self.assertIn("post", served["/api/ops/import-storyboard"])
 
     def test_the_fields_it_edits_are_the_documents(self):

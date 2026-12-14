@@ -1,18 +1,29 @@
 // The HTTP API, one function per route.
 import { gameLanguage, t } from './i18n.js';
 
+// The key the studio made at its start (modkit.studio.access): it comes once, in the address the studio opens, and is
+// kept for this address only, out of the address bar. Without it the studio answers nothing but its pictures.
+const KEPT = 'studio.key';
+const given = new URLSearchParams(location.search).get('key');
+if (given) {
+  localStorage.setItem(KEPT, given);
+  window.history.replaceState(window.history.state, '', location.pathname + location.hash);   // this module's own `history` is a route
+}
+const key = () => localStorage.getItem(KEPT) ?? '';
+
 async function call(method, path, body) {
   let res;
   try {
     res = await fetch(`api${path}`, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: body === undefined ? { 'X-Studio-Key': key() } : { 'X-Studio-Key': key(), 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error(t('api.down'));
   }
   const data = await res.json().catch(() => null);
+  if (res.status === 401) throw Object.assign(new Error(t('api.key')), { status: 401 });
   if (!res.ok) {
     const why = data?.error ?? data?.detail;
     const text = typeof why === 'string' ? why : why ? JSON.stringify(why) : `${method} ${path}: ${res.status}`;
@@ -49,8 +60,9 @@ export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {
 export const codeTexts = id => call('GET', `${op(id)}/code/texts`);
 export const workflow = id => call('GET', `${op(id)}/workflow`);
 export const importStoryboard = spec => call('POST', '/ops/import-storyboard', spec);
-export const authoringUrl = id => `api${op(id)}/authoring-page`;
-export const authoringPage = id => call('GET', `${op(id)}/authoring-page`);   // only whether it can be made
+// The authoring page opens in a tab of its own, which sends no key: a ticket, good for one load, stands for it.
+export const authoringTicket = id => call('POST', `${op(id)}/authoring-page/ticket`);   // and whether it can be made
+export const authoringUrl = (id, ticket) => `api${op(id)}/authoring-page?ticket=${encodeURIComponent(ticket)}`;
 export const history = id => call('GET', `${op(id)}/history`);
 export const restore = (id, sha) => call('POST', `${op(id)}/restore`, { sha });
 export const proposals = id => call('GET', `${op(id)}/ai/proposals`);

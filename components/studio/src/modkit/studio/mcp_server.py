@@ -25,10 +25,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.studio import agent_status, library, mapview
-from modkit.studio.__main__ import DEFAULT_PORT
+from modkit.studio import access, agent_status, library, mapview
 from modkit.studio.ai import prompt, tools
-from modkit.studio.server import HOST
+from modkit.studio.server import DEFAULT_PORT, HOST
 
 AUTHOR = "ai:mcp"
 WAIT_MAX_S, WAIT_STEP_S = 240, 2.0
@@ -112,6 +111,20 @@ class PlaceAsked(BaseModel):
                      "happens there.")
 
 
+class AgentKey(httpx.Auth):
+    """The agent's key (``modkit.studio.access``), read from the file the studio on ``port`` writes at each start, at
+    every request: a studio started again after this server is still reached. It may read, propose, ask and reply;
+    only the modder, on the page, applies, builds, installs or agrees to run code."""
+
+    def __init__(self, port: int):
+        self.port = port
+
+    def auth_flow(self, request: httpx.Request):
+        if key := access.read_agent_key(self.port):
+            request.headers[access.HEADER] = key
+        yield request
+
+
 class StudioApi:
     """The running studio's HTTP API. Every failure is a ``ToolError`` in words the agent can act on."""
 
@@ -139,6 +152,10 @@ class StudioApi:
             if answer.status_code == 404 and str(error).startswith("no /api/"):   # the server's answer for no route
                 raise ToolError("the running WARNO Studio does not have this feature: it is older than this MCP "
                                 "server. Go on without it, and tell the modder to update and restart the studio.")
+            if answer.status_code == 401:
+                raise ToolError("WARNO Studio did not take this MCP server's key: the studio was started again, or "
+                                "is older than this server, or runs as another user. Ask the modder to restart the "
+                                "studio, then try again.")
             raise ToolError(error or f"WARNO Studio answered {answer.status_code}")
         return data
 
@@ -507,7 +524,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"the port the studio runs on (default {DEFAULT_PORT})")
     args = parser.parse_args(argv)
     # trust_env: a proxy set for the internet must not get requests meant for this computer
-    with httpx.Client(base_url=f"http://{HOST}:{args.port}", timeout=TIMEOUT, trust_env=False) as http:
+    with httpx.Client(base_url=f"http://{HOST}:{args.port}", timeout=TIMEOUT, trust_env=False,
+                      auth=AgentKey(args.port)) as http:
         create_server(http).run(transport="stdio")
     return 0
 

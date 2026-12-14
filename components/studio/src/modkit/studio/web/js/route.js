@@ -49,9 +49,9 @@ export async function openAuthoringPage(opId) {
   if (!tab) { toast(t('route.popup')); return; }
   tab.document.title = tab.document.body.textContent = t('route.making');
   try {
-    await api.authoringPage(opId);
+    const { ticket } = await api.authoringTicket(opId);
     tab.opener = null;
-    tab.location.replace(new URL(api.authoringUrl(opId), location.href));
+    tab.location.replace(new URL(api.authoringUrl(opId, ticket), location.href));
   } catch (error) {
     tab.close();
     toast(t('route.noPage', { why: told(error.message) }));

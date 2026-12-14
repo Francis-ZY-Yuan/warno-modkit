@@ -13,13 +13,13 @@ from pathlib import Path
 from unittest import mock
 
 import httpx
-from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import history, mcp_server, opdoc, stock, workspace
+from modkit.studio import access, history, mcp_server, opdoc, stock, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
+from page_client import page
 
 NAMES = ["list_operations", "get_operation", "list_maps", "search_units", "search_knowledge", "run_checks",
          "get_checks", "propose_change", "list_proposals", "history", "list_comments", "reply_to_comment",
@@ -229,7 +229,9 @@ class RealStudio(McpCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         compiler = types.SimpleNamespace(check=self.check)
-        self.http = TestClient(create_app(compile=compiler), base_url="http://127.0.0.1")
+        app = create_app(compile=compiler)
+        self.http = page(app)                   # the modder, on the page
+        self.agent = page(app, access.AGENT)    # the MCP server, with the agent's key
         self.during_checks = lambda: None
         self.op = self.http.post("/api/ops", json={"name": "Hold the Neck", "map": "Geisa"}).json()["id"]
         self.url = f"/api/ops/{self.op}"
@@ -247,7 +249,7 @@ class RealStudio(McpCase):
                               json={"patch": PATCH, "summary": "Why.", "author": "ai:mcp"} | changes)
 
     def test_from_proposal_to_apply(self):
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
         before = self.ok(server, "get_operation", op=self.op)
         self.assertTrue((self.ok(server, "run_checks", op=self.op, patch=PATCH))[0]["ok"])
         made = self.ok(server, "propose_change", op=self.op, patch=PATCH, summary="A better name.")
@@ -272,7 +274,7 @@ class RealStudio(McpCase):
         self.assertEqual(self.http.get(f"{self.url}/ai/proposals").json(), [])
 
     def test_an_edit_since_the_read_is_refused(self):
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
         self.ok(server, "get_operation", op=self.op)
         self.ok(server, "propose_change", op=self.op, patch=PATCH, summary="Why.")
         self.edit()
@@ -283,7 +285,7 @@ class RealStudio(McpCase):
         self.ok(server, "propose_change", op=self.op, patch=PATCH, summary="Why.")
 
     def test_a_version_that_only_adds_a_trial_is_no_edit(self):
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
         self.ok(server, "get_operation", op=self.op)
         folder = workspace.op_dir(self.op)
         (folder / "trials").mkdir()
@@ -300,7 +302,7 @@ class RealStudio(McpCase):
         self.assertEqual(self.http.get(f"{self.url}/ai/proposals").json(), [])
 
     def test_failing_checks_are_reported_and_shown(self):
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
         got = self.ok(server, "propose_change", op=self.op, patch=[PATCH[0] | {"value": "Bad"}], summary="Why.")
         self.assertEqual([c["id"] for c in got["failing_checks"]], ["name"])
 
@@ -322,7 +324,7 @@ class RealStudio(McpCase):
 
 
     def test_comments(self):
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
         for op in (self.op, None):
             self.assertEqual(self.http.post("/api/comments", json=NOTE | {"op": op}).status_code, 200)
         self.assertEqual(len(self.ok(server, "list_comments")), 2)
@@ -340,7 +342,7 @@ class RealStudio(McpCase):
             return self.http.get("/api/agent/status").json()
 
         self.assertEqual(status(), {"last_seen": None, "name": None})   # the page's own requests do not count
-        server = mcp_server.create_server(self.http)
+        server = mcp_server.create_server(self.agent)
 
         async def named(name):
             async with Client(server, client_info=Implementation(name=name, version="1")) as client:

@@ -421,6 +421,10 @@ def create_mock() -> FastAPI:
         return ops[op_id].step("diagnose", "diagnosed", findings=[finding], records=[], provider=None, diagnosis=None,
                                error=None)
 
+    @app.post("/api/ops/{op_id}/authoring-page/ticket")
+    def authoring_ticket(op_id: str):
+        return {"ticket": "mock"}       # the mock checks no key, so no ticket either
+
     @app.get("/api/ops/{op_id}/authoring-page")
     def authoring_page(op_id: str):
         return Response(f"<!doctype html><title>{op_id}</title><p>The mock draws no page.", media_type="text/html")

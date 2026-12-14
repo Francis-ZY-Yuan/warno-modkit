@@ -10,13 +10,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
 
 from modkit.core import gamebuild, install, paths
 from modkit.studio import compile as compiler
 from modkit.studio import history, pipeline, stock, workspace
 from modkit.studio.ai import diagnose, providers
 from modkit.studio.server import create_app
+from page_client import page
 
 RENAME = [{"op": "replace", "path": "/identity/name", "value": "Renamed"}]
 WAVE = {"id": "w1", "kind": "wave", "at_s": 240, "label": "Wave 1",
@@ -56,9 +56,8 @@ class Loop(unittest.TestCase):
         self.coinstalled = (True, [{"ok": True, "message": "1 mod shares nothing"}])
         self.checks = [compiler.Check("name", True, "fine")]
         self.pack = b"pack"
-        self.http = TestClient(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
-                                                                        build=self.compile)),
-                               base_url="http://127.0.0.1")
+        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
+                                                                        build=self.compile)))
         made = self.ok(self.http.post("/api/ops", json={"name": "Hold On", "map": "Geisa"}))
         self.made, self.op = made, f"/api/ops/{made['id']}"
         self.mod = made["doc"]["identity"]["mod_folder"]
@@ -334,7 +333,7 @@ class StockTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp) / "ops"),
                                              paths.ENV_BUILD: str(Path(tmp) / "build")}):
-            http = TestClient(create_app(), base_url="http://127.0.0.1")
+            http = page(create_app())
             op = f"/api/ops/{http.post('/api/ops', json={'name': 'Hold On', 'map': 'Geisa'}).json()['id']}"
             zone = {"id": "Z", "kind": "command", "side": "player", "points": 1,
                     "ring": [[385, 722], [516, 743], [516, 839], [420, 839]]}
@@ -348,8 +347,8 @@ class StockTest(unittest.TestCase):
             self.assertTrue(forces["current"])
             self.assertEqual([(g["when"], g["units"]) for g in forces["player"]["groups"]],
                              [("at the start", [{"unit": "M1A1HA_Abrams_US", "count": 1}])])
-            page = http.get(f"{op}/storyboard").json()["sections"][-1]
-            self.assertEqual((page["heading"], page["oob"][0]["groups"][0]["units"][0][::2]),
+            section = http.get(f"{op}/storyboard").json()["sections"][-1]
+            self.assertEqual((section["heading"], section["oob"][0]["groups"][0]["units"][0][::2]),
                              ("Order of battle in build 1", [1, "M1A1HA_Abrams_US"]))
             http.post(f"{op}/patch", json={"patch": [{"op": "replace", "path": "/forces/player/0/count", "value": 2}]})
             self.assertFalse(http.get(f"{op}/pipeline").json()["forces"]["current"])

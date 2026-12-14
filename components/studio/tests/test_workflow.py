@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
 
 from modkit.core import paths
 from modkit.ops import storyboard
 from modkit.studio import design_page, opdoc, workflow, workspace
 from modkit.studio.server import create_app
+from page_client import page
 
 TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "docs" / "storyboard.json"
 IDS = ["brief", "map", "phases", "forces", "presentation", "implementation", "build", "ship"]
@@ -35,7 +35,7 @@ class RoutesTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp.name) / "ops")})
         env.start()
         self.addCleanup(env.stop)
-        self.http = TestClient(create_app(), base_url="http://127.0.0.1")
+        self.http = page(create_app())
 
     def ok(self, answer):
         self.assertEqual(answer.status_code, 200, answer.text)

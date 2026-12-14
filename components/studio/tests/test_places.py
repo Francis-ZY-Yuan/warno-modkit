@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
 from mcp import Client
 
 from modkit.studio import mcp_server, places, workspace
 from modkit.studio.server import create_app
+from page_client import page
 
 
 class TestNames(unittest.TestCase):
@@ -41,8 +41,8 @@ class TestQuestions(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp.name).resolve() / "ops")})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.http = TestClient(create_app(compile=types.SimpleNamespace(
-            check=lambda doc: [], check_document=lambda doc: [], check_design=lambda doc: [])), base_url="http://127.0.0.1")
+        self.http = page(create_app(compile=types.SimpleNamespace(
+            check=lambda doc: [], check_document=lambda doc: [], check_design=lambda doc: [])))
         self.op = self.http.post("/api/ops", json={"name": "Doors", "map": "Geisa"}).json()["id"]
         self.url = f"/api/ops/{self.op}"
 

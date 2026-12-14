@@ -4,9 +4,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from modkit.studio import access
 from modkit.studio.pipeline import Debrief, Pipeline, PipelineError
 
 
@@ -29,13 +30,16 @@ def router(loop: Pipeline) -> APIRouter:
     """The routes over ``loop``, the trials. Each step answers with the whole state."""
     routes = APIRouter(prefix="/api/ops/{op_id}/pipeline")
 
+    def told(request: Request, data: dict) -> dict:
+        return access.without_digest(data) if access.scope(request) == access.AGENT else data
+
     @routes.get("")
-    def state(op_id: str):
-        return _answer(loop.state, op_id)
+    def state(op_id: str, request: Request):
+        return told(request, _answer(loop.state, op_id))
 
     @routes.get("/trials/{n}")
-    def trial(op_id: str, n: int):
-        return _answer(loop.trial, op_id, n)
+    def trial(op_id: str, n: int, request: Request):
+        return told(request, _answer(loop.trial, op_id, n))
 
     @routes.post("/build")
     def build(op_id: str, body: Build | None = None):

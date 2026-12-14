@@ -23,6 +23,7 @@
   "alliance.NATO": "北约",
   "alliance.PACT": "华约",
   "api.down": "Studio 服务器没有响应。它还在运行吗？",
+  "api.key": "Studio 没有接受此页面的密钥：Studio 每次启动时密钥都会改变。请打开 WARNO Studio 启动时打印的地址。",
   "area": "范围",
   "area.help": "在地图旁的列表里另选一个，或直接在地图上点选。留在范围外的区域和地点保持原位，检查会逐一指出。",
   "area.part": "地图的一部分",

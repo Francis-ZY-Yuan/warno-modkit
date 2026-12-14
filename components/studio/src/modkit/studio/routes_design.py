@@ -5,7 +5,7 @@ from __future__ import annotations
 import types
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from modkit.studio import design_page, workflow, workspace
@@ -19,15 +19,25 @@ def router(studio: Any, loop: Pipeline) -> APIRouter:
     """The routes over ``studio`` (``modkit.studio.server.Studio``) and ``loop``, the trials."""
     routes = APIRouter(prefix="/api/ops")
 
-    @routes.get("/{op_id}/authoring-page")
-    def authoring_page(op_id: str) -> HTMLResponse:
+    def page(op_id: str) -> str:
         doc, _ = studio.load(op_id)
         try:
-            return HTMLResponse(design_page.authoring_page(doc, loop.forces(op_id), loop.called), headers={"Content-Security-Policy": POLICY})
+            return design_page.authoring_page(doc, loop.forces(op_id), loop.called)
         except FileNotFoundError as exc:
             raise HTTPException(503, f"the map does not read from the extraction: {exc}") from exc
         except ValueError as exc:
             raise HTTPException(422, f"no authoring page can be made: {exc}") from exc
+
+    @routes.get("/{op_id}/authoring-page")
+    def authoring_page(op_id: str) -> HTMLResponse:
+        return HTMLResponse(page(op_id), headers={"Content-Security-Policy": POLICY})
+
+    @routes.post("/{op_id}/authoring-page/ticket")
+    def authoring_ticket(op_id: str, request: Request) -> dict:
+        """A ticket that opens the authoring page once in a tab of its own, which carries no key (``access``). The page
+        is made first, so that a page that cannot be made is told here."""
+        page(op_id)
+        return {"ticket": request.app.state.keys.ticket(f"/api/ops/{op_id}/authoring-page")}
 
     @routes.get("/{op_id}/storyboard")
     def storyboard(op_id: str) -> dict:

@@ -8,8 +8,8 @@ wait for the checks, which take seconds: the page asks for them after. The first
 stock files, which takes far longer, so ``Studio.warm`` does that in the background from the start. The AI changes nothing: its patch waits in memory as a proposal until the modder applies it, and a proposal made for an
 earlier version of the document is refused (409), because its list positions may name other things by then.
 
-The server has no sign-in, so it listens on 127.0.0.1 only, answers only to a local host name, and refuses a request
-another web site's page sends.
+The server listens on 127.0.0.1 only, answers only to its own address, refuses a request another web site's page sends,
+and takes a request to ``/api`` only with a key made at its start (``access``).
 """
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ import uuid
 from collections import defaultdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -29,17 +28,16 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modkit.core import paths
-from modkit.studio import agent_status, code_package, comments, history, new_ops, places, proposals, workspace
+from modkit.studio import access, agent_status, code_package, comments, history, new_ops, places, proposals, workspace
 from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
 from modkit.studio.opdoc import pointer
 from modkit.studio.pipeline import Pipeline
 from modkit.studio.routes_stock import routes as stock_routes
 
 HOST = "127.0.0.1"
-LOCAL_NAMES = [HOST, "localhost"]
+DEFAULT_PORT = 8765
 WEB_DIR = Path(__file__).parent / "web"
 
 # Windows reads these from the registry, where other programs change them; a browser refuses a module sent as text.
@@ -299,9 +297,10 @@ class Studio:
 
 
 def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai: Any = None,
-               web_dir: Path | None = None) -> FastAPI:
-    """The application. Each argument stands in for the ``modkit.studio`` module of its name (``ai`` for an object with
-    ``providers``, ``agent`` and ``tools``)."""
+               web_dir: Path | None = None, port: int = DEFAULT_PORT) -> FastAPI:
+    """The application, for the port it is served on; its keys are ``app.state.keys`` (``access.Keys``). Each other
+    argument stands in for the ``modkit.studio`` module of its name (``ai`` for an object with ``providers``, ``agent`` and
+    ``tools``)."""
     studio = Studio(Lazy("modkit.studio.opdoc", opdoc), Lazy("modkit.studio.compile", compile),
                     Lazy("modkit.studio.stock", stock), ai or Ai())
     app = FastAPI(title="WARNO Studio", docs_url=None, redoc_url=None, openapi_url=None)
@@ -309,15 +308,12 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     agent_status.install(app)
 
     @app.middleware("http")
-    async def own_pages_only(request: Request, call_next):
-        origin = request.headers.get("origin")
-        if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
-            return JSONResponse({"error": "requests from other sites are refused"}, 403)
+    async def fresh(request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault("Cache-Control", "no-cache")   # an updated page is seen at the next load
         return response
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_NAMES)
+    access.install(app, access.Keys(port))   # added last, so it runs first
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request, exc):
