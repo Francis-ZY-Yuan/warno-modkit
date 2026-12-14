@@ -106,10 +106,16 @@ step and are not repeated.
 | Done | at least one zone, or a cut of the map |
 | Stumbling block | a place you named but never showed. The AI is told never to guess one and to ask for all of them at once; **Places** on this step lists the names in your design that have no place yet. Answer each, or say it is not on this map |
 
-![Step 2, Map and zones, with the Picture layer off: the playable area, zones, points, arrivals and an arrow of the plan](/docs/screenshots/studio-map-no-picture.jpg)
+| | |
+| --- | --- |
+| ![Step 2, Map and zones: the playable area, zones, points, arrivals and an arrow of the plan over the map picture](/docs/screenshots/studio-map.jpg) | ![Playable area: the areas that can be cut out of the map, each with its size and place](/docs/screenshots/studio-playable-area.jpg) |
+| The design over the game's map picture | Playable area: choose a cut from the list or on the map |
 
-*With the Picture layer off the map is a grid with its coordinates, as it is when the Studio cannot read the map picture
-from your install (the page then says so). With your install configured, the game's map picture lies under it.*
+Without the map picture (the Picture layer off, or no install the Studio can read) the map is a grid with its
+coordinates ([picture](/docs/screenshots/studio-map-no-picture.jpg)).
+
+*Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown only to illustrate the tool; not affiliated
+with or endorsed by Eugen Systems.*
 
 ### 3. Phases and objectives
 
@@ -130,6 +136,13 @@ from your install (the page then says so). With your install configured, the gam
 | AI | `search_units` (`side`, `nation`, `division`, `category`, or a name), `propose_change` on `/forces` and `/deck`; after a good build, `get_pipeline` gives the units and decks read from the mod itself |
 | Done | any deck card, starting unit, unit placed in the plan, or order of battle. After a build the step reads from the mod instead |
 | Stumbling block | trusting the gates here. **No gate checks that every unit of your design reached the mod.** After each build, compare your design with **In the built mod** on this step; a blind trial found missing units only that way ([trials](trials.md)) |
+
+| | |
+| --- | --- |
+| ![Step 4, Forces and deck: starting units with their pictures, names, counts and spawn points](/docs/screenshots/studio-forces.jpg) | ![The unit chooser: search by name, filter by side, nation and kind, with cost and the divisions that field the unit](/docs/screenshots/studio-unit-chooser.jpg) |
+| Starting units, by the names and pictures the game gives them | The unit chooser |
+
+*Unit pictures and names from WARNO, (c) Eugen Systems, shown only to illustrate the tool.*
 
 ### 5. Presentation
 

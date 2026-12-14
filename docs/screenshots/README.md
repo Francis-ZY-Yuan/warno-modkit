@@ -47,3 +47,12 @@ game imagery: no map picture, unit picture or game text.
 - `studio-implementation.jpg`: WARNO Studio, step 6, Implementation: the demo Operation moved to code, a Python package its AI wrote.
 - `studio-build-consent.jpg`: WARNO Studio, step 7, Build and trial: before a build runs the Operation's own code, the studio lists the file and asks; under it, trial 1's failed build and why.
 - `studio-history.jpg`: WARNO Studio's History: every change, newest first, by hand or by the AI (`ai:mcp`), each one restorable.
+
+The studio pictures below are taken with an install configured, still with the invented demo Operation;
+each shows game imagery, so each caption carries the attribution.
+
+- `studio-start.jpg`: WARNO Studio's start screen: the demo Operation with its map's thumbnail, and New Operation on a stock map. Screens of the studio. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.
+- `studio-map.jpg`: WARNO Studio, step 2, Map and zones: the demo's playable area, zones, points, arrivals and the first wave's arrow over the game's map picture. Screens of the studio. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.
+- `studio-playable-area.jpg`: WARNO Studio, step 2: Playable area lists the areas that can be cut out of the map, each with its size and place. Screens of the studio. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.
+- `studio-forces.jpg`: WARNO Studio, step 4, Forces and deck: the demo's starting units with their pictures, names, counts and spawn points. Screens of the studio. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.
+- `studio-unit-chooser.jpg`: WARNO Studio, step 4: the unit chooser, searched by name, filtered by side, nation and kind, with a unit's cost and the division that fields it. Screens of the studio. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.

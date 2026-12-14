@@ -64,6 +64,16 @@ send requests to. It holds your Operations, runs the code of an Operation writte
 The start screen makes a new Operation on a stock map, or opens a `storyboard.json` as one. Along the top of an open
 Operation are its eight steps, each with how far it is and why. Nothing forces the order.
 
+| | |
+| --- | --- |
+| ![The start screen: an Operation with its map's thumbnail, and New Operation](/docs/screenshots/studio-start.jpg) | ![Map and zones: the design over the game's map picture](/docs/screenshots/studio-map.jpg) |
+| The start screen | Map and zones, over the map picture read from your install |
+| ![Forces and deck: starting units with their pictures and names](/docs/screenshots/studio-forces.jpg) | ![The unit chooser, searched by name and filtered by side, nation and kind](/docs/screenshots/studio-unit-chooser.jpg) |
+| Forces and deck, with the units' own pictures and names | The unit chooser |
+
+*Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown only to illustrate the tool; not affiliated
+with or endorsed by Eugen Systems.*
+
 | Step | By hand there |
 | --- | --- |
 | **Brief** | what the Operation is for: intent, goals, non-goals, anti-goals, risks |
