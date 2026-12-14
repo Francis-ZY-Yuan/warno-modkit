@@ -7,12 +7,22 @@ error and never falls through to a repository further up.
 
 ``restore`` puts an earlier version back as a new commit: the versions in between stay in the history, and the trials
 (``TRIALS``) stay as they are, since they are not part of a version.
+
+An Operation's folder may come from anyone, with a ``.git`` of its own, and git runs programs a repository names: hooks,
+an fsmonitor, filter and diff drivers, an editor, a pager. So nothing of a repository's own settings is trusted, at the
+one place every git command goes through (``_run``): the settings that run programs are set on each command line, which
+wins over every file; the user's and the system's git settings are not read, nor the attributes in the folder or the
+system's; and a repository whose ``.git`` sets anything the studio does not write itself (``_KEPT``) is refused before
+git is run on it (``_check``).
 """
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 IDENTITY = ("WARNO Studio", "studio@localhost")
@@ -36,6 +46,18 @@ _CONFIG = {
 }
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"     # git knows it without having it
+# What a repository's own .git/config may set, as `git config --list` names it ("*" one name of the user's). The rest
+# of git's own defaults, what the studio writes (_CONFIG), and a clone's remote: none of these runs a program in the
+# commands the studio uses, and the command line sets the ones that matter anyway (_SAFE).
+_KEPT = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|symlinks|ignorecase|precomposeunicode"
+                   r"|autocrlf|hookspath)|user\.(name|email)|commit\.gpgsign|i18n\.(commitencoding|logoutputencoding)"
+                   r"|remote\.[^\n]+\.(url|fetch)|branch\.[^\n]+\.(remote|merge)")
+_checked: dict[bytes, list[str]] = {}       # a config's text: what it sets that _KEPT does not allow
+_lock = threading.Lock()
+_hooks: list[str] = []                       # the empty folder every command takes its hooks from
+
+
 class HistoryError(RuntimeError):
     """git is missing, the folder has no history, or the version asked for is not in it."""
 
@@ -45,20 +67,97 @@ def valid_author(author: str) -> bool:
     return _AUTHOR.fullmatch(author) is not None
 
 
-def _run(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
-    # GIT_* variables (a hook's GIT_DIR, GIT_AUTHOR_NAME) would override the repository and the identity.
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+def _no_hooks() -> str:
+    """A folder of the studio's own that stays empty: every git command looks for its hooks there, and finds none."""
+    with _lock:
+        if not _hooks:
+            made = tempfile.mkdtemp(prefix="modkit-studio-no-hooks-")
+            atexit.register(lambda: os.path.isdir(made) and not os.listdir(made) and os.rmdir(made))
+            _hooks.append(made)
+    if os.listdir(_hooks[0]):
+        raise HistoryError(f"{_hooks[0]}, the studio's folder of no git hooks, is no longer empty")
+    return _hooks[0]
+
+
+def _safe() -> list[str]:
+    """The settings that would run a program, or reach a network, set on the command line, which wins over every
+    configuration file: a repository's own, and so a stranger's, included. Each was looked up in git's documentation
+    (git-config(1), gitattributes(5), githooks(5), gitcredentials(7)) for git 2.52."""
+    pairs = {
+        "core.hooksPath": _no_hooks(), "core.fsmonitor": "false", "core.untrackedCache": "false",
+        "core.pager": "cat", "core.editor": ":", "sequence.editor": ":", "core.askPass": "", "core.sshCommand": "",
+        "core.gitProxy": "", "core.alternateRefsCommand": "", "core.attributesFile": os.devnull,
+        "credential.helper": "",          # empty: the list of helpers is reset
+        "diff.external": "", "diff.ignoreSubmodules": "all", "status.submoduleSummary": "false",
+        "submodule.recurse": "false", "protocol.allow": "never", "gc.auto": "0", "maintenance.auto": "false",
+        "commit.gpgSign": "false", "tag.gpgSign": "false", "log.showSignature": "false",
+        "core.autocrlf": "false", "user.name": IDENTITY[0], "user.email": IDENTITY[1],
+        "i18n.commitEncoding": "utf-8", "i18n.logOutputEncoding": "utf-8",
+    }
+    return [arg for key, value in pairs.items() for arg in ("-c", f"{key}={value}")]
+
+
+def _env() -> dict[str, str]:
+    # GIT_* variables (a hook's GIT_DIR, GIT_AUTHOR_NAME, GIT_CONFIG_PARAMETERS, GIT_EXEC_PATH) would override the
+    # repository, the identity and the settings above. Of the rest, only git's own ones come back, as the studio sets them.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_") and k.upper() != "SSH_ASKPASS"}
+    return env | {
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_ATTR_SOURCE": EMPTY_TREE,    # no .gitattributes of the folder's: none names a filter or a diff driver
+        "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1",
+        "GIT_PROTOCOL_FROM_USER": "0", "GIT_EDITOR": ":", "GIT_SEQUENCE_EDITOR": ":", "GIT_PAGER": "cat",
+    }
+
+
+def _run(args: list[str], stdin: str | bytes | None = None) -> subprocess.CompletedProcess:
+    data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin
     try:
-        return subprocess.run(["git", *args], input=None if stdin is None else stdin.encode("utf-8"),
-                              stdin=subprocess.DEVNULL if stdin is None else None, capture_output=True, env=env)
+        return subprocess.run(["git", "--no-pager", *_safe(), *args], input=data,
+                              stdin=subprocess.DEVNULL if data is None else None, capture_output=True, env=_env())
     except FileNotFoundError:
         raise HistoryError("git was not found: install git, which keeps each Operation's history") from None
 
 
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _check(folder: Path) -> None:
+    """``HistoryError`` unless ``folder``'s ``.git`` is a repository of its own that sets nothing but what ``_KEPT``
+    allows. Its configuration is read as text and listed by git without following any include, which runs nothing."""
+    dot = folder / ".git"
+    if _is_link(dot) or not dot.is_dir():
+        raise HistoryError(f"{folder.name} has no history" if not dot.exists() and not _is_link(dot) else
+                           f"{folder.name}'s .git is not a folder of its own, so the studio does not use it")
+    for name in ("commondir", "info/attributes", "config.worktree"):
+        if (dot / name).exists() or _is_link(dot / name):
+            raise HistoryError(f"{folder.name}'s history has a .git/{name}, which the studio does not write and does "
+                               "not use: remove it to open the Operation here")
+    try:
+        text = (dot / "config").read_bytes()
+    except OSError as exc:
+        raise HistoryError(f"{folder.name}'s history has no settings that read ({exc.strerror})") from None
+    with _lock:
+        bad = _checked.get(text)
+    if bad is None:
+        done = subprocess.run(["git", "config", "--file", "-", "--no-includes", "--list", "-z"], input=text,
+                              capture_output=True, env=_env(), cwd=_no_hooks())
+        if done.returncode:
+            raise HistoryError(f"{folder.name}'s .git/config does not read: "
+                               f"{done.stderr.decode('utf-8', 'replace').strip()}")
+        keys = [entry.split("\n", 1)[0] for entry in done.stdout.decode("utf-8", "replace").split("\0") if entry]
+        bad = sorted({key for key in keys if not _KEPT.fullmatch(key)})
+        with _lock:
+            _checked[text] = bad
+    if bad:
+        raise HistoryError(f"{folder.name}'s history was not made by the studio: its .git/config sets {', '.join(bad)}, "
+                           "which the studio does not use and which could run a program on this computer. Remove "
+                           "those settings to open the Operation here")
+
+
 def _git(folder: Path, *args: str, stdin: str | None = None) -> str:
     folder = Path(folder).absolute()
-    if not (folder / ".git").is_dir():
-        raise HistoryError(f"{folder.name} has no history")
+    _check(folder)
     done = _run([f"--git-dir={folder / '.git'}", f"--work-tree={folder}", "-C", str(folder), *args], stdin)
     if done.returncode:
         raise HistoryError(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()}")
@@ -78,11 +177,10 @@ def init(folder: Path) -> None:
 
 def head(folder: Path) -> str | None:
     """The newest commit; None before the first."""
+    _check(Path(folder).absolute())     # a history the studio does not use is an error, not an empty one
     try:
         return _git(folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
     except HistoryError:
-        if not (Path(folder) / ".git").is_dir():
-            raise
         return None
 
 
@@ -100,7 +198,7 @@ def commit(folder: Path, message: str, author: str = HAND) -> str:
         raise ValueError(f"author must be 'hand' or 'ai:<provider id>', not {author!r}")
     _git(folder, "add", "--all", "--", *_FILES)
     current = head(folder)
-    if current and not _git(folder, "status", "--porcelain", "--", *_FILES):
+    if current and not _git(folder, "status", "--porcelain", "--ignore-submodules=all", "--", *_FILES):
         return current
     return _commit(folder, message, author)
 
@@ -116,7 +214,7 @@ def same(folder: Path, a: str, b: str, name: str) -> bool:
 
 def edited(folder: Path, name: str) -> bool:
     """Whether ``name`` differs from the newest commit."""
-    return bool(_git(folder, "status", "--porcelain", "--", name, *_FILES[1:]))
+    return bool(_git(folder, "status", "--porcelain", "--ignore-submodules=all", "--", name, *_FILES[1:]))
 
 
 def names(folder: Path, under: str) -> set[str]:
