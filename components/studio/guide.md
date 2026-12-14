@@ -1,0 +1,187 @@
+# Your first Operation in the Studio, with an AI beside you
+
+A walk-through, from an empty Operation to a built mod and its first trial. The [README](README.md) is the reference:
+this guide links to it rather than repeating it. The modder plays the game; Claude never launches or drives WARNO.
+
+```mermaid
+flowchart LR
+    you([You, on the page]) -- Apply / Discard<br/>comments, clicks, Build --> studio[(WARNO Studio<br/>operation.json, git history)]
+    ai([Your AI, in its own program]) -- MCP tools:<br/>read, check, propose, reply --> studio
+    studio -- gates --> mod[/built mod/]
+    mod -- you install and play --> game{{WARNO}}
+    game -- your debrief --> studio
+```
+
+## What is proven, and what is not
+
+| | State |
+| --- | --- |
+| Operations made in the Studio | built, and passing every gate; **none has been played** |
+| Game build | the kit's `VERIFIED_BUILDS` (`modkit.core.gamebuild`) lists **201602, 210942, 211352**. On any other build a passing gate is not trusted until a mod has been played clean on it; the top bar says so ([the build caveat](README.md#build-and-play)) |
+| The MCP server | used by headless agents in [two blind trials](trials.md); **no person has yet run it from Claude Desktop or Claude Code** |
+| The Chinese page | **not reviewed by a native reader** ([Languages](README.md#languages)) |
+| Confining an Operation's own code | **Windows only**; on another system nothing confines it |
+
+## Before you start
+
+| Step | Where |
+| --- | --- |
+| 1. Install and start the Studio | [README, Start](README.md#start): `.venv/Scripts/python -m modkit.studio`, then http://127.0.0.1:8765/ |
+| 2. Point it at your install | the `warno-setup` skill; until then the Studio starts and says what is missing |
+| 3. Connect your AI | [README, Connect an AI](README.md#connect-an-ai) has the configuration for Claude Desktop and Claude Code; **Connect an AI** in the top bar gives the same, ready to copy |
+| 4. Check it is connected | ask your AI to list your Operations (`list_operations`); the top bar then says **AI connected** |
+
+The Studio must stay running while the AI works: the MCP server holds no data, and only forwards to the Studio's page on
+your own computer. If you start the Studio with `--port N`, the MCP server needs `--port N` too.
+
+## How you and the AI work together
+
+```mermaid
+sequenceDiagram
+    participant Y as You (page)
+    participant S as Studio
+    participant A as AI (MCP)
+    Y->>S: pin a comment (c key, click, type, Enter)
+    A->>S: list_comments(status: open)
+    A->>S: get_operation, run_checks(patch)
+    A->>S: propose_change / propose_code
+    A->>S: reply_to_comment ("proposed: ...")
+    S-->>Y: a notice: a proposal has come
+    Y->>S: Show on map, read it, Apply or Discard
+    A->>S: wait_for_modder, then history
+```
+
+- **Proposals.** The AI never changes anything itself. A proposal appears on the page with Apply and Discard, marked
+  `ai:mcp`; Show on map draws it dashed. One made for an earlier version of the Operation is stale: discard it and ask
+  again. An applied proposal is a commit in History like any change of yours, and History restores any version.
+- **Comments.** Press Comment in the top bar, or `c`, and click what you mean: a place on the map, a row, a button. Your AI
+  reads the open ones, answers by a proposal or a reply, and resolves a comment only when you say it is settled or its
+  change is in the history ([README, Comment on the app](README.md#comment-on-the-app)).
+- **Last seen.** Every call the AI makes carries its program's name. The top bar says **AI connected** when an agent has
+  called in the last five minutes, and says when it was last seen. The Studio keeps this in memory only: after a restart no
+  agent has been seen until it calls again.
+- **Waiting.** After it proposes or asks, the AI calls `wait_for_modder`, which returns when you have applied or discarded a
+  proposal, finished a build, reported a play, written a comment or answered its questions about places.
+- **Where to start.** `get_workflow` gives the eight steps below, each `empty`, `started`, `ready` or `problems`, with
+  the reason. The AI is told to work on the first step that is not ready, unless you ask for another.
+
+## The eight steps
+
+```mermaid
+flowchart LR
+    B[Brief] --> M[Map and zones] --> P[Phases and objectives] --> F[Forces and deck]
+    F --> T[Presentation] --> I[Implementation] --> X[Build and trial] --> S[Ship]
+    X -. debrief, diagnose, fix .-> I
+```
+
+Nothing forces the order. Each step's tab shows how far it is and why; "done" below is the state the page shows as
+**ready**. The AI tools that read (`get_operation`, `get_checks`, `run_checks`, `history`, `list_proposals`) serve every
+step and are not repeated.
+
+### 1. Brief
+
+| | |
+| --- | --- |
+| You | write what the Operation is for: intent, goals, non-goals, anti-goals, risks. Put your numbers here: phases, deadlines, points, sizes of forces |
+| AI | `get_workflow`, `get_operation`, `propose_change` on `/brief`; it asks you what it does not know |
+| Done | the intent and at least one goal |
+| Stumbling block | a brief in words only. What the AI is not told, it chooses itself; in the trials a starting economy left out of the brief came back different every run |
+
+### 2. Map and zones
+
+| | |
+| --- | --- |
+| You | choose the playable area (a cut from the list, or the whole map), draw zones and points, set arrivals, and draw the plan phase by phase. **Answer the AI's questions about places with a click on the map** |
+| AI | `list_maps`, `view_map` (whole or a part, `roads` or `satellite`, with draft points and rings to try a place before proposing it), `ask_for_places` then `wait_for_modder`, `propose_change` on `/map`, `/points`, `/zones`, `/arrivals` |
+| Done | at least one zone, or a cut of the map |
+| Stumbling block | a place you named but never showed. The AI is told never to guess one and to ask for all of them at once; **Places** on this step lists the names in your design that have no place yet. Answer each, or say it is not on this map |
+
+### 3. Phases and objectives
+
+| | |
+| --- | --- |
+| You | the phases, what ends each and its deadline; objectives, endings, difficulty and economy. The bar under the map steps through the phases |
+| AI | `propose_change` on `/phases`, `/objectives`, `/endings`, `/marks`, `/difficulty`, `/economy`, after `run_checks` on the same patch |
+| Done | at least one phase, one objective and one ending |
+| Stumbling block | applying a proposal unread. Open it first: its phases and the changed lines are shown before Apply. Advice on the design never stops a build |
+
+### 4. Forces and deck
+
+| | |
+| --- | --- |
+| You | who stands on the map from the start, the deck (count, transport, experience, page), and the design's order of battle. Choose a unit by side, nation, division and kind, or by name |
+| AI | `search_units` (`side`, `nation`, `division`, `category`, or a name), `propose_change` on `/forces` and `/deck`; after a good build, `get_pipeline` gives the units and decks read from the mod itself |
+| Done | any deck card, starting unit, unit placed in the plan, or order of battle. After a build the step reads from the mod instead |
+| Stumbling block | trusting the gates here. **No gate checks that every unit of your design reached the mod.** After each build, compare your design with **In the built mod** on this step; a blind trial found missing units only that way ([trials](trials.md)) |
+
+### 5. Presentation
+
+| | |
+| --- | --- |
+| You | every text, in every language the mod has. US English is required |
+| AI | `propose_change` on `/texts` and `/page`; the checks that come back with a proposal flag a character the game's font may lack, a token the game cannot name, a lost placeholder. Titles too long wait for the build |
+| Done | texts written, none missing in any language |
+| Stumbling block | an Operation written as code keeps the texts a new Operation starts with: the step says so, and the mod's texts are its package's own. For another language, see the `warno-localization` skill |
+
+### 6. Implementation
+
+```mermaid
+flowchart TD
+    Q{Can the hold recipe do it?<br/>hold, waves, messages} -- yes --> R[recipe: edited on the page<br/>and in the flow strip]
+    Q -- no: phases that wait for an event,<br/>zones that change hands, a choice,<br/>hidden units, several endings --> C[code: a Python package<br/>over modkit.ops in code/]
+```
+
+| | |
+| --- | --- |
+| You | pick the recipe, or let the AI write the mission [as code](README.md#an-operation-written-as-code). Read what it proposes: on the page you see the lines that change |
+| AI | for code: `list_library`, `read_library`, `search_library` (the guides, the toolkit's functions, the smallest probe and Twin Strike as worked examples), `search_knowledge`, `read_knowledge`, then `list_code`, `read_code`, `propose_code`. The checks on a code proposal read the code without running it |
+| Done | the recipe chosen, or a package named |
+| Stumbling block | code that reads `operation.json`: a build does not give it the document, so the values and texts it needs belong in the package. The AI is told so; a trial build still failed on it once |
+
+### 7. Build and trial
+
+```mermaid
+flowchart LR
+    b[Build<br/>every gate] --> i[Install<br/>only when you press it] --> p[Play<br/>the play sheet; you start WARNO]
+    p --> d[Debrief<br/>line by line] --> g[Diagnose<br/>what can be read after a bad load or play]
+    g --> f[AI proposes a fix] --> b
+    b -. a gate fails .-> f
+```
+
+| | |
+| --- | --- |
+| You | press Build, Install, play, debrief; press Diagnose after a bad load or play. The [README](README.md#build-and-play) says what each step does |
+| AI | `wait_for_modder`, `get_pipeline` (what failed, by gate), `get_play_sheet`, `get_debrief`, `get_diagnostics`, then a fix as `propose_change` or `propose_code`. It cannot build, install or start the game |
+| Done | a trial played to its end, by your debrief |
+| Stumbling block | reading passing gates as a mod that plays. The gates show that the files are well formed, not that the Operation plays well, and on a game build outside `VERIFIED_BUILDS` they are provisional |
+
+**Before a build runs an Operation's own code** the Studio lists the files and asks, whenever the code is new or has
+changed since you last agreed, whoever changed it. Run it only if you trust who wrote it or have read it. On Windows the
+code runs confined; what that covers, and what it does not (it can still put anything into the mod and its log, and can
+claim a check passed), is in [the README](README.md#an-operation-written-as-code). On any other system nothing confines
+it, and the question says so.
+
+### 8. Ship
+
+| | |
+| --- | --- |
+| You | what the `warno-ship` skill asks for before an upload: a build played to its end, `workshop/item.toml` in the Operation's folder, the item's page, its main image, the change note |
+| AI | `get_workflow` reports what is there and what is missing; there is no upload tool |
+| Done | everything on the list there |
+| Stumbling block | `workshop/item.toml` is not made on the page: the `warno-ship` skill makes it. The Studio uploads nothing |
+
+## Language
+
+The list in the top bar switches the page between English and Simplified Chinese ([README, Languages](README.md#languages)).
+The Chinese is not reviewed by a native reader. Your AI's words, the gates' messages and the knowledge records stay in
+English.
+
+## When something goes wrong
+
+| Symptom | First move |
+| --- | --- |
+| The AI says the Studio is not running | start it, and check the `--port` matches |
+| The AI's tool says the running Studio lacks a feature | the Studio is older than the MCP server: update and restart it |
+| A proposal cannot be applied | it is stale: discard it and ask the AI to read the Operation again |
+| A build stops at a gate | Build and trial names the fault; ask the AI to read `get_pipeline` and propose a fix |
+| The game fails to load or a beat never happens | debrief it, press Diagnose, then the `warno-launch-triage` skill |

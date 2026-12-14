@@ -7,6 +7,10 @@ launches WARNO.
 
 It reads the map pictures, the unit database and the units' names and card pictures from your own install and ships none.
 
+**New here?** [The guide](guide.md) takes one Operation from the brief to a built mod with an AI beside you, step by
+step. [What two blind trials showed](trials.md): agents with only its tools built two known Operations that pass
+every gate. Operations made in the Studio have been built and gated, never played.
+
 ## Start
 
 You need Windows, WARNO, [git](https://git-scm.com) (each Operation's history is a git repository) and Python 3.14.

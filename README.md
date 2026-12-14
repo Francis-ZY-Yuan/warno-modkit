@@ -54,9 +54,11 @@ Systems ([NOTICE](NOTICE)).
 `warno-ops` depends on `warno-core`; installing it brings both.
 
 **WARNO Studio** is for making an Operation without writing Python: you edit the map, the forces, the deck and the texts
-in your browser, and an AI of your choice, cloud or local, can propose changes that you apply or discard. It needs no
-Claude Code. [Its README](components/studio/README.md) says how to start it and add an AI. In development: no Operation
-built with it has been played yet.
+in your browser, and an AI you connect over MCP (Claude Desktop, Claude Code or any MCP host) can propose changes that
+you apply or discard. [Its README](components/studio/README.md) says how to start it and connect an AI;
+[the guide](components/studio/guide.md) takes one Operation from the brief to a built mod. In development:
+Operations made through the Studio have been built and passed every gate, and none has been played yet
+([two blind trials](components/studio/trials.md)).
 
 ### Skills
 
