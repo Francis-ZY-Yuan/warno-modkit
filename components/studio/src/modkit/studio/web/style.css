@@ -266,6 +266,7 @@ svg .stockzone{fill:#d6c35a14;stroke:#d6c35a;stroke-width:1.5;pointer-events:non
 .prop pre{max-height:260px;overflow:auto;background:var(--paper-well);color:var(--paper-ink)} .prop summary{overflow-wrap:anywhere;color:inherit}
 .prop .diffs{max-height:420px;overflow:auto;display:grid;gap:10px;margin-top:6px;white-space:pre-line} .prop .diffs b{text-transform:capitalize}
 .prop .item{border-left:2px solid var(--paper-line);padding-left:8px;margin:4px 0} .prop .was{text-decoration:line-through;opacity:.65}
+.prop pre .ins{background:color-mix(in srgb,var(--ok) 22%,transparent)} .prop pre .del{background:color-mix(in srgb,var(--bad) 18%,transparent)}
 .prop .fails{max-height:112px;overflow:auto;margin-top:4px;display:grid;gap:4px}
 .prop.done{color:var(--ink-dim);border:1px solid var(--line)}
 .prop.done :is(.ok,.bad,.dim){color:inherit}

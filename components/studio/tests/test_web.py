@@ -1,6 +1,8 @@
 """The browser UI's static rules, and the mock server it is developed against."""
 import json
 import re
+import shutil
+import subprocess
 import types
 import unittest
 from unittest import mock
@@ -386,6 +388,21 @@ class TestMock(unittest.TestCase):
         sent = {"id": "x", "kind": "openai", "model": "m", "base_url": None, "api_key": "k"}
         got = self.http.put("/api/ai/providers", json=[sent]).json()
         self.assertEqual(got, [{"id": "x", "kind": "openai", "model": "m", "base_url": None, "configured": True, "has_key": True}])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class TestLineDiff(unittest.TestCase):
+    def test_the_lines_that_change(self):
+        before = [f"l{i}" for i in range(12)]
+        after = [*before[:5], "new", *before[6:9], *before[10:]]
+        script = (f"import {{ lineDiff }} from {json.dumps((mock_api.WEB / 'js' / 'linediff.js').as_uri())};"
+                  f"const said = {json.dumps([before, after])}.map(x => x.join('\\n'));"
+                  "process.stdout.write(JSON.stringify([lineDiff(...said), lineDiff(said[0], said[0])]));")
+        done = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, timeout=60, check=True)
+        changed, same = json.loads(done.stdout)
+        self.assertEqual([kind + line for kind, line in changed],
+                         ["\u2026", " l3", " l4", "-l5", "+new", " l6", " l7", " l8", "-l9", " l10", " l11"])
+        self.assertEqual(same, [])
 
 
 if __name__ == "__main__":

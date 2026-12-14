@@ -5,6 +5,7 @@ import { state, update, change, fail } from './store.js';
 import { look, nameOf } from './agent.js';
 import { applied, keysOf } from './patch.js';
 import * as units from './units.js';
+import { lineDiff } from './linediff.js';
 import { isAdvice } from './checks.js';
 import { t, told } from './i18n.js';
 
@@ -79,9 +80,12 @@ function steps(p) {
 }
 const changes = p => p.patch.length > 0 && fold(`${p.id} steps`, t('proposals.changes', { n: p.patch.length }), h('div', { class: 'diffs', tabindex: '0' }, steps(p)));
 
-// The files of the Operation's code that it would write, each whole.
+// The files of the Operation's code that it would write: a new or a deleted one whole, of a changed one the changed lines.
+const marks = { '-': 'del', '+': 'ins', '…': 'dim', ' ': null };
+const body = f => (f.text === null || f.before === null ? f.text ?? f.before
+  : lineDiff(f.before, f.text).map(([kind, line]) => h('div', { class: marks[kind] }, `${kind} ${line}`)));
 const files = p => p.files?.length > 0 && [p.files.map(f =>
-  fold(`${p.id} ${f.path}`, t('edit.value', { what: f.path, value: f.text === null ? t('file.deleted') : f.before === null ? t('file.new') : t('file.changed') }), h('pre', {}, f.text ?? f.before))), h('div', { class: 'dim' }, t('proposals.files'))];
+  fold(`${p.id} ${f.path}`, t('edit.value', { what: f.path, value: f.text === null ? t('file.deleted') : f.before === null ? t('file.new') : t('file.changed') }), h('pre', {}, body(f)))), h('div', { class: 'dim' }, t('proposals.files'))];
 
 function card(p) {
   const stale = p.head !== state.head;   // the server refuses it too: its list positions may name other things by now
