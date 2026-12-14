@@ -187,6 +187,7 @@
   "comments.answered": "批注 {n}，AI 已答复",
   "comments.click": "点击任意内容，在上面留批注。你的 AI 可以阅读并答复。",
   "comments.close": "关闭",
+  "comments.come": "你的 AI 回复了留言 {n}（{page}）",
   "comments.copyPath": "复制路径",
   "comments.delete.ask": "删除批注 {n}？",
   "comments.empty": "请先写点什么，或按 Esc。",

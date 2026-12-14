@@ -121,7 +121,15 @@ async function remove(c) {
 
 // ---- the note box
 
-const answered = c => c.replies?.at(-1)?.author.startsWith('ai:');
+const byAi = r => r.author.startsWith('ai:');
+const answered = c => Boolean(c.replies?.length) && byAi(c.replies.at(-1));
+// All it said since the modder's last word: a second reply does not hide the first.
+const answers = c => c.replies.slice(c.replies.findLastIndex(r => !byAi(r)) + 1);
+const tabName = c => tabs()[c.tab] ?? '';
+// The answers in `now` that `had` does not hold, as lines to announce.
+export const newAnswers = (had, now) => now.filter(c => (c.op ?? null) === (state.opId ?? null))
+  .filter(c => answered(c) && had.some(x => x.id === c.id && (x.replies ?? []).length < c.replies.length))
+  .map(c => t('comments.come', { n: String(c.n), page: tabName(c) }));
 
 function drawThread() {
   const { comment: c } = box;
@@ -191,7 +199,7 @@ function place() {
 function pinOf(c, n) {
   const el = h('div', { class: `pin ${c.status ?? 'draft'}` },
     h('button', { type: 'button', 'aria-label': c.id && answered(c) ? t('comments.answered', { n: String(n) }) : t('comments.n', { n: String(n) }), class: c.id && answered(c) ? 'answered' : null, onclick: () => { if (c.id) openBox({ comment: c }); } }, String(n)),
-    c.text && h('span', {}, c.id && answered(c) ? c.replies.at(-1).text : c.text));
+    c.text && h('span', {}, c.id && answered(c) ? answers(c).map(r => r.text).join('\n\n') : c.text));
   el.anchor = c.anchor;
   return el;
 }
@@ -221,7 +229,7 @@ function drawList(el, floating) {
       h('div', { class: 'all' }, here.length
         ? here.map(c => h('button', { type: 'button', class: `one ${c.status}`, 'data-key': `comment-${c.id}`, onclick: () => show(c) },
           h('i', {}, String(c.n)), h('span', {}, c.text,
-            answered(c) ? h('small', { class: 'answer' }, `${nameOf(c.replies.at(-1).author)}: ${c.replies.at(-1).text}`) : c.element_text && h('small', {}, c.element_text))))
+            answered(c) ? answers(c).map(r => h('small', { class: 'answer' }, `${nameOf(r.author)}: ${r.text}`)) : c.element_text && h('small', {}, c.element_text))))
         : h('p', { class: 'dim' }, state.commenting ? t('comments.click')
           : t('comments.press'))),
       others.length > 0 && h('div', { class: 'else' }, others.map(([id, name, count]) =>

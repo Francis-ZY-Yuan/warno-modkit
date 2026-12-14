@@ -4,6 +4,7 @@ import * as api from './api.js';
 import { h, button, toast } from './dom.js';
 import { state, updateQuietly, fail } from './store.js';
 import { slip } from './popover.js';
+import { newAnswers } from './comments.js';
 import { t } from './i18n.js';
 
 const EVERY = 4000;       // ms between two looks
@@ -34,6 +35,7 @@ export async function look() {
   // The modder may be on any page, with the list out of sight.
   const come = state.waiting && changes.waiting?.find(p => !state.waiting.some(x => x.id === p.id));
   if (come) toast(t('proposals.come', { summary: come.summary.length > 120 ? `${come.summary.slice(0, 120)}…` : come.summary }), true);
+  if (had?.comments && changes.talk?.comments) for (const line of newAnswers(had.comments, changes.talk.comments)) toast(line, true);
   if (Object.keys(changes).length) updateQuietly(changes);
 }
 

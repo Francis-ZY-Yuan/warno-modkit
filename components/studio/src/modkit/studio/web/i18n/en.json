@@ -202,6 +202,7 @@
   "comments.answered": "Comment {n}, with an answer from the AI",
   "comments.click": "Click anything to pin a comment to it. Your AI can read it and answer.",
   "comments.close": "Close",
+  "comments.come": "Your AI answered comment {n}, on {page}",
   "comments.copyPath": "Copy path",
   "comments.delete.ask": "Delete comment {n}?",
   "comments.empty": "Write something first, or press Esc.",
