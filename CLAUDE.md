@@ -1,9 +1,10 @@
 # warno-modkit
 
 WARNO modding components shipped as Claude Code plugins: the marketplace `warno-modkit` lists `warno-core`
-(`components/core`) and `warno-ops` (`components/ops`). This is a public repository: everything committed here is
-public, including its history. [README.md](README.md) is the overview; [knowledge/README.md](knowledge/README.md)
-is the map of what the components know, by topic, over the one-fact-per-file records in `components/*/knowledge/`.
+(`components/core`), `warno-ops` (`components/ops`) and `warno-studio` (`components/studio`). This is a public
+repository: everything committed here is public, including its history. [README.md](README.md) is the overview;
+[knowledge/README.md](knowledge/README.md) is the map of what the components know, by topic, over the
+one-fact-per-file records in `components/*/knowledge/`.
 
 ## The loop, and the skill for each step
 
@@ -26,10 +27,11 @@ WARNO.
 
 ## Working here
 
-- **Python:** always `.venv/Scripts/python` (3.14 or newer, with editable installs of both components). A bare
+- **Python:** always `.venv/Scripts/python` (3.14 or newer, with editable installs of every component). A bare
   `python` may be older and fails on the game's zstd archives.
-- **Tests:** `.venv/Scripts/python tools/run_tests.py` runs both suites as CI does (core in one process, ops one
-  module per process) and prints the tests run and skipped per suite; name a suite (`core`, `ops`) to run only that.
+- **Tests:** `.venv/Scripts/python tools/run_tests.py` runs every suite as CI does (ops one module per process,
+  the others in one) and prints the tests run and skipped per suite; name a suite (`core`, `ops`, `studio`) to run
+  only that.
   One module: `-m unittest discover -s components/<name>/tests -t components/<name>/tests -p test_<x>.py` from the
   repository root. Tests that need stock data skip when no extraction is configured; a skip proves nothing.
 - **Local data** comes from the git-ignored `modkit.local.toml` or `MODKIT_GAME_DIR`, `MODKIT_EXTRACTED`,
@@ -39,10 +41,10 @@ WARNO.
   packaging and the stock declarations have moved to it.
 - **Before every commit**, with that interpreter: `-m modkit.core.knowledge render`, `-m modkit.core.knowledge
   check .`, `-m modkit.core.repocheck --history .`, `-m ruff check .` (the version CI pins in
-  `.github/workflows/ci.yml`) and both test suites (`tools/run_tests.py`); `claude plugin validate .` after a
-  manifest change. CI runs the
-  same on every pull request (README, Develop). Commit the generated pages (the `knowledge/` folder, each
-  `INDEX.md`, the "referenced by" footers) with the change that caused them; never edit them by hand.
+  `.github/workflows/ci.yml`) and every test suite (`tools/run_tests.py`); `claude plugin validate .` after a
+  manifest change. CI runs the same on every pull request ([CONTRIBUTING.md](CONTRIBUTING.md)). Commit the
+  generated pages (the `knowledge/` folder, each `INDEX.md`, the "referenced by" footers) with the change that
+  caused them; never edit them by hand.
 - **Commits:** one task per commit, the message starting with the component (`core: ...`, `ops: ...`, `docs: ...`).
   Stage files by explicit path. Commit with `TZ=UTC` set and the neutral identity (`modkit.repo.toml`, `[identity]`;
   the history scan fails any other); don't sign commits with a personal key.
