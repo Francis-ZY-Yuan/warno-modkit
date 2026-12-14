@@ -181,11 +181,14 @@ document's `identity.mod_folder` and `identity.scenario`.
 **Building such an Operation runs that Operation's code on your computer.** It is a program. Windows confines it, and what
 that covers and does not is below; still, build only code you or someone you trust wrote, and read what an AI proposes.
 
-- It runs only when you press Build, in a process of its own, never when an Operation is opened, imported or checked or a proposal is applied.
+- It runs only when you press Build on the studio's page, in a process of its own, never when an Operation is opened,
+  imported or checked or a proposal is applied. Nothing in an Operation's folder runs when it is opened or saved.
 - The studio's git runs nothing an Operation's history names: no hooks, filters, diff programs, aliases or settings of its own.
   A history made elsewhere that sets more than the studio writes is not opened until those settings are removed.
-- Build lists the files and asks before it runs new or changed code, whoever changed it. What runs is those files as
-  they were when you agreed, read once and checked again just before the program starts; a change made after that is not run.
+- Build lists the files and asks before it runs new or changed code, whoever changed it. The studio itself takes that
+  agreement only from its own page ([who can reach it](#who-can-reach-it)): not from your agent, nor from a web page. What
+  runs is those files as they were when you agreed, read once and checked again just before the program starts; a change
+  made after that is not run.
 - Code reached through a link, a file that also has a name outside the Operation (a hard link), or code that the
   Operation's history does not hold is not built.
 
@@ -196,7 +199,7 @@ that covers and does not is below; still, build only code you or someone you tru
 | cannot start another program | yes |
 | cannot see your screen, keys or clipboard | yes |
 | gets none of your environment variables, nor your settings in the registry | yes |
-| writes only in its own work folder, which is removed afterwards | yes |
+| writes only in its own work folder (and on a drive without permissions, below), which is removed afterwards; if the studio itself is stopped during a build, the folder stays in `modkit-studio` until you delete it | yes |
 | ends when the studio does, after 30 minutes at most, with 4 GB of memory at most | yes |
 
 It is **not** kept from these:
@@ -209,9 +212,9 @@ It is **not** kept from these:
   everything under `Program Files` and `Program Files (x86)`. That includes what programs keep beside themselves: for Steam,
   the accounts signed in on this computer, the list of your libraries, and the game itself when it is in Steam's default
   library. Windows grants this to every Store app, and the studio cannot take it away without changing those folders'
-  permissions. It can also read files on a drive without permissions (exFAT, FAT32), and see the names of other programs'
-  pipes. It never reads your user folder, apart from its own work folder. It can use the processor and fill the disk while
-  it runs.
+  permissions. It can also read and write files on a drive without permissions (exFAT, FAT32), and see the names of other
+  programs' pipes. It never reads your user folder, apart from its own work folder. It can use the processor and fill the
+  disk while it runs.
 - A hole in Windows itself.
 
 For this the studio keeps copies of Python, the kit and the stock data the gates read in `modkit-studio` in

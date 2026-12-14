@@ -25,7 +25,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.studio import access, agent_status, library, mapview
+from modkit.studio import access, agent_status, confine, library, mapview
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import DEFAULT_PORT, HOST
 
@@ -54,10 +54,9 @@ Code you propose makes the mission and nothing else: never use a build to look a
 something is missing from the library, say so.
 - When implementation.kind is code, the mission is a Python package over modkit.ops in the Operation's folder code/. list_code, \
 read_code and propose_code reach it, and nothing outside code/. It runs on the modder's computer when they build, and only \
-then, where it can open none of the modder's files but its own and the stock data modkit.ops reads (not operation.json: \
-write the values and the texts it needs into the package), though it can read what every program on the computer may read, \
-such as Program Files, and has no network, no other program and \
-no ctypes. You cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
+then, after they have agreed to run it. It reads the stock data modkit.ops reads and nothing of the Operation's but code/ \
+(not operation.json: write the values and the texts it needs into the package). @CONFINEMENT@ \
+You cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
 functions that make its contents by name, and profile(); the content's mod_name and scenario are the document's \
 identity.mod_folder and identity.scenario. A failed build's log names the file and line.
 - The modder sees the design on the page, not the code, so keep the document true to a mission written as code too. Its \
@@ -71,6 +70,17 @@ the modder put them, and the document then has the points. What you place yourse
 is yours to choose from the picture.
 - If a tool says the Operation has changed, read it again with get_operation and redo the patch against what it returns.
 """
+# What confines that code, said as it is on the system this runs on: the studio it serves is on the same computer.
+CONFINED = ("On Windows the studio confines it: it can open none of the modder's own files and none of their user folder, "
+            "though it can read what every program on the computer may read, such as Program Files; it has no network and "
+            "can start no other program. Windows enforces this on the process, so native code it loads is confined the same "
+            "way; it is no reason to write any.")
+UNCONFINED = ("On this system nothing confines it: it runs with everything the modder may do, their files and the network "
+              "included. Write nothing that reaches past the mission.")
+
+
+def instructions(confined: bool) -> str:
+    return INSTRUCTIONS.replace("@CONFINEMENT@", CONFINED if confined else UNCONFINED)
 
 ABOUT = {t["name"]: t["description"] for t in tools.TOOLS}
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -192,7 +202,7 @@ def create_server(http: httpx.Client) -> MCPServer:
             api.agent = client.client_info.title or client.client_info.name
         return await call_next(ctx)
 
-    server = MCPServer("warno-studio", title="WARNO Studio", instructions=INSTRUCTIONS, log_level="WARNING",
+    server = MCPServer("warno-studio", title="WARNO Studio", instructions=instructions(confine.AVAILABLE), log_level="WARNING",
                        middleware=[learn_name])
     # The version of each Operation the agent last read, so that a patch made for an older one is refused.
     read: dict[str, str | None] = {}

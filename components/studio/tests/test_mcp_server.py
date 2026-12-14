@@ -16,7 +16,7 @@ import httpx
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import access, history, mcp_server, opdoc, stock, workspace
+from modkit.studio import access, confine, history, mcp_server, opdoc, stock, workspace
 from modkit.studio.ai import prompt, tools
 from modkit.studio.server import create_app
 from page_client import page
@@ -72,6 +72,15 @@ class McpCase(unittest.TestCase):
 class FakeStudio(McpCase):
     """What each tool asks of the API, and what it says when the API does not answer as hoped."""
 
+    def test_what_the_agent_is_told_of_the_box_is_true_where_it_runs(self):
+        """Review F7: the confinement was described on every system, and "no ctypes" as one of its barriers."""
+        here, there = mcp_server.instructions(True), mcp_server.instructions(False)
+        self.assertNotIn("@CONFINEMENT@", here + there)
+        self.assertNotIn("ctypes", here + there)
+        self.assertIn("Program Files", here)
+        self.assertIn("nothing confines it", there)
+        self.assertNotIn("no network", there)
+
     def test_tools_and_instructions(self):
         server = self.fake()
 
@@ -81,6 +90,7 @@ class FakeStudio(McpCase):
         listed = {t.name: t for t in listed}
         self.assertEqual(sorted(listed), sorted(NAMES))
         self.assertTrue(instructions.startswith(prompt.SYSTEM))
+        self.assertIn(mcp_server.CONFINED if confine.AVAILABLE else mcp_server.UNCONFINED, instructions)
         for name in ("run_checks", "propose_change"):
             self.assertEqual(listed[name].input_schema["properties"]["patch"]["items"], tools.PATCH_SCHEMA["items"])
         self.assertEqual({n for n, t in listed.items() if not t.annotations.read_only_hint}, CHANGES)

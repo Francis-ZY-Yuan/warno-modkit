@@ -9,8 +9,12 @@ Windows enforces all of it, from outside the program:
   administrator. A container may read some of the user's settings in the registry, their saved environment variables
   among them; those name the user and the administrators, who do not count here.
 * a **job** of one process: it can start no other, it ends when the studio does, and its memory has a limit.
-* no **window system**: no screen, keys, clipboard or window of another program. (``ctypes`` does not load without it.)
+* no **window system**: no screen, keys, clipboard or window of another program.
 * only the standard handles, and only the environment it is given.
+
+Native code is no way round these: ``ctypes`` happens not to load in the box, but a ``.pyd`` the program writes into its
+work folder loads and runs, with the same container, token, job and policy as the Python that loaded it. The barrier is
+those, not the language.
 
 ``run`` raises ``OSError`` when any part cannot be set up, and then nothing has run.
 """
