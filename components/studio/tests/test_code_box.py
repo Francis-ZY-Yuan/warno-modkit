@@ -26,6 +26,7 @@ import json, os, sys
 GIVEN = json.loads(%r)
 def reads(): return open(GIVEN["file"]).read()
 def lists(): return os.listdir(GIVEN["folder"])
+def reads_bytes(): return len(open(GIVEN["file"], "rb").read(64)) > 0
 def writes(): open(GIVEN["new"], "w").write("x"); return "written"
 def writes_kit(): open(os.path.join(os.path.dirname(sys.executable), "Lib", "json", "__init__.py"), "a"); return "opened"
 def links(): import _winapi; _winapi.CreateJunction(GIVEN["folder"], os.path.abspath("way")); return os.listdir("way")
@@ -204,6 +205,26 @@ class TestBarriers(BoxCase):
         names = {n.upper() for n in self.inside("environment")["environment"][1]}
         self.assertLessEqual(names, {"LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP", paths.ENV_BUILD, paths.ENV_EXTRACTED,
                                      paths.ENV_GAME_DIR, paths.ENV_DATA})
+
+    def test_it_reads_what_every_app_may_read_and_not_the_user_folder(self):
+        """What the box cannot be kept from (review F4): Program Files gives every app container read access ("ALL
+        APPLICATION PACKAGES" and "ALL RESTRICTED APPLICATION PACKAGES"), and so do Steam's folder and the games in its
+        default library, which inherit it. The README and the consent text say so; this pins it, both ways."""
+        programs = Path(os.environ["ProgramFiles"])
+        self.given["folder"] = str(programs)
+        self.given["file"] = str(programs / "Windows Defender" / "MpCmdRun.exe")    # on every Windows 10 and 11
+        if not Path(self.given["file"]).is_file():
+            self.skipTest("no Windows Defender under Program Files")
+        found = self.inside("lists", "reads_bytes")
+        self.assertEqual(found["lists"][0], "did")
+        self.assertEqual(found["reads_bytes"], ["did", True])
+        self.given["folder"] = str(Path.home())
+        mine = Path.home() / f"boxed-check-{uuid.uuid4().hex}.txt"     # a file of the user's own, as any is
+        mine.write_text(SECRET)
+        self.addCleanup(mine.unlink, missing_ok=True)
+        self.given["file"] = str(mine)
+        self.assertEqual({a: how for a, (how, _) in self.inside("lists", "reads_bytes").items()},
+                         {"lists": "refused", "reads_bytes": "refused"})
 
     def test_the_kit_is_only_read_and_its_own_folder_is_written(self):
         self.assertEqual(self.inside("writes_kit", "own_folder"),

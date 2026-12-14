@@ -54,8 +54,9 @@ Code you propose makes the mission and nothing else: never use a build to look a
 something is missing from the library, say so.
 - When implementation.kind is code, the mission is a Python package over modkit.ops in the Operation's folder code/. list_code, \
 read_code and propose_code reach it, and nothing outside code/. It runs on the modder's computer when they build, and only \
-then, where it can open no file but its own and the stock data modkit.ops reads (not operation.json: write the values and \
-the texts it needs into the package), and has no network, no other program and \
+then, where it can open none of the modder's files but its own and the stock data modkit.ops reads (not operation.json: \
+write the values and the texts it needs into the package), though it can read what every program on the computer may read, \
+such as Program Files, and has no network, no other program and \
 no ctypes. You cannot run it, so read what you change and say what you have not been able to test. It exposes CONTENTS, the \
 functions that make its contents by name, and profile(); the content's mod_name and scenario are the document's \
 identity.mod_folder and identity.scenario. A failed build's log names the file and line.

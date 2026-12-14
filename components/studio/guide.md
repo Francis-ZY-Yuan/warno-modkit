@@ -178,7 +178,8 @@ flowchart LR
 
 **Before a build runs an Operation's own code** the Studio lists the files and asks, whenever the code is new or has
 changed since you last agreed, whoever changed it. Run it only if you trust who wrote it or have read it. On Windows the
-code runs confined; what that covers, and what it does not (it can still put anything into the mod and its log, and can
+code runs confined; what that covers, and what it does not (it can still read what every program may read, such as
+Program Files with Steam's files and a game in Steam's default library, put anything into the mod and its log, and
 claim a check passed), is in [the README](README.md#an-operation-written-as-code). On any other system nothing confines
 it, and the question says so.
 

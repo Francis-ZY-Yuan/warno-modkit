@@ -191,7 +191,7 @@ that covers and does not is below; still, build only code you or someone you tru
 
 | The program | Enforced by Windows |
 | --- | --- |
-| cannot open your files: your user folder, the game, the extraction, the checkout, other Operations | yes: an AppContainer, the sandbox of Store apps |
+| cannot open your user folder, the extraction, the checkout or other Operations; can read what every program may read (below) | yes: an AppContainer, the sandbox of Store apps |
 | has no network, and cannot reach other programs on this computer through it | yes |
 | cannot start another program | yes |
 | cannot see your screen, keys or clipboard | yes |
@@ -205,8 +205,13 @@ It is **not** kept from these:
   agent. It could hide something in either, such as your user name, which is in the path of its folder, or what it can read.
 - **It can lie about its own build.** The gates run in the same program as the code, so code written to deceive could report
   a gate as passed. The check beside your other mods, before an install, runs outside it.
-- **It can read** Windows' and installed programs' own files, the settings for the whole computer, and files on a drive
-  without permissions (exFAT, FAT32). It can use the processor and fill the disk while it runs.
+- **It can read the files every program on the computer may read**: Windows' own, the settings for the whole computer, and
+  everything under `Program Files` and `Program Files (x86)`. That includes what programs keep beside themselves: for Steam,
+  the accounts signed in on this computer, the list of your libraries, and the game itself when it is in Steam's default
+  library. Windows grants this to every Store app, and the studio cannot take it away without changing those folders'
+  permissions. It can also read files on a drive without permissions (exFAT, FAT32), and see the names of other programs'
+  pipes. It never reads your user folder, apart from its own work folder. It can use the processor and fill the disk while
+  it runs.
 - A hole in Windows itself.
 
 For this the studio keeps copies of Python, the kit and the stock data the gates read in `modkit-studio` in
