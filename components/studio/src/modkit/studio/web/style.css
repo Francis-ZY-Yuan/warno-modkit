@@ -512,7 +512,7 @@ dialog form{overflow-x:auto}
 #comments .all{overflow:auto;min-height:40px}
 .one{display:flex;gap:9px;width:100%;text-align:left;font-family:var(--text);background:var(--panel);border-color:transparent;margin-bottom:4px;padding:6px 8px;overflow-wrap:anywhere}
 .one i{font:700 var(--size-m)/1.45 var(--face);color:var(--mark)}
-.one small{display:block;color:var(--ink-dim)} .one small.answer{color:var(--ok)}
+.one small{display:block;color:var(--ink-dim)} .one small.answer{color:var(--ok);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;margin-top:3px}
 .one.resolved{color:var(--ink-dim)} .one.resolved>span{text-decoration:line-through} .one.resolved i{color:inherit}
 .else{display:flex;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:4px}
 .file{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;font-size:var(--size-s)}
