@@ -58,6 +58,9 @@ WARNO.
 
 - **No game data:** no extracted files, no `.ndfbin`, `.dat`, `.dic` or `.tgv`, no rules table, no game text, no
   golden outputs holding stock content. Short identifiers, file names, hashes and map coordinates are fine.
+  The one exception is a reviewed screenshot: a JPEG in `docs/screenshots/`, listed and captioned in its README (the
+  gate checks size and metadata), showing a mod or the toolkit's own screens. Game maps and units may show in it.
+  Keep it a picture of the interface or the play, never an asset sheet; the game's art in it stays Eugen's (NOTICE).
 - **Nothing read out of the game's executable beyond the rule a mod must pass:** no addresses, offsets, byte
   signatures, disassembly or crash-dump contents. State the rule as a functional check, proven against stock.
 - **Nothing personal:** no local paths, user names or emails; manifests name only the generic owner.

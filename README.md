@@ -60,7 +60,14 @@ you apply or discard. [Its README](components/studio/README.md) says how to star
 Operations made through the Studio have been built and passed every gate, and none has been played yet
 ([two blind trials](components/studio/trials.md)).
 
-[![WARNO Studio: a proposal from the connected AI, opened to show each line it changes before Apply](docs/screenshots/studio-proposal.jpg)](components/studio/README.md)
+| [![WARNO Studio: zones, arrivals and the first wave's arrow over the game's map](docs/screenshots/studio-map.jpg)](components/studio/guide.md) | [![WARNO Studio: both sides' starting units, with their pictures](docs/screenshots/studio-forces.jpg)](components/studio/guide.md) |
+| --- | --- |
+| Draw the plan on the game's own map, phase by phase | Choose the units on each side |
+| [![WARNO Studio: the unit chooser](docs/screenshots/studio-unit-chooser.jpg)](components/studio/guide.md) | [![WARNO Studio: a proposal from the connected AI, opened to show each line it changes](docs/screenshots/studio-proposal.jpg)](components/studio/guide.md) |
+| Find a unit by name, nation or kind | Read what the AI proposes, then apply or discard it |
+
+The Studio with an invented demo Operation. Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown
+for non-commercial illustration; not affiliated with or endorsed by Eugen Systems.
 
 ### Skills
 
@@ -193,10 +200,10 @@ built and played.
 
 ## What reads your game, and why
 
-The toolkit ships no game data. `warno-setup` builds what the components need from your own install, read-only,
-and never writes to the game folder. One module of `warno-core` reads your own game executable, read-only, to find
-the load-time checks your mod must pass, and reads the error message in your own crash dumps. It writes nothing to
-the game and does nothing else with it.
+The toolkit ships no game data beyond the pictures in its documentation. `warno-setup` builds what the components need
+from your own install, read-only, and never writes to the game folder. One module of `warno-core` reads your own game
+executable, read-only, to find the load-time checks your mod must pass, and reads the error message in your own crash
+dumps. It writes nothing to the game and does nothing else with it.
 
 ## Develop
 
@@ -312,9 +319,9 @@ If we have missed or misdescribed a project, see [MAINTAINERS.md](MAINTAINERS.md
 warno-modkit is unofficial. It is not affiliated with, endorsed by, or supported by Eugen Systems. WARNO is a
 trademark of Eugen Systems, and its name is used only to say what the toolkit works with.
 
-- **No game data.** The repository contains no files, tables, text or other data from WARNO. The tools act only on
-  your own install, and the mods they help you make contain modified Eugen game data, which stays under Eugen's
-  end-user licence agreement.
+- **No game data.** Apart from the pictures [NOTICE](NOTICE) lists, the repository contains no files, tables, text or
+  other data from WARNO. The tools act only on your own install, and the mods they help you make contain modified
+  Eugen game data, which stays under Eugen's end-user licence agreement.
 - **Single-player scope.** Everything here is for single-player scenario mods. Nothing here modifies the game's
   executable or touches multiplayer.
 - **Not legal advice.** The tools are provided as they are. Back up your saves and your mod folder before installing

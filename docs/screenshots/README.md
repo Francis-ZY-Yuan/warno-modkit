@@ -3,7 +3,8 @@
 These are pictures of mods made with this toolkit: in-game pictures, and the example Operations' authoring pages
 (design schematics drawn over the game's own map pictures). WARNO's art in them belongs to Eugen Systems; they are
 here only to show what the toolkit makes. See [NOTICE](../../NOTICE). The folder also holds the toolkit's own screens:
-WARNO Studio (`components/studio`), shown with an invented demo Operation.
+WARNO Studio (`components/studio`), shown with an invented demo Operation, some with the game's map imagery and unit
+pictures in them.
 
 The rule, enforced by the hygiene gate: each file is a JPEG, under 512 KiB, with no metadata (no Exif, XMP, IPTC or
 comment segment), and is listed below with a one-line caption. Commit a picture and its line together.
