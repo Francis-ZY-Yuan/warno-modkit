@@ -5,8 +5,9 @@ Windows enforces all of it, from outside the program:
 * an **AppContainer** without capabilities, the sandbox of Store apps. The program opens only the files and folders that
   name the container in their permissions (``grant``), or that name every app, as Windows' own and the installed programs
   do. The user's own files do not. It has no network, this computer's own addresses included.
-* a **token without the user** in it. A container may read some of the user's settings in the registry, their saved
-  environment variables among them; those name the user, who does not count here.
+* a **token without the user** in it, and with the rights of a standard user even when the studio runs as an
+  administrator. A container may read some of the user's settings in the registry, their saved environment variables
+  among them; those name the user and the administrators, who do not count here.
 * a **job** of one process: it can start no other, it ends when the studio does, and its memory has a limit.
 * no **window system**: no screen, keys, clipboard or window of another program. (``ctypes`` does not load without it.)
 * only the standard handles, and only the environment it is given.
@@ -98,6 +99,7 @@ _KILL_ON_CLOSE, _ACTIVE, _MEMORY, _NO_FAULT_BOX = 0x2000, 0x8, 0x100, 0x400
 _TIMEOUT, _THERE_ALREADY = 0x102, -2147024713
 _FOREVER = _FAILED = (1 << 32) - 1
 _TOKEN_USER, _TOKEN_LOGON = 1, 28
+_NO_PRIVILEGES, _STANDARD_USER = 0x1, 0x4     # DISABLE_MAX_PRIVILEGE, LUA_TOKEN
 _USERS = "S-1-5-32-545"
 
 
@@ -203,14 +205,17 @@ def _about(token: int, what: int) -> ctypes.Array:
 
 
 def _token() -> int:
-    """This program's token without the user in it: the groups stay, and the user only counts where a permission denies
-    something. A container may read whatever names every app, and the user's saved environment variables do; they name
-    the user too, not a group, so this closes them."""
+    """This program's token without the user in it, and as UAC makes it for a standard user: the other groups stay, and
+    the user and the administrators only count where a permission denies something. A container may read whatever names
+    every app, and the user's own settings do, their saved environment variables among them; they name the user and the
+    administrators too, so this closes them. Without the second, a studio run as an administrator with UAC off (or
+    elevated) gave its container the user's settings: the administrators may read them."""
     own, made = w.HANDLE(), w.HANDLE()
     _good(_advapi.OpenProcessToken(_kernel.GetCurrentProcess(), 0x0001 | 0x0002 | 0x0008 | 0x0080, ctypes.byref(own)))
     try:
         user = _about(own, _TOKEN_USER)         # it starts with the one SID_AND_ATTRIBUTES that is asked for
-        _good(_advapi.CreateRestrictedToken(own, 1, 1, user, 0, None, 0, None, ctypes.byref(made)))     # no privileges
+        _good(_advapi.CreateRestrictedToken(own, _NO_PRIVILEGES | _STANDARD_USER, 1, user, 0, None, 0, None,
+                                            ctypes.byref(made)))
     finally:
         _kernel.CloseHandle(own)
     return made.value

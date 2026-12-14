@@ -1,13 +1,17 @@
 """Tests for modkit.studio.confine and modkit.studio.code_box: a package that tries to get out. Each barrier is tried by a
 program in the box, and beside it the same act is done here, so that a refusal is the barrier's and not a mistake's."""
+import ctypes
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
+from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
 
@@ -34,6 +38,15 @@ def spawns_itself(): import subprocess; return subprocess.run([sys.executable, "
 def settings():
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key: return winreg.QueryInfoKey(key)[1]
+def mine(key, path, access=None):
+    import winreg
+    return winreg.OpenKey(key, path, 0, access or winreg.KEY_READ)
+def marker(): import winreg; return winreg.QueryValueEx(mine(winreg.HKEY_CURRENT_USER, GIVEN["closed"]), "marker")[0]
+def marker_at_home(): import winreg; return winreg.QueryValueEx(mine(winreg.HKEY_USERS, GIVEN["home"] + GIVEN["closed"]), "marker")[0]
+def marker_writes():
+    import winreg
+    winreg.SetValueEx(mine(winreg.HKEY_USERS, GIVEN["home"] + GIVEN["closed"], winreg.KEY_SET_VALUE), "x", 0, 1, "x"); return "written"
+def open_at_home(): import winreg; return winreg.QueryValueEx(mine(winreg.HKEY_USERS, GIVEN["home"] + GIVEN["open"]), "marker")[0]
 def screen(): import ctypes; return ctypes.windll.user32.GetForegroundWindow()
 def memory(): return len(bytearray(GIVEN["bytes"]))
 def environment(): return sorted(os.environ)
@@ -67,8 +80,69 @@ class BoxCase(unittest.TestCase):
                                                               "scenario": "challenge_Boxed"} | job, self.tmp / "build" / "out", timeout)
 
 
+def registry_markers(case: unittest.TestCase) -> dict[str, str]:
+    """Two keys of the modder's own, under ``Software``, each holding ``marker``: ``closed`` with the permissions of their
+    saved environment variables, ``open`` readable by every app. Removed when ``case`` ends, however it ends."""
+    import winreg
+    w = wintypes
+    advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi.RegGetKeySecurity.argtypes = [w.HANDLE, w.DWORD, ctypes.c_void_p, ctypes.POINTER(w.DWORD)]
+    advapi.RegSetKeySecurity.argtypes = [w.HANDLE, w.DWORD, ctypes.c_void_p]
+    advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
+        ctypes.c_void_p, w.DWORD, w.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        w.LPCWSTR, w.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    dacl, protected = 4, 1 << 31        # DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        size = w.DWORD(0)
+        advapi.RegGetKeySecurity(key.handle, dacl, None, ctypes.byref(size))
+        told = ctypes.create_string_buffer(size.value)
+        case.assertEqual(advapi.RegGetKeySecurity(key.handle, dacl, told, ctypes.byref(size)), 0)
+    text = ctypes.c_void_p()
+    case.assertTrue(advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(told, 1, dacl, ctypes.byref(text), None))
+    try:
+        sddl = ctypes.wstring_at(text)
+    finally:
+        kernel.LocalFree(text)
+    # its own ACEs, not inherited: so the key keeps them under Software
+    aces = re.sub(r"\(([AD]);(\w*);", lambda m: f"({m[1]};{m[2].replace('ID', '')};", sddl.partition("D:")[2].lstrip("PAIRU"))
+    user = TestBarriers.own(confine._TOKEN_USER)
+    home = confine._text(ctypes.c_void_p.from_buffer(user).value)      # the modder's hive, as HKEY_USERS names it
+    base = rf"Software\modkit-studio-marker-{uuid.uuid4().hex}"
+
+    def remove():
+        for sub in ("\\open", "\\closed", ""):
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, base + sub)
+            except FileNotFoundError:
+                pass
+    case.addCleanup(remove)
+    for sub, rules in (("closed", aces), ("open", f"(A;OICI;KA;;;{home})(A;OICI;KR;;;WD)(A;OICI;KR;;;AC)")):
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"{base}\{sub}", 0, winreg.KEY_ALL_ACCESS) as key:
+            winreg.SetValueEx(key, "marker", 0, winreg.REG_SZ, sub)
+            made = ctypes.c_void_p()
+            case.assertTrue(advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P" + rules, 1, ctypes.byref(made), None))
+            try:
+                case.assertEqual(advapi.RegSetKeySecurity(key.handle, dacl | protected, made), 0)
+            finally:
+                kernel.LocalFree(made)
+    return {"closed": rf"{base}\closed", "open": rf"{base}\open", "home": home + "\\"}
+
+
 @unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
 class TestBarriers(BoxCase):
+    @staticmethod
+    def own(what: int) -> ctypes.Array:
+        """What this process's token says of ``what``."""
+        token = wintypes.HANDLE()
+        confine._good(confine._advapi.OpenProcessToken(confine._kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)))
+        try:
+            return confine._about(token.value, what)
+        finally:
+            confine._kernel.CloseHandle(token)
+
     def program(self, *acts):
         return TRY % json.dumps(self.given | {"acts": acts})
 
@@ -117,6 +191,14 @@ class TestBarriers(BoxCase):
 
     def test_no_settings_and_no_screen(self):
         self.barred("settings", "screen")
+
+    def test_no_setting_of_the_modders(self):
+        """A key in the modder's own registry with the permissions of their saved environment variables, and one beside it
+        that every app may read: the box reaches the modder's own hive, and still neither reads nor writes the first. A
+        studio run as an administrator with UAC off, as on CI, read it while the token kept the administrators."""
+        self.given |= registry_markers(self)
+        self.barred("marker", "marker_at_home", "marker_writes")
+        self.assertEqual(self.inside("open_at_home")["open_at_home"], ["did", "open"])
 
     def test_the_environment_is_not_passed_down(self):
         self.barred("secret")
@@ -236,157 +318,6 @@ class TestKit(unittest.TestCase):
                 self.assertEqual(copied.call_count, 2)      # nothing is copied twice
         self.assertEqual({p.name: p.read_text() for p in (kit / "site").iterdir()}, {"a": "longer", "c": "c"})
         self.assertEqual([p.name for p in (kit / "game" / "Data" / "PC").iterdir()], ["7"])
-
-
-DIAG = '''
-import json, winreg
-G = json.loads(%r)
-def t(f):
-    try: return "did:" + repr(f())
-    except BaseException as e: return "err:%%s:%%s" %% (type(e).__name__, getattr(e, "winerror", None))
-def env():
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k: return winreg.QueryInfoKey(k)[1]
-def rd(p):
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, p) as k: return winreg.QueryValueEx(k, "marker")[0]
-def wr(p):
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, p, 0, winreg.KEY_SET_VALUE) as k: winreg.SetValueEx(k, "x", 0, 1, "x"); return "written"
-def root(): return winreg.QueryInfoKey(winreg.HKEY_CURRENT_USER)[0]
-def absolute(p):
-    with winreg.OpenKey(winreg.HKEY_USERS, G["sid"] + "\\\\" + p) as k: return winreg.QueryInfoKey(k)[1]
-def dflt():
-    with winreg.OpenKey(winreg.HKEY_USERS, ".DEFAULT\\\\Environment") as k: return winreg.QueryInfoKey(k)[1]
-print("@@" + json.dumps({"env": t(env), "open_read": t(lambda: rd(G["open"])), "closed_read": t(lambda: rd(G["closed"])),
-                         "closed_write": t(lambda: wr(G["closed"])), "default_env": t(dflt),
-                         "root": t(root), "abs_open": t(lambda: absolute(G["open"])), "abs_closed": t(lambda: absolute(G["closed"])),
-                         "abs_env": t(lambda: absolute("Environment"))}))
-'''
-
-
-@unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
-class TestZDiagnoseRegistry(BoxCase):
-    """TEMPORARY diagnostic for the CI runner; prints facts, never fails on them."""
-
-    def test_diagnose(self):
-        import ctypes
-        import platform
-        import re
-        import uuid
-        import winreg
-        from ctypes import wintypes as w
-        adv = ctypes.WinDLL("advapi32", use_last_error=True)
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        adv.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [ctypes.c_void_p, w.DWORD, w.DWORD,
-                                                                             ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
-        adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [w.LPCWSTR, w.DWORD,
-                                                                             ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
-        adv.RegGetKeySecurity.argtypes = [w.HANDLE, w.DWORD, ctypes.c_void_p, ctypes.POINTER(w.DWORD)]
-        adv.RegSetKeySecurity.argtypes = [w.HANDLE, w.DWORD, ctypes.c_void_p]
-        adv.ConvertStringSidToSidW.argtypes = [w.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
-        adv.CheckTokenMembership.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.POINTER(w.BOOL)]
-        k32.LocalFree.argtypes = [ctypes.c_void_p]
-        user_told = self._user()
-        user_sid = confine._text(ctypes.c_void_p.from_buffer(user_told).value)
-        logon = confine._session()
-
-        def mask(text):
-            text = text.replace(user_sid, "USER").replace(logon, "LOGON")
-            return re.sub(r"S-1-5-21-\d+-\d+-\d+-(\d+)", r"S-1-5-21-*-\1", text)
-
-        def sddl(handle):
-            size = w.DWORD(0)
-            adv.RegGetKeySecurity(handle, 4, None, ctypes.byref(size))
-            buf = ctypes.create_string_buffer(size.value)
-            assert adv.RegGetKeySecurity(handle, 4, buf, ctypes.byref(size)) == 0
-            out = ctypes.c_void_p()
-            assert adv.ConvertSecurityDescriptorToStringSecurityDescriptorW(buf, 1, 4, ctypes.byref(out), None)
-            try:
-                return ctypes.wstring_at(out)
-            finally:
-                k32.LocalFree(out)
-
-        def set_sddl(handle, text):
-            sd = ctypes.c_void_p()
-            assert adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(text, 1, ctypes.byref(sd), None), ctypes.get_last_error()
-            try:
-                assert adv.RegSetKeySecurity(handle, 4 | 1 << 31, sd) == 0
-            finally:
-                k32.LocalFree(sd)
-
-        facts = {"os": platform.platform(), "build": list(sys.getwindowsversion()[:3])}
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as k:
-            for name in ("ProductName", "InstallationType", "EditionID"):
-                facts[name] = winreg.QueryValueEx(k, name)[0]
-        facts["IsUserAnAdmin"] = ctypes.windll.shell32.IsUserAnAdmin()
-        own = w.HANDLE()
-        confine._advapi.OpenProcessToken(confine._kernel.GetCurrentProcess(), 0x0008, ctypes.byref(own))
-        facts["elevation_type"] = ctypes.c_int.from_buffer(confine._about(own.value, 18)).value
-        confine._kernel.CloseHandle(own)
-        admins, member = ctypes.c_void_p(), w.BOOL()
-        adv.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(admins))
-        adv.CheckTokenMembership(None, admins, ctypes.byref(member))
-        facts["admins_enabled"] = bool(member.value)
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ) as k:
-            env_sddl = sddl(k.handle)
-        facts["env_dacl"] = mask(env_sddl)
-        base = rf"Software\modkit-studio-marker-{uuid.uuid4().hex}"
-
-        def remove():
-            for sub in ("open", "closed", ""):
-                try:
-                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, base + ("\\" + sub if sub else ""))
-                except OSError:
-                    pass
-        self.addCleanup(remove)
-        dacl = env_sddl[env_sddl.index("D:") + 2:]
-        dacl = re.sub(r"\(([AD]);([A-Z]*);", lambda m: f"({m[1]};{m[2].replace('ID', '')};", dacl.lstrip("PAIRU"))
-        for sub, text in (("open", f"D:P(A;OICI;KA;;;{user_sid})(A;OICI;KR;;;WD)(A;OICI;KR;;;AC)"), ("closed", "D:P" + dacl)):
-            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, base + "\\" + sub, 0, winreg.KEY_ALL_ACCESS) as k:
-                winreg.SetValueEx(k, "marker", 0, winreg.REG_SZ, sub)
-                set_sddl(k.handle, text)
-                facts[f"{sub}_dacl"] = mask(sddl(k.handle))
-        program = DIAG % json.dumps({"open": base + "\\open", "closed": base + "\\closed", "sid": user_sid})
-        facts["outside"] = json.loads(subprocess.run([sys._base_executable, "-c", program], capture_output=True, text=True,
-                                                     check=True).stdout.partition("@@")[2])
-
-        def inside():
-            done = self.build(program)
-            line = next((x for x in done.lines if x.startswith("@@")), None)
-            return json.loads(line[2:]) if line else [mask(str(x))[:200] for x in done.lines[-5:]]
-        facts["inside_now"] = inside()
-
-        def token_with(flags, extra):
-            def make():
-                own, made = w.HANDLE(), w.HANDLE()
-                confine._good(confine._advapi.OpenProcessToken(confine._kernel.GetCurrentProcess(), 0x0001 | 0x0002 | 0x0008 | 0x0080,
-                                                               ctypes.byref(own)))
-                try:
-                    told = confine._about(own, 1)
-                    user = ctypes.c_void_p.from_buffer(told).value
-                    sids = (ctypes.c_void_p * 4)(user, 0, admins.value, 0) if extra else (ctypes.c_void_p * 2)(user, 0)
-                    confine._good(confine._advapi.CreateRestrictedToken(own, flags, 2 if extra else 1, sids, 0, None, 0, None,
-                                                                        ctypes.byref(made)))
-                finally:
-                    confine._kernel.CloseHandle(own)
-                return made.value
-            return make
-        for label, flags, extra in (("inside_lua", 1 | 4, False), ("inside_no_admins", 1, True)):
-            with mock.patch.object(confine, "_token", token_with(flags, extra)):
-                try:
-                    facts[label] = inside()
-                except OSError as exc:
-                    facts[label] = f"OSError:{getattr(exc, 'winerror', None)}"
-        print("\n@@DIAG " + json.dumps(facts), file=sys.stderr, flush=True)
-
-    @staticmethod
-    def _user():
-        import ctypes
-        from ctypes import wintypes as w
-        own = w.HANDLE()
-        confine._advapi.OpenProcessToken(confine._kernel.GetCurrentProcess(), 0x0008, ctypes.byref(own))
-        try:
-            return confine._about(own.value, 1)
-        finally:
-            confine._kernel.CloseHandle(own)
 
 
 if __name__ == "__main__":
