@@ -37,6 +37,12 @@ from modkit.studio import code_build, confine
 BOX = "modkit-studio"
 PATH_MAX = 259                                          # longer, and Windows opens it for some programs only
 BESIDE = {".tsv", ".txt", ".md", ".json", ".png"}       # what may come out beside the mod: nothing that runs
+# What a mod folder holds: the game's data and its settings, and pictures. Nothing that runs, so nothing that runs is
+# installed or shared.
+MOD_FILES = {".ndf", ".ini", ".dat", ".tgv", ".csv", ".png", ".jpg", ".jpeg", ".gif"}
+# Twin Strike's build, the largest measured (2026-12-14): 15 files, 4.6 MB in all, its largest file 2.2 MB; Open Door's
+# mod 5 files, 1.4 MB. The limits leave room for far larger maps' data.
+FILE_MAX, OUT_MAX, FILES_MAX = 64 << 20, 256 << 20, 1000
 TOLD_MAX = 8_000_000                                    # characters of log or result that are read
 _LEFT_OUT = {"test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "site-packages"}
 
@@ -170,16 +176,33 @@ def _plain_files(root: Path) -> Iterator[tuple[str, Path]]:
 
 
 def _take(made: Path, out_dir: Path, mod_folder: str) -> None:
-    """Put what the build made in ``made`` into ``out_dir``, in the place of an earlier build's."""
-    found = {rel: path for rel, path in _plain_files(made)
-             if rel.startswith((f"{mod_folder}/", "dumps/")) or ("/" not in rel and Path(rel).suffix.lower() in BESIDE)}
+    """Put what the build made in ``made`` into ``out_dir``, in the place of an earlier build's: the mod folder, with only
+    the kinds of file a mod holds, the dumps and the plain files beside them, within ``FILE_MAX``, ``OUT_MAX`` and
+    ``FILES_MAX``. ``ValueError``, and nothing taken, for anything else in the mod folder or past a limit."""
+    if made.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError("the build's output folder is a link, which is not taken")
+    found, total = {}, 0
+    for rel, path in _plain_files(made):
+        suffix = Path(rel).suffix.lower()
+        if rel.startswith(f"{mod_folder}/"):
+            if suffix not in MOD_FILES:
+                raise ValueError(f"the build left {rel} in the mod, and a mod holds no {suffix or 'file without a type'}")
+        elif not ((rel.startswith("dumps/") or "/" not in rel) and suffix in BESIDE):
+            continue
+        size = path.stat().st_size
+        if size > FILE_MAX:
+            raise ValueError(f"the build left {rel}, of {size >> 20} MB; a file of more than {FILE_MAX >> 20} MB is not taken")
+        if (total := total + size) > OUT_MAX or len(found) >= FILES_MAX:
+            raise ValueError(f"the build left more than {OUT_MAX >> 20} MB or {FILES_MAX} files, which are not taken")
+        found[rel] = path
     if not any(rel.startswith(f"{mod_folder}/") for rel in found):
         raise ValueError(f"the build says it is done, and there is no mod folder {mod_folder}")
     clean_out(str(out_dir), (mod_folder, "dumps"))
     for rel, path in found.items():
         target = out_dir / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(path.read_bytes())
+        with path.open("rb") as source, target.open("wb") as copy:
+            shutil.copyfileobj(source, copy)
 
 
 def read(path: Path) -> str:
@@ -259,7 +282,10 @@ def build(code: Mapping[str, bytes], job: dict[str, Any], out_dir: Path, timeout
             lay(code, work / "code", agreed)
             ended = confine.run(command, work, env, home() / f"{work.name}.log", timeout_s)
             lines, outcome = read(home() / f"{work.name}.log").splitlines(), result(told)
-            if outcome and outcome["ok"]:
+            if ended is None and (home() / f"{work.name}.log").stat().st_size > confine.LOG_MAX:
+                outcome = {"ok": False, "log": [f"FAILED: the build printed more than {confine.LOG_MAX >> 20} MB, "
+                                                "and was stopped"]}
+            elif outcome and outcome["ok"]:
                 try:
                     _take(work / "out", out_dir, job["mod_name"])
                 except ValueError as exc:

@@ -200,12 +200,16 @@ that covers and does not is below; still, build only code you or someone you tru
 | cannot see your screen, keys or clipboard | yes |
 | gets none of your environment variables, nor your settings in the registry | yes |
 | writes only in its own work folder (and on a drive without permissions, below), which is removed afterwards; if the studio itself is stopped during a build, the folder stays in `modkit-studio` until you delete it | yes |
-| ends when the studio does, after 30 minutes at most, with 4 GB of memory at most | yes |
+| ends when the studio does, after 30 minutes at most, with 4 GB of memory at most; is stopped when its log passes 64 MB | yes |
 
 It is **not** kept from these:
 
 - **What it makes comes out.** The mod folder is what you install and may share, and the log is read by you and by your
   agent. It could hide something in either, such as your user name, which is in the path of its folder, or what it can read.
+  The studio takes from the mod folder only the kinds of file a mod holds (`.ndf`, `.ini`, `.dat`, `.tgv`, `.csv` and
+  pictures), so nothing that runs is installed or shared, and beside it only text, tables and pictures. A build that
+  leaves anything else in the mod, a file over 64 MB, or more than 256 MB or 1000 files in all fails, and nothing is
+  taken. (Twin Strike's build is 15 files, 4.6 MB.)
 - **It can lie about its own build.** The gates run in the same program as the code, so code written to deceive could report
   a gate as passed. The check beside your other mods, before an install, runs outside it.
 - **It can read the files every program on the computer may read**: Windows' own, the settings for the whole computer, and
@@ -219,8 +223,10 @@ It is **not** kept from these:
 
 For this the studio keeps copies of Python, the kit and the stock data the gates read in `modkit-studio` in
 your local application data (`%LOCALAPPDATA%`), about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
-are not changed. If the confinement cannot be set up, the code is not run and the build says so. On a system other than
-Windows there is none, and the question before a build says that too.
+are not changed. If the confinement cannot be set up, the code is not run and the build says so: the studio makes the
+process stopped, checks that Windows put it in the container and the job, and only then lets it start. One such build
+runs at a time for each Windows user, whichever session started it. On a system other than Windows there is none, and
+the question before a build says that too.
 
 The build goes through the same gates, trial, install and report as any other, and a failure in the package names its file
 and line. An agent reads the files in `code/`, and no others, and proposes changes to them; nothing is written until you

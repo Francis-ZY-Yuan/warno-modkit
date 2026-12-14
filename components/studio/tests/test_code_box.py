@@ -261,6 +261,27 @@ class TestBarriers(BoxCase):
         with mock.patch.object(confine, "_container", return_value="S-0-nonsense"), self.assertRaises(OSError):
             self.build("print('ran')\n")
 
+    def test_a_process_windows_did_not_confine_never_starts(self):
+        """Review F6: what Windows made is checked while it is suspended. A process in another container, in none, or
+        outside its job is ended before its first instruction."""
+        real = confine._kernel.ResumeThread
+        for name, said, wrong in (("_child_container", "not in its app container", "S-1-15-2-1"),
+                                  ("_child_container", "not in its app container", None),
+                                  ("_in_job", "not in its job", False)):
+            with self.subTest(name, wrong=wrong), mock.patch.object(confine, name, return_value=wrong), \
+                    mock.patch.object(confine._kernel, "ResumeThread", side_effect=real) as resumed, \
+                    self.assertRaisesRegex(OSError, said):
+                self.build("print('ran')\n")
+            resumed.assert_not_called()
+        self.assertEqual(self.inside("own_folder")["own_folder"], ["did", "x"])     # and the real one passes the check
+
+    def test_it_is_stopped_when_it_prints_too_much(self):
+        """Review F8: a job does not limit what a process writes; the studio ends it once its output passes LOG_MAX."""
+        with mock.patch.object(confine, "LOG_MAX", 1 << 20):
+            done = self.build("import sys\nwhile True: sys.stdout.write('x' * 4096 + '\\n')\n", timeout=60)
+        self.assertFalse(done.in_time)
+        self.assertEqual(done.result, {"ok": False, "log": ["FAILED: the build printed more than 1 MB, and was stopped"]})
+
 
 # What code_build does, done by the package itself: it may say anything of its own build.
 LIE = '''
@@ -303,6 +324,56 @@ class TestWhatComesOut(BoxCase):
         with self.assertRaisesRegex(ValueError, "link"):
             code_box._take(out, self.tmp / "build" / "out", "Boxed")
         self.assertFalse((self.tmp / "build" / "out").exists())
+
+    def made(self, **files: int) -> Path:
+        """A build's output: ``files`` by their path, with ``/`` written ``__``, each of that many bytes."""
+        out = self.tmp / "made"
+        for rel, size in files.items():
+            path = out / rel.replace("__", "/")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * size)
+        return out
+
+    def test_a_mod_holds_only_what_a_mod_holds(self):
+        """Review F8: nothing that runs is taken into the mod folder, which is what is installed and shared."""
+        for name in ("run.exe", "Install.cmd", "x.dll", "README"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "a mod holds no"):
+                code_box._take(self.made(**{"Boxed__Config.ini": 3, f"Boxed__Gen__{name}": 3}),
+                               self.tmp / "build" / "out", "Boxed")
+            shutil.rmtree(self.tmp / "made")
+            self.assertFalse((self.tmp / "build" / "out").exists())
+        code_box._take(self.made(**{"Boxed__Config.ini": 3, "Boxed__Gen__Version.ndf": 3, "Boxed__Scenarios__a.dat": 3,
+                                    "dumps__GDScript.txt": 3, "dumps__run.exe": 3}), self.tmp / "build" / "out", "Boxed")
+        self.assertEqual(sorted(rel for rel, _ in code_box._under(self.tmp / "build" / "out")),
+                         ["Boxed/Config.ini", "Boxed/Gen/Version.ndf", "Boxed/Scenarios/a.dat", "dumps/GDScript.txt"])
+
+    def test_what_comes_out_has_limits(self):
+        """Review F8: a file, all of them, and how many, each refused past its limit before anything is copied."""
+        for limit, value, files, said in (("FILE_MAX", 10, {"Boxed__Config.ini": 11}, "more than 0 MB is not taken"),
+                                          ("OUT_MAX", 10, {"Boxed__Config.ini": 6, "Boxed__a.ndf": 6}, "more than 0 MB or"),
+                                          ("FILES_MAX", 2, {"Boxed__Config.ini": 1, "Boxed__a.ndf": 1, "Boxed__b.ndf": 1},
+                                           "or 2 files")):
+            with self.subTest(limit), mock.patch.object(code_box, limit, value), self.assertRaisesRegex(ValueError, said):
+                code_box._take(self.made(**files), self.tmp / "build" / "out", "Boxed")
+            shutil.rmtree(self.tmp / "made")
+            self.assertFalse((self.tmp / "build" / "out").exists())
+
+
+@unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
+class TestLimits(unittest.TestCase):
+    def test_the_lock_is_the_users_in_every_logon(self):
+        """Review F9: ``Local\\`` was one lock for each logon, while the kit and the profile are one for each user."""
+        name = confine.lock_name()
+        self.assertTrue(name.startswith(f"Global\\{confine.NAME}.S-1-5-"), name)
+        self.assertNotIn(confine._session(), name)
+        with confine.alone(), confine.alone():      # still taken again by the thread that has it
+            pass
+
+    def test_the_memory_limit_is_never_nothing(self):
+        """Review F12: in a 32-bit Python 4 GB does not fit a size_t, and the job's limit was cut down to 0."""
+        self.assertEqual(confine.memory_max(), confine.MEMORY_MAX)
+        with mock.patch.object(ctypes, "c_size_t", ctypes.c_uint32):
+            self.assertEqual(confine.memory_max(), (1 << 32) - 1)
 
 
 class TestKit(unittest.TestCase):

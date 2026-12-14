@@ -16,7 +16,8 @@ Native code is no way round these: ``ctypes`` happens not to load in the box, bu
 work folder loads and runs, with the same container, token, job and policy as the Python that loaded it. The barrier is
 those, not the language.
 
-``run`` raises ``OSError`` when any part cannot be set up, and then nothing has run.
+``run`` raises ``OSError`` when any part cannot be set up, or when the process Windows made, still suspended, is not in
+the container and the job; then nothing has run.
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from pathlib import Path
 AVAILABLE = sys.platform == "win32"
 NAME = "modkit.studio.code-build"      # the container's: its SID is made from this, and is the same on every computer
 MEMORY_MAX = 4 << 30
+LOG_MAX = 64 << 20      # bytes of output, and the program is stopped (unmeasured: a good build prints a few kB)
 
 if AVAILABLE:
     import msvcrt
@@ -89,6 +91,8 @@ if AVAILABLE:
               ctypes.POINTER(_Startup), ctypes.POINTER(_Process))),
             (_kernel, "WaitForSingleObject", w.DWORD, (w.HANDLE, w.DWORD)),
             (_kernel, "GetExitCodeProcess", w.BOOL, (w.HANDLE, ctypes.POINTER(w.DWORD))),
+            (_kernel, "IsProcessInJob", w.BOOL, (w.HANDLE, w.HANDLE, ctypes.POINTER(w.BOOL))),
+            (_kernel, "ResumeThread", w.DWORD, (w.HANDLE,)),
             (_kernel, "TerminateJobObject", w.BOOL, (w.HANDLE, w.UINT)),
             (_kernel, "CloseHandle", w.BOOL, (w.HANDLE,))):
         function = getattr(lib, name)
@@ -97,12 +101,12 @@ if AVAILABLE:
 # PROC_THREAD_ATTRIBUTE_*, by the Windows SDK's numbers and the flag of an attribute that is given
 _HANDLES, _MITIGATION, _SECURITY, _JOBS, _CHILDREN = (1 << 17 | n for n in (2, 7, 9, 13, 14))
 _NO_WINDOWS = 1 << 28           # win32k system calls: always off
-_HOW = 1 << 19 | 1 << 10 | 1 << 3    # extended startup info, Unicode environment, no console
+_HOW = 1 << 19 | 1 << 10 | 1 << 3 | 1 << 2     # extended startup info, Unicode environment, no console, suspended
 _JOB_LIMITS, _JOB_UI = 9, 4
 _KILL_ON_CLOSE, _ACTIVE, _MEMORY, _NO_FAULT_BOX = 0x2000, 0x8, 0x100, 0x400
 _TIMEOUT, _THERE_ALREADY = 0x102, -2147024713
 _FOREVER = _FAILED = (1 << 32) - 1
-_TOKEN_USER, _TOKEN_LOGON = 1, 28
+_TOKEN_USER, _TOKEN_LOGON, _TOKEN_IN_CONTAINER, _TOKEN_CONTAINER = 1, 28, 29, 31
 _NO_PRIVILEGES, _STANDARD_USER = 0x1, 0x4     # DISABLE_MAX_PRIVILEGE, LUA_TOKEN
 _USERS = "S-1-5-32-545"
 
@@ -150,6 +154,27 @@ def _session() -> str:
         _kernel.CloseHandle(own)
 
 
+def _user() -> str:
+    """The SID of the user this studio runs as, in every logon of theirs."""
+    own = w.HANDLE()
+    _good(_advapi.OpenProcessToken(_kernel.GetCurrentProcess(), 0x0008, ctypes.byref(own)))
+    try:
+        return _text(ctypes.c_void_p.from_buffer(_about(own, _TOKEN_USER)).value)     # TOKEN_USER: a SID_AND_ATTRIBUTES
+    finally:
+        _kernel.CloseHandle(own)
+
+
+def lock_name() -> str:
+    """The name of ``alone``'s lock: one for each user, across their logons (a second session over Remote Desktop, a
+    scheduled task), since the kit, the box's home and the container's profile are one for each user too."""
+    return f"Global\\{NAME}.{_user()}"
+
+
+def memory_max() -> int:
+    """``MEMORY_MAX``, or all a ``size_t`` holds where that is less (a 32-bit Python): never a limit cut down to nothing."""
+    return min(MEMORY_MAX, ctypes.c_size_t(-1).value)
+
+
 def windows() -> str:
     if not (folder := os.environ.get("SystemRoot")):
         raise OSError("the environment does not say where Windows is")
@@ -158,9 +183,10 @@ def windows() -> str:
 
 @contextmanager
 def alone() -> Iterator[None]:
-    """One program at a time, whichever studio of this user's started it: two would share the container, so each other's
-    files, and the first to end would take the profile away. A thread that has it may ask for it again."""
-    mutex = _good(_kernel.CreateMutexW(None, False, f"Local\\{NAME}"))
+    """One program at a time, whichever studio of this user's started it, in whichever of their logons: two would share
+    the container, so each other's files, and the first to end would take the profile away. A thread that has it may ask
+    for it again."""
+    mutex = _good(_kernel.CreateMutexW(None, False, lock_name()))
     try:
         if _kernel.WaitForSingleObject(mutex, _FOREVER) == _FAILED:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -228,7 +254,7 @@ def _token() -> int:
 def _job() -> int:
     job = _good(_kernel.CreateJobObjectW(None, None))
     try:
-        limits = _Limits(flags=_KILL_ON_CLOSE | _ACTIVE | _MEMORY | _NO_FAULT_BOX, processes=1, process_memory=MEMORY_MAX)
+        limits = _Limits(flags=_KILL_ON_CLOSE | _ACTIVE | _MEMORY | _NO_FAULT_BOX, processes=1, process_memory=memory_max())
         _good(_kernel.SetInformationJobObject(job, _JOB_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)))
         screen = w.DWORD(0xFF)      # every JOB_OBJECT_UILIMIT_*
         _good(_kernel.SetInformationJobObject(job, _JOB_UI, ctypes.byref(screen), ctypes.sizeof(screen)))
@@ -238,13 +264,55 @@ def _job() -> int:
     return job
 
 
+def _child_container(process: int) -> str | None:
+    """The container SID of the process ``process``'s token, or None when that token is in no container."""
+    token = w.HANDLE()
+    _good(_advapi.OpenProcessToken(process, 0x0008, ctypes.byref(token)))
+    try:
+        if not ctypes.c_uint32.from_buffer(_about(token, _TOKEN_IN_CONTAINER)).value:
+            return None
+        return _text(ctypes.c_void_p.from_buffer(_about(token, _TOKEN_CONTAINER)).value)   # TOKEN_APPCONTAINER_INFORMATION
+    finally:
+        _kernel.CloseHandle(token)
+
+
+def _in_job(process: int, job: int) -> bool:
+    inside = w.BOOL()
+    _good(_kernel.IsProcessInJob(process, job, ctypes.byref(inside)))
+    return bool(inside.value)
+
+
+def _confined(process: int, job: int, container: str) -> None:
+    """``OSError`` unless the process, made suspended, is in ``container`` and in ``job``: what was asked of Windows is
+    checked on what it made, before any of the program runs."""
+    if (found := _child_container(process)) != container:
+        raise OSError(f"the build's process is not in its app container ({found or 'none'})")
+    if not _in_job(process, job):
+        raise OSError("the build's process is not in its job")
+
+
 def run(command: Sequence[str], folder: Path, env: Mapping[str, str], printed: Path, timeout_s: float) -> int | None:
     """Run ``command`` (its first part a full path) confined, in ``folder``, with the environment ``env`` and its output in
-    the file ``printed``. Its exit code, or None when it was stopped after ``timeout_s``. One program at a time."""
+    the file ``printed``. Its exit code, or None when it was stopped: after ``timeout_s``, or once it had printed more than
+    ``LOG_MAX`` bytes. Windows' confinement of the process is checked before it starts. One program at a time."""
     if not AVAILABLE:
         raise OSError("only Windows has app containers")
     with alone(), _profile():
         return _run(command, folder, env, printed, timeout_s)
+
+
+def _wait(process: int, printed: Path, timeout_s: float) -> bool:
+    """Whether the process ended within ``timeout_s`` with its output under ``LOG_MAX`` bytes; a job has no limit on what
+    a process writes, so the file is looked at every second."""
+    left = int(timeout_s * 1000)
+    while left > 0:
+        step = min(left, 1000)
+        if _kernel.WaitForSingleObject(process, step) != _TIMEOUT:
+            return True
+        left -= step
+        if printed.stat().st_size > LOG_MAX:
+            return False
+    return False
 
 
 def _run(command: Sequence[str], folder: Path, env: Mapping[str, str], printed: Path, timeout_s: float) -> int | None:
@@ -274,7 +342,14 @@ def _run(command: Sequence[str], folder: Path, env: Mapping[str, str], printed: 
                              attributes=ctypes.cast(space, ctypes.c_void_p))
             _good(_advapi.CreateProcessAsUserW(token, command[0], line, None, None, True, _HOW, block, str(folder),
                                          ctypes.byref(start), ctypes.byref(process)))
-        if _kernel.WaitForSingleObject(process.process, int(timeout_s * 1000)) == _TIMEOUT:
+        try:
+            _confined(process.process, job, _text(sid))
+            if _kernel.ResumeThread(process.thread) == _FAILED:
+                raise ctypes.WinError(ctypes.get_last_error())
+        except BaseException:
+            _kernel.TerminateJobObject(job, 1)
+            raise
+        if not _wait(process.process, printed, timeout_s):
             _kernel.TerminateJobObject(job, 1)
             _kernel.WaitForSingleObject(process.process, 10_000)
             return None
