@@ -71,13 +71,14 @@ def valid_author(author: str) -> bool:
 def _no_hooks() -> str:
     """A folder of the studio's own that stays empty: every git command looks for its hooks there, and finds none."""
     with _lock:
-        if not _hooks:
+        if not _hooks or not os.path.isdir(_hooks[-1]):     # made again when something removed it
             made = tempfile.mkdtemp(prefix="modkit-studio-no-hooks-")
             atexit.register(lambda: os.path.isdir(made) and not os.listdir(made) and os.rmdir(made))
             _hooks.append(made)
-    if os.listdir(_hooks[0]):
-        raise HistoryError(f"{_hooks[0]}, the studio's folder of no git hooks, is no longer empty")
-    return _hooks[0]
+        folder = _hooks[-1]
+    if os.listdir(folder):
+        raise HistoryError(f"{folder}, the studio's folder of no git hooks, is no longer empty")
+    return folder
 
 
 def _safe() -> list[str]:

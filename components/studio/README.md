@@ -133,7 +133,8 @@ arguments. What the agent reads goes to the service behind it.
 
 1. **Build** runs every gate and writes the mod folder. A failure leads to what it is about.
 2. **Install**, only when you press it, copies the mod into WARNO's mod folder and switches it on. It lists what it
-   wrote and the folder to delete to remove the mod.
+   wrote and the folder to delete to remove the mod. It installs only the mod folder the studio itself built and checked
+   since it started; after a restart, build again.
 3. **Play** shows the play sheet: what to look for, in order, with units by their names in the game. Print it, or tick the lines as you see them. You start
    WARNO; the studio never does.
 4. **Debrief** takes your answers, line by line.

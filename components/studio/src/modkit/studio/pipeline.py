@@ -44,6 +44,7 @@ from modkit.studio.playsheet import play_sheet, sheet_markdown
 
 STEPS = ("build", "install", "debrief", "diagnose")
 INSTALL_TIMEOUT_S = 300
+MOD_FOLDER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")    # as the document's own check of identity.mod_folder
 DUMP_NAME, DUMP_FOLDERS = "crashdump.dmp", "CrashRpt_*"
 MESSAGES_MAX, MESSAGE_MAX = 3, 300    # what is kept of a crash dump
 RECORDS_MAX = 8
@@ -366,6 +367,10 @@ class Pipeline:
         self.studio = studio
         self._running: dict[str, dict] = {}
         self._guard = threading.Lock()
+        # The good builds this process made and gated, by Operation: {n, mod_folder, fingerprint}. Held here and nowhere
+        # else, because the only proof that a mod folder was built and gated is that this studio did it: a trial's file is
+        # in the Operation's own folder, which anything that edits the Operation, or a folder from someone else, can write.
+        self._good: dict[str, dict] = {}
 
     @contextmanager
     def _step(self, op_id: str, step: str):
@@ -432,6 +437,20 @@ class Pipeline:
     def _out(self, op_id: str) -> Path:
         # Under the build folder, the only place a rebuild may delete its previous output in.
         return paths.build_root() / "studio" / op_id
+
+    def _mod(self, op_id: str, name: str) -> Path:
+        """The mod folder ``name`` in the Operation's build folder, or ``PipelineError``: a plain name, and a folder of its
+        own there, not a link to one elsewhere."""
+        if not isinstance(name, str) or not MOD_FOLDER.fullmatch(name):
+            raise PipelineError(f"{name!r} is not a mod folder's name: letters, digits or _, a letter first")
+        out = self._out(op_id)
+        mod = out / name
+        if any(p.is_symlink() or p.is_junction() for p in (mod, out, out.parent)):
+            raise PipelineError(f"{mod} is a link, and only a folder the studio built is installed")
+        root = out.resolve()
+        if mod.resolve().parent != root or not root.is_relative_to(paths.build_root().resolve()):
+            raise PipelineError(f"{mod} is not in the studio's build folder")
+        return mod
 
     # The state
 
@@ -574,7 +593,11 @@ class Pipeline:
                 except Exception as exc:   # a document that does not build is an answer, not a server fault
                     passed, lines = False, [f"FAILED: {type(exc).__name__}: {exc}"]
             if passed:
-                mod = self._out(op_id) / data["identity"]["mod_folder"]
+                try:
+                    mod = self._mod(op_id, data["identity"]["mod_folder"])
+                except PipelineError as exc:
+                    passed, lines = False, [*lines, f"FAILED: {exc}"]
+            if passed:
                 forces = built.forces(mod, data["identity"]["scenario"])
                 files, mark = [rel for rel, _ in install.mod_files(mod)], fingerprint(mod)
                 head = self._stamp(op_id, head, stamp)
@@ -583,6 +606,10 @@ class Pipeline:
             n = 1 if last is None else last["n"] + 1 if used else last["n"]
             # What the last good build held stays known after a build that failed.
             forces = {"n": n, **forces} if forces else last and last["steps"]["build"].get("forces")
+            with self._guard:
+                self._good.pop(op_id, None)
+                if passed:
+                    self._good[op_id] = {"n": n, "mod_folder": data["identity"]["mod_folder"], "fingerprint": mark}
             self._write(op_id, {
                 "format": 1, "n": n, "started": now(), "head": head, "game_build": game,
                 "verified": game in gamebuild.VERIFIED_BUILDS, "sheet": play_sheet(data) if passed else None,
@@ -596,8 +623,13 @@ class Pipeline:
     def install(self, op_id: str) -> dict:
         with self._step(op_id, "install"):
             trial = self._built(op_id)
-            mod = self._out(op_id) / trial["sheet"]["mod_folder"]
-            if not mod.is_dir() or fingerprint(mod) != trial["steps"]["build"]["fingerprint"]:
+            with self._guard:
+                made = self._good.get(op_id)
+            # What is installed is named by what this studio built and gated, never by the trial's file.
+            if made is None or made["n"] != trial["n"] or made["fingerprint"] != trial["steps"]["build"]["fingerprint"]:
+                raise PipelineError("this trial's build was not made by the studio since it started: build again")
+            mod = self._mod(op_id, made["mod_folder"])
+            if not mod.is_dir() or fingerprint(mod) != made["fingerprint"]:
                 raise PipelineError("the build folder no longer holds this trial's build: build again")
             passed, gates = coinstall(mod)
             done = install_mod(mod, trial["sheet"]["title"], self._out(op_id) / "share") if passed else \
@@ -628,7 +660,7 @@ class Pipeline:
                 provider = next((p for p in studio.ai.providers.load() if p.id == provider_id), None)
                 if provider is None:
                     raise PipelineError(f"no AI provider {provider_id!r}", 404)
-            findings = collect(trial, self._out(op_id) / trial["sheet"]["mod_folder"])
+            findings = collect(trial, self._mod(op_id, trial["sheet"]["mod_folder"]))
             trial["steps"]["diagnose"] = {
                 "status": "ok", "at": now(), "findings": findings,
                 "records": matching_records(findings, studio.ai.tools.search_knowledge), "provider": provider_id,
