@@ -14,6 +14,7 @@ put there by the program, and no link is followed.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -199,12 +200,46 @@ def result(path: Path) -> dict | None:
     return {"ok": told["ok"], "log": told["log"]} if good else None
 
 
+# --------------------------------------------------------------------------- the code, as agreed
+
+class NotAgreed(ValueError):
+    """The code about to run is not the code the modder agreed to; nothing of it has run."""
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def seal(code: Mapping[str, bytes]) -> str:
+    """One hash for the files of a code folder, by their path under it, names included: what the modder agrees to run
+    (``code_package.digest`` is this of ``code/`` on disk)."""
+    return _sha(json.dumps({f"code/{rel}": _sha(data) for rel, data in code.items()}, sort_keys=True).encode())
+
+
+def lay(code: Mapping[str, bytes], there: Path, agreed: str) -> None:
+    """Write ``code`` into the empty folder ``there``, then read back what is there and refuse it (``NotAgreed``) unless
+    its ``seal`` is ``agreed``. The last thing before the program starts: what runs is what was agreed to, or nothing."""
+    if seal(code) != agreed:
+        raise NotAgreed("the code to build is not the code you agreed to run")
+    for rel, data in code.items():
+        target = there / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    try:
+        laid = {rel: path.read_bytes() for rel, path in _plain_files(there)}
+    except ValueError as exc:
+        raise NotAgreed(f"the code folder of the build was changed before it ran: {exc}") from None
+    if seal(laid) != agreed:
+        raise NotAgreed("the code folder of the build was changed before it ran")
+
+
 # --------------------------------------------------------------------------- the build
 
-def build(code: Mapping[str, Path], job: dict[str, Any], out_dir: Path, timeout_s: float) -> Outcome:
-    """Build the package in ``code`` (files by their path under the code folder) and put what it makes in ``out_dir``.
-    ``job`` is ``code_build``'s without its folders. ``OSError`` when the program cannot be confined: then nothing of it
-    has run."""
+def build(code: Mapping[str, bytes], job: dict[str, Any], out_dir: Path, timeout_s: float, agreed: str) -> Outcome:
+    """Build the package in ``code`` (the files' bytes by their path under the code folder) and put what it makes in
+    ``out_dir``. ``job`` is ``code_build``'s without its folders. ``agreed`` is the ``seal`` the modder agreed to:
+    ``NotAgreed`` when ``code``, or the copy the program would run, is not that. ``OSError`` when the program cannot be
+    confined. Either way nothing of it has run."""
     with confine.alone():
         kit = home() / "kit"
         _refresh(kit)
@@ -213,10 +248,6 @@ def build(code: Mapping[str, Path], job: dict[str, Any], out_dir: Path, timeout_
             confine.grant(work, write=True)
             for name in ("code", "out", "tmp"):
                 (work / name).mkdir()
-            for rel, source in code.items():
-                target = work / "code" / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(source.read_bytes())
             told = work / "result.json"
             job = job | {"code": str(work / "code"), "out": str(work / "out"), "result": str(told)}
             env = {"SystemRoot": confine.windows(), "TEMP": str(work / "tmp"),
@@ -225,6 +256,7 @@ def build(code: Mapping[str, Path], job: dict[str, Any], out_dir: Path, timeout_
                                                              (paths.ENV_GAME_DIR, "game")) if (kit / name).is_dir()}}
             # -B: the kit cannot be written, and the code folder is gone afterwards.
             command = [str(kit / "python" / "python.exe"), "-X", "utf8", "-B", "-m", code_build.__name__, json.dumps(job)]
+            lay(code, work / "code", agreed)
             ended = confine.run(command, work, env, home() / f"{work.name}.log", timeout_s)
             lines, outcome = read(home() / f"{work.name}.log").splitlines(), result(told)
             if outcome and outcome["ok"]:

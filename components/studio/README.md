@@ -160,8 +160,10 @@ that covers and does not is below; still, build only code you or someone you tru
 - It runs only when you press Build, in a process of its own, never when an Operation is opened, imported or checked or a proposal is applied.
 - The studio's git runs nothing an Operation's history names: no hooks, filters, diff programs, aliases or settings of its own.
   A history made elsewhere that sets more than the studio writes is not opened until those settings are removed.
-- Build lists the files and asks before it runs new or changed code, whoever changed it.
-- Code reached through a link, or that the Operation's history does not hold, is not built.
+- Build lists the files and asks before it runs new or changed code, whoever changed it. What runs is those files as
+  they were when you agreed, read once and checked again just before the program starts; a change made after that is not run.
+- Code reached through a link, a file that also has a name outside the Operation (a hard link), or code that the
+  Operation's history does not hold is not built.
 
 | The program | Enforced by Windows |
 | --- | --- |

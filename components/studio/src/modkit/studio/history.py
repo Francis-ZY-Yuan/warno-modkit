@@ -18,6 +18,7 @@ git is run on it (``_check``).
 from __future__ import annotations
 
 import atexit
+import hashlib
 import os
 import re
 import subprocess
@@ -220,6 +221,23 @@ def edited(folder: Path, name: str) -> bool:
 def names(folder: Path, under: str) -> set[str]:
     """The paths the newest commit holds under the folder ``under``."""
     return set(filter(None, _git(folder, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", under).split("\0")))
+
+
+def blobs(folder: Path, under: str) -> dict[str, str]:
+    """The files the newest commit holds under the folder ``under``, with their object ids (``blob_id``); "" for an entry
+    that is not a plain file (a link, a repository)."""
+    out = {}
+    for row in filter(None, _git(folder, "ls-tree", "-r", "-z", "HEAD", "--", under).split("\0")):
+        about, _, name = row.partition("\t")
+        mode, kind, oid = about.split(" ")
+        out[name] = oid if kind == "blob" and mode in ("100644", "100755") else ""
+    return out
+
+
+def blob_id(data: bytes) -> str:
+    """The id git gives a file holding ``data``. Nothing converts the files' ends or runs a filter on them here, so it is
+    the id of the bytes on disk."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def log(folder: Path) -> list[dict]:

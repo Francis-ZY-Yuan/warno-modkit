@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +83,8 @@ def _file(folder: Path, rel: str) -> Path:
 
 def files(folder: Path) -> dict[str, Path]:
     """Every file under ``code/`` by its path from the Operation's folder, Python's own caches left out. ``CodeError``
-    for a link, or for a repository inside it, whose files the Operation's history would not hold."""
+    for a link, a file with another name elsewhere (a hard link: what it holds is not the Operation's to give), or a
+    repository inside it, whose files the Operation's history would not hold."""
     out: dict[str, Path] = {}
 
     def walk(at: Path) -> None:
@@ -91,6 +92,9 @@ def files(folder: Path) -> dict[str, Path]:
             raise CodeError(f"{at.relative_to(folder).as_posix()} is a link, which could lead out of the Operation's "
                             "folder: put the files themselves there")
         if not at.is_dir():
+            if at.stat().st_nlink > 1:
+                raise CodeError(f"{at.relative_to(folder).as_posix()} is a hard link: the same file has another name "
+                                "outside the Operation's code. Put a copy there")
             out[at.relative_to(folder).as_posix()] = at
             return
         for child in sorted(at.iterdir()):
@@ -108,10 +112,14 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def snapshot(folder: Path) -> dict[str, bytes]:
+    """The bytes of every file under ``code/``, each read once, by its path under ``code/``: what a build runs."""
+    return {rel.removeprefix(f"{CODE}/"): path.read_bytes() for rel, path in files(folder).items()}
+
+
 def digest(folder: Path) -> str:
-    """One hash for the whole of ``code/``, names included."""
-    return _sha(json.dumps({rel: _sha(path.read_bytes()) for rel, path in files(folder).items()},
-                           sort_keys=True).encode())
+    """One hash for the whole of ``code/``, names included (``code_box.seal``)."""
+    return code_box.seal(snapshot(folder))
 
 
 # --------------------------------------------------------------------------- reading, and writing what was applied
@@ -295,31 +303,33 @@ def texts(folder: Path) -> dict[str, dict[str, dict[str, str]]]:
     return out
 
 
-def uncommitted(folder: Path) -> str | None:
-    """Why the newest commit does not hold all of ``code/`` as it is on disk, or None."""
-    if history.edited(folder, CODE):
+def uncommitted(folder: Path, code: Mapping[str, bytes]) -> str | None:
+    """Why the newest commit does not hold exactly ``code`` (a ``snapshot``) under ``code/``, or None."""
+    held = history.blobs(folder, CODE)
+    missing = sorted(f"{CODE}/{rel}" for rel in code if f"{CODE}/{rel}" not in held)
+    if missing and all(rel in files(folder) for rel in missing):
+        return f"git ignores {', '.join(missing)}, so the history would not hold what is built: see the .gitignore"
+    if missing or set(held) != {f"{CODE}/{rel}" for rel in code} or any(
+            held[f"{CODE}/{rel}"] != history.blob_id(data) for rel, data in code.items()):
         return f"{CODE}/ changed while the build started: build again"
-    missing = sorted(set(files(folder)) - history.names(folder, CODE))
-    return f"git ignores {', '.join(missing)}, so the history would not hold what is built: see the .gitignore" \
-        if missing else None
+    return None
 
 
 # --------------------------------------------------------------------------- the build
 
-def _plain(code: dict[str, Path], job: dict, out_dir: Path) -> code_box.Outcome:
+def _plain(code: Mapping[str, bytes], job: dict, out_dir: Path, agreed: str) -> code_box.Outcome:
     """The build where Windows' confinement is not to be had: a process of its own, and no more than that. It has the
     environment that names the stock data, and none of the rest."""
     with tempfile.TemporaryDirectory(prefix="warno-studio-", ignore_cleanup_errors=True) as tmp:
         told, printed, there = Path(tmp) / "result.json", Path(tmp) / "log.txt", Path(tmp) / CODE
-        for rel, source in code.items():
-            (there / rel).parent.mkdir(parents=True, exist_ok=True)
-            (there / rel).write_bytes(source.read_bytes())
+        there.mkdir()
         job = job | {"code": str(there), "out": str(out_dir), "result": str(told)}
         env = {k: v for k, v in os.environ.items() if k in (paths.ENV_EXTRACTED, paths.ENV_GAME_DIR, paths.ENV_DATA,
                                                             paths.ENV_BUILD, "PATH", "HOME", "LANG", "TMPDIR")}
         # -I: nothing is imported from the working folder or PYTHONPATH
         command = [sys.executable, "-I", "-B", "-X", "utf8", "-m", "modkit.studio.code_build", json.dumps(job)]
         in_time = True
+        code_box.lay(code, there, agreed)
         with printed.open("wb") as log:     # a file: a program the package leaves running would hold a pipe open
             try:
                 subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env,
@@ -329,17 +339,21 @@ def _plain(code: dict[str, Path], job: dict, out_dir: Path) -> code_box.Outcome:
         return code_box.Outcome(in_time, code_box.read(printed).splitlines(), code_box.result(told))
 
 
-def run(folder: Path, doc: Any, out_dir: Path) -> BuildResult:
-    """Build the Operation's package into ``out_dir`` in a process of its own, confined where that is possible
-    (``code_box``). This runs the package. The log is what ``modkit.ops.build`` prints, then for a failure the ``FAILED:``
-    line with the file and line of the package it came through."""
+def run(code: Mapping[str, bytes], agreed: str, doc: Any, out_dir: Path) -> BuildResult:
+    """Build the Operation's package from ``code`` (a ``snapshot``, whose ``code_box.seal`` the modder ``agreed`` to)
+    into ``out_dir`` in a process of its own, confined where that is possible (``code_box``). This runs the package, and
+    nothing but those bytes of it. The log is what ``modkit.ops.build`` prints, then for a failure the ``FAILED:`` line
+    with the file and line of the package it came through."""
     made, identity = doc.implementation, doc.identity
-    if bad := problem(folder, made.package):
+    if bad := package_problem(made.package) or (
+            None if f"{made.package}/__init__.py" in code else f"there is no package {CODE}/{made.package} to build"):
         return BuildResult(False, str(out_dir), [f"FAILED: {bad}"])
-    code = {rel.removeprefix(f"{CODE}/"): path for rel, path in files(folder).items()}
     job = {"package": made.package, "content": made.content, "mod_name": identity.mod_folder, "scenario": identity.scenario}
     try:
-        done = code_box.build(code, job, out_dir, BUILD_TIMEOUT_S) if confine.AVAILABLE else _plain(code, job, out_dir)
+        done = code_box.build(code, job, out_dir, BUILD_TIMEOUT_S, agreed) if confine.AVAILABLE else \
+            _plain(code, job, out_dir, agreed)
+    except code_box.NotAgreed as exc:
+        return BuildResult(False, str(out_dir), [f"FAILED: {exc}, so none of it was run: build again"])
     except OSError as exc:
         return BuildResult(False, str(out_dir), [
             f"FAILED: the build could not be confined, so the Operation's code was not run: {exc}"])

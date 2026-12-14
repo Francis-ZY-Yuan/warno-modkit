@@ -74,10 +74,9 @@ class BoxCase(unittest.TestCase):
                       "cmd": os.environ["COMSPEC"], "bytes": 64 << 20}
 
     def build(self, text, timeout=120, **job):
-        source = self.tmp / "op.py"
-        source.write_text(text, encoding="utf-8")
-        return code_box.build({"boxed/__init__.py": source}, {"package": "boxed", "content": "", "mod_name": "Boxed",
-                                                              "scenario": "challenge_Boxed"} | job, self.tmp / "build" / "out", timeout)
+        code = {"boxed/__init__.py": text.encode("utf-8")}
+        return code_box.build(code, {"package": "boxed", "content": "", "mod_name": "Boxed", "scenario": "challenge_Boxed"}
+                              | job, self.tmp / "build" / "out", timeout, code_box.seal(code))
 
 
 def registry_markers(case: unittest.TestCase) -> dict[str, str]:

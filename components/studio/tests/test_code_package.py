@@ -295,7 +295,7 @@ class BuildTest(CodeCase):
         cache.mkdir()
         (cache / "op.pyc").write_bytes(b"x")
         head = self.agreed()["trial"]["head"]
-        self.assertIsNone(code_package.uncommitted(self.folder))
+        self.assertIsNone(code_package.uncommitted(self.folder, code_package.snapshot(self.folder)))
         self.assertEqual(history.names(self.folder, "code"), {"code/mission/__init__.py", "code/mission/op.py"})
         self.assertEqual(history.commit(self.folder, "Nothing new"), history.head(self.folder))
         self.assertTrue(history.same(self.folder, head, "HEAD", "code/mission/op.py"))
@@ -322,7 +322,7 @@ class BuildTest(CodeCase):
         self.http.post(f"{self.url}/patch", json={"patch": [{"op": "add", "path": "/objectives", "value": [
             {"id": "P1", "text": "Take {player:the **village**}"}]}]})
 
-        def run(folder, doc, out):
+        def run(code, agreed, doc, out):
             mod = Path(out) / doc.identity.mod_folder
             mod.mkdir(parents=True, exist_ok=True)
             (mod / "Config.ini").write_text("[Properties]\n")

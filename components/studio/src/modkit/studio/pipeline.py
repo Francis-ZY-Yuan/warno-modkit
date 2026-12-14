@@ -38,7 +38,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from modkit.core import crashdump, gamebuild, install, mods, paths
-from modkit.studio import built, code_package, history, workspace
+from modkit.studio import built, code_box, code_package, history, workspace
 from modkit.studio.design import ADVICE
 from modkit.studio.playsheet import play_sheet, sheet_markdown
 
@@ -527,24 +527,31 @@ class Pipeline:
             return history.head(folder) if as_built else head
 
     def _ready_code(self, op_id: str, run_code: str | None) -> dict | None:
-        """The state of the Operation's code (``code_package.state``; None for a recipe), committed, so that the version
-        the trial names is what is built. ``PipelineError`` unless the modder agreed to run it as it is now: before, or
-        with this request, whose ``run_code`` is the digest they were shown."""
+        """The state of the Operation's code (``code_package.state``; None for a recipe), with ``snapshot``, the bytes the
+        build runs, read once, and ``digest``, theirs. They are committed, and the commit is checked to hold exactly them,
+        so that the version the trial names is what is built. ``PipelineError`` unless the modder agreed to run them:
+        before, or with this request, whose ``run_code`` is the digest they were shown."""
         with self.studio.locks[op_id]:
             folder = workspace.op_dir(op_id)
             made = self.studio.load(op_id)[0].implementation
             code = code_package.state(op_id, folder, made)
             if code is None or code["problem"]:
                 return code
-            if run_code == code["digest"]:
+            try:
+                snapshot = code_package.snapshot(folder)
+            except (code_package.CodeError, OSError) as exc:
+                return code | {"problem": str(exc)}
+            mark = code_box.seal(snapshot)
+            if run_code == mark:
                 code_package.approve(op_id, run_code)
-            elif not code["approved"]:
+            elif not code_package.approved(op_id, mark):
                 raise PipelineError(
-                    f"building runs this Operation's own program on your computer ({len(code['files'])} files in "
+                    f"building runs this Operation's own program on your computer ({len(snapshot)} files in "
                     f"{code_package.CODE}/), and it is new or has changed since you last agreed to that: look at it, then "
                     "confirm the build")
             self._commit(op_id, "Edits made outside the studio")
-            return code | {"problem": code_package.uncommitted(folder)}
+            return code | {"digest": mark, "approved": True, "snapshot": snapshot,
+                           "problem": code_package.uncommitted(folder, snapshot)}
 
     def build(self, op_id: str, run_code: str | None = None) -> dict:
         """Build the document as it is now. ``run_code``: see ``_ready_code``."""
@@ -561,7 +568,7 @@ class Pipeline:
             lines = [f"FAILED: {c['message']}" for c in bad]
             if passed:
                 try:
-                    done = code_package.run(workspace.op_dir(op_id), doc, self._out(op_id)) if code else \
+                    done = code_package.run(code["snapshot"], code["digest"], doc, self._out(op_id)) if code else \
                         studio.compiler.build(doc, self._out(op_id))
                     passed, lines, stamp = done.ok, list(done.log), getattr(done, "game_build", None)
                 except Exception as exc:   # a document that does not build is an answer, not a server fault
