@@ -34,6 +34,8 @@ flowchart LR
 The Studio must stay running while the AI works: the MCP server holds no data, and only forwards to the Studio's page on
 your own computer. If you start the Studio with `--port N`, the MCP server needs `--port N` too.
 
+![The top bar says AI connected; Connect an AI names the agent that used the Studio in the last few minutes](/docs/screenshots/studio-ai-connected.jpg)
+
 ## How you and the AI work together
 
 ```mermaid
@@ -65,6 +67,10 @@ sequenceDiagram
 - **Where to start.** `get_workflow` gives the eight steps below, each `empty`, `started`, `ready` or `problems`, with
   the reason. The AI is told to work on the first step that is not ready, unless you ask for another.
 
+![A comment pinned on the counter-attack's deadline, and the AI's answer in its thread](/docs/screenshots/studio-comment-thread.jpg)
+
+*A comment you pinned on a deadline, and the AI's reply: it proposed a change rather than make one.*
+
 ## The eight steps
 
 ```mermaid
@@ -87,6 +93,8 @@ step and are not repeated.
 | Done | the intent and at least one goal |
 | Stumbling block | a brief in words only. What the AI is not told, it chooses itself; in the trials a starting economy left out of the brief came back different every run |
 
+![Step 1, Brief: intent, goals, non-goals, anti-goals and risks of a demo Operation](/docs/screenshots/studio-brief.jpg)
+
 ### 2. Map and zones
 
 | | |
@@ -96,6 +104,11 @@ step and are not repeated.
 | Done | at least one zone, or a cut of the map |
 | Stumbling block | a place you named but never showed. The AI is told never to guess one and to ask for all of them at once; **Places** on this step lists the names in your design that have no place yet. Answer each, or say it is not on this map |
 
+![Step 2, Map and zones, with the Picture layer off: the playable area, zones, points, arrivals and an arrow of the plan](/docs/screenshots/studio-map-no-picture.jpg)
+
+*With the Picture layer off the map is a grid with its coordinates, as it is when the Studio cannot read the map picture
+from your install (the page then says so). With your install configured, the game's map picture lies under it.*
+
 ### 3. Phases and objectives
 
 | | |
@@ -104,6 +117,8 @@ step and are not repeated.
 | AI | `propose_change` on `/phases`, `/objectives`, `/endings`, `/marks`, `/difficulty`, `/economy`, after `run_checks` on the same patch |
 | Done | at least one phase, one objective and one ending |
 | Stumbling block | applying a proposal unread. Open it first: its phases and the changed lines are shown before Apply. Advice on the design never stops a build |
+
+![Step 3, Phases and objectives: a proposal from the AI, opened to show each line it changes, struck through and new](/docs/screenshots/studio-proposal.jpg)
 
 ### 4. Forces and deck
 
@@ -123,6 +138,8 @@ step and are not repeated.
 | Done | texts written, none missing in any language |
 | Stumbling block | an Operation written as code keeps the texts a new Operation starts with: the step says so, and the mod's texts are its package's own. For another language, see the `warno-localization` skill |
 
+![Step 5, Presentation, with the page in Simplified Chinese: each text in US English and Simplified Chinese](/docs/screenshots/studio-presentation-zh.jpg)
+
 ### 6. Implementation
 
 ```mermaid
@@ -137,6 +154,8 @@ flowchart TD
 | AI | for code: `list_library`, `read_library`, `search_library` (the guides, the toolkit's functions, the smallest probe and Twin Strike as worked examples), `search_knowledge`, `read_knowledge`, then `list_code`, `read_code`, `propose_code`. The checks on a code proposal read the code without running it |
 | Done | the recipe chosen, or a package named |
 | Stumbling block | code that reads `operation.json`: a build does not give it the document, so the values and texts it needs belong in the package. The AI is told so; a trial build still failed on it once |
+
+![Step 6, Implementation: Code chosen, the package the AI writes, and what it must provide](/docs/screenshots/studio-implementation.jpg)
 
 ### 7. Build and trial
 
@@ -160,6 +179,10 @@ changed since you last agreed, whoever changed it. Run it only if you trust who 
 code runs confined; what that covers, and what it does not (it can still put anything into the mod and its log, and can
 claim a check passed), is in [the README](README.md#an-operation-written-as-code). On any other system nothing confines
 it, and the question says so.
+
+![Step 7: before building, the Studio lists the Operation's code file and asks; under it, a trial whose build failed and why](/docs/screenshots/studio-build-consent.jpg)
+
+*The question before a build runs new code, and a failed trial build: the failing gate names what to do.*
 
 ### 8. Ship
 

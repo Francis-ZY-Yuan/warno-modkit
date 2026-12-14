@@ -11,6 +11,15 @@ It reads the map pictures, the unit database and the units' names and card pictu
 step. [What two blind trials showed](trials.md): agents with only its tools built two known Operations that pass
 every gate. Operations made in the Studio have been built and gated, never played.
 
+| | |
+| --- | --- |
+| ![The Brief step of a demo Operation, with the eight steps along the top](/docs/screenshots/studio-brief.jpg) | ![A proposal from the connected AI, opened to show each line it changes](/docs/screenshots/studio-proposal.jpg) |
+| The eight steps along the top, here at the Brief | An AI's proposal, read line by line before Apply |
+| ![Before a build runs an Operation's own code, the studio lists the file and asks](/docs/screenshots/studio-build-consent.jpg) | ![History: every change, by hand or by the AI, each restorable](/docs/screenshots/studio-history.jpg) |
+| A build asks before it runs new code; a failed build says why | History: every change is a commit, restorable |
+
+The pictures show an invented demo Operation. [The guide](guide.md) has a picture of each step.
+
 ## Start
 
 You need Windows, WARNO, [git](https://git-scm.com) (each Operation's history is a git repository) and Python 3.14.
@@ -69,6 +78,8 @@ Press Comment in the top bar, or the `c` key, and click anything: a point on the
 note and press Enter. The notes stay pinned where you put them, can be edited, resolved or deleted, and are kept in
 `comments.jsonl` in the workspace folder, one JSON object per line. An agent you [connected](#connect-an-ai) reads them
 and replies; to any other assistant, give that path (the list of comments has a Copy path button). Press `c` again to go back to editing.
+
+![A comment pinned on a deadline, and the connected AI's reply in its thread](/docs/screenshots/studio-comment-thread.jpg)
 
 ## Connect an AI
 
@@ -147,6 +158,8 @@ document's `identity.mod_folder` and `identity.scenario`.
 that covers and does not is below; still, build only code you or someone you trust wrote, and read what an AI proposes.
 
 - It runs only when you press Build, in a process of its own, never when an Operation is opened, imported or checked or a proposal is applied.
+- The studio's git runs nothing an Operation's history names: no hooks, filters, diff programs, aliases or settings of its own.
+  A history made elsewhere that sets more than the studio writes is not opened until those settings are removed.
 - Build lists the files and asks before it runs new or changed code, whoever changed it.
 - Code reached through a link, or that the Operation's history does not hold, is not built.
 
@@ -211,6 +224,8 @@ read from your install; its Chinese keeps the units' English names and translate
 
 **The Chinese has not been reviewed by a native reader.** Its game terms follow the game's own labels and the
 `warno-localization` skill; everything else is the studio's own wording. Corrections are welcome in `web/i18n/*zh-Hans.json`.
+
+![The Presentation step with the page in Simplified Chinese](/docs/screenshots/studio-presentation-zh.jpg)
 
 These stay in English: what the gates of `warno-core` and `warno-ops` print, errors of Python, git and Windows, your AI's
 words, the knowledge records, and what you wrote yourself. An entry of the history keeps the language it was made in.

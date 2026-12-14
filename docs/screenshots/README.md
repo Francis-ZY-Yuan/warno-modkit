@@ -2,7 +2,8 @@
 
 These are pictures of mods made with this toolkit: in-game pictures, and the example Operations' authoring pages
 (design schematics drawn over the game's own map pictures). WARNO's art in them belongs to Eugen Systems; they are
-here only to show what the toolkit makes. See [NOTICE](../../NOTICE).
+here only to show what the toolkit makes. See [NOTICE](../../NOTICE). The folder also holds the toolkit's own screens:
+WARNO Studio (`components/studio`), shown with an invented demo Operation.
 
 The rule, enforced by the hygiene gate: each file is a JPEG, under 512 KiB, with no metadata (no Exif, XMP, IPTC or
 comment segment), and is listed below with a one-line caption. Commit a picture and its line together.
@@ -33,3 +34,16 @@ illustration; not affiliated with or endorsed by Eugen Systems.
 - `twin-strike-workshop-03-fire-boxes.jpg`: Twin Strike's Workshop gallery, 3: the US task force counter-attacks into the fire boxes (build 210942).
 - `twin-strike-workshop-04-nuclear-release.jpg`: Twin Strike's Workshop gallery, 4: Front's nuclear release dialog (build 210942).
 - `twin-strike-workshop-05-after-the-strike.jpg`: Twin Strike's Workshop gallery, 5: the second battalion after the strike, stunned under the smoke (build 210942).
+
+The studio pictures below show the studio's own screens with an invented demo Operation, Operation Example, and no
+game imagery: no map picture, unit picture or game text.
+
+- `studio-brief.jpg`: WARNO Studio, step 1, Brief: the demo Operation's intent, goals, non-goals, anti-goal and risk, with the eight steps along the top.
+- `studio-map-no-picture.jpg`: WARNO Studio, step 2, Map and zones, with the Picture layer off: the demo's playable area, zones, points, arrivals and the first wave's arrow on the map's grid.
+- `studio-proposal.jpg`: WARNO Studio, step 3, Phases and objectives: a proposal from the connected AI, opened to show each line it changes, before Apply.
+- `studio-comment-thread.jpg`: WARNO Studio: a comment pinned on the counter-attack's deadline, and the connected AI's reply in its thread.
+- `studio-ai-connected.jpg`: WARNO Studio's top bar: AI connected, and Connect an AI saying which agent used the studio in the last few minutes.
+- `studio-presentation-zh.jpg`: WARNO Studio in Simplified Chinese, step 5, Presentation: the demo's texts in US English and Simplified Chinese.
+- `studio-implementation.jpg`: WARNO Studio, step 6, Implementation: the demo Operation moved to code, a Python package its AI wrote.
+- `studio-build-consent.jpg`: WARNO Studio, step 7, Build and trial: before a build runs the Operation's own code, the studio lists the file and asks; under it, trial 1's failed build and why.
+- `studio-history.jpg`: WARNO Studio's History: every change, newest first, by hand or by the AI (`ai:mcp`), each one restorable.

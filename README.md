@@ -60,6 +60,8 @@ you apply or discard. [Its README](components/studio/README.md) says how to star
 Operations made through the Studio have been built and passed every gate, and none has been played yet
 ([two blind trials](components/studio/trials.md)).
 
+[![WARNO Studio: a proposal from the connected AI, opened to show each line it changes before Apply](docs/screenshots/studio-proposal.jpg)](components/studio/README.md)
+
 ### Skills
 
 | Skill | Plugin | Use it to |
