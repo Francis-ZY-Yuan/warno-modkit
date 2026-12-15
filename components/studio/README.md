@@ -24,16 +24,21 @@ The pictures show an invented demo Operation, and some a copy of the example Twi
 ## Start
 
 You need Windows, WARNO, [git](https://git-scm.com) (each Operation's history is a git repository) and Python 3.14.
-From a checkout of this repository:
+Make a venv in your project folder, install the three packages into it, core first, and start the studio with that
+venv's Python:
 
 ```
 py -3.14 -m venv .venv
-.venv/Scripts/python -m pip install -e components/core -e components/ops -e components/studio
+.venv/Scripts/python -m pip install "<core>" "<ops>" "<studio>"
 .venv/Scripts/python -m modkit.studio
 ```
 
-With the Claude Code plugins instead of a checkout, `warno-setup` installs the studio with the other packages (its step
-2), and the `warno-studio` skill starts it.
+- **With the Claude Code plugins**, `<core>`, `<ops>` and `<studio>` are the plugins' folders: `claude plugin list
+  --json` gives each `warno-*` plugin's `installPath`. Name all three in one command, so that each package comes from
+  its plugin's folder and pip fetches only the other dependencies; run it again after a plugin update. This is
+  `warno-setup`'s step 2, and the `warno-studio` skill starts the studio.
+- **From a checkout of this repository**, install them editable instead: `.venv/Scripts/python -m pip install -e
+  components/core -e components/ops -e components/studio`.
 
 The `warno-setup` skill points the toolkit at your install; until then the studio starts, and says what is missing.
 It opens http://127.0.0.1:8765/ in your browser (`--port N`, `--no-browser`) with a key in the address, and stops with
@@ -44,7 +49,8 @@ meanwhile.
 
 Your Operations are in the `studio` folder beside the toolkit's build folder, or in `warno-studio` beside the checkout
 when the build folder is inside one; the terminal prints which. Set `MODKIT_STUDIO_HOME` to choose another folder,
-outside the checkout.
+outside the checkout. A build of an Operation [written as code](#an-operation-written-as-code) also keeps a copy of
+Python, the kit and the stock files it reads in `%LOCALAPPDATA%\modkit-studio`.
 
 ### Who can reach it
 
@@ -159,7 +165,7 @@ modkit.studio.mcp_server` in the project folder, so start Claude Code there, aft
 on the default port, 8765, and takes no `--port`. When your venv is elsewhere or the studio runs on another port, turn
 the plugin's server off in `/mcp` and add your own, as below, with `--port N`.
 
-**Any other way**, use the full path to the Python of your `.venv`. **Connect an AI** in the page's top bar gives these
+**Any other way**, use the full path to the Python of the venv that holds the install (either install above). **Connect an AI** in the page's top bar gives these
 ready to copy, with the port the studio runs on:
 
 - **Claude Desktop:** Settings, Developer, Edit Config. Add this to `claude_desktop_config.json`, then quit and reopen
@@ -169,7 +175,7 @@ ready to copy, with the port the studio runs on:
   {
     "mcpServers": {
       "warno-studio": {
-        "command": "<checkout>\\.venv\\Scripts\\python.exe",
+        "command": "<venv>\\Scripts\\python.exe",
         "args": ["-m", "modkit.studio.mcp_server"]
       }
     }
@@ -179,7 +185,7 @@ ready to copy, with the port the studio runs on:
 - **Claude Code without the plugin's server:**
 
   ```
-  claude mcp add --transport stdio warno-studio -- "<checkout>/.venv/Scripts/python.exe" -m modkit.studio.mcp_server
+  claude mcp add --transport stdio warno-studio -- "<venv>/Scripts/python.exe" -m modkit.studio.mcp_server
   ```
 
 Other MCP hosts take the same command and arguments. If you start the studio with `--port N`, add `"--port", "N"` to the
@@ -259,7 +265,8 @@ It is **not** kept from these:
   The studio takes from the mod folder only the kinds of file a mod holds (`.ndf`, `.ini`, `.dat`, `.tgv`, `.csv` and
   pictures), so nothing that runs is installed or shared, and beside it only text, tables and pictures. A build that
   leaves anything else in the mod, a file over 64 MB, or more than 256 MB or 1000 files in all fails, and nothing is
-  taken. (Twin Strike's build is 15 files, 4.6 MB.)
+  taken. (Twin Strike's build hands back 15 files, 4.6 MB in all: its mod folder, 5 files and 0.9 MB, which is what
+  the Build step counts, and beside it the build's dumps and plain files.)
 - **It can lie about its own build.** The gates run in the same program as the code, so code written to deceive could report
   a gate as passed. The check beside your other mods, before an install, runs outside it.
 - **It can read the files every program on the computer may read**: Windows' own, the settings for the whole computer, and
@@ -271,8 +278,8 @@ It is **not** kept from these:
   disk while it runs.
 - A hole in Windows itself.
 
-For this the studio keeps copies of Python, the kit and the stock data the gates read in `modkit-studio` in
-your local application data (`%LOCALAPPDATA%`), about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
+For this the studio keeps copies of Python, the kit and the stock data the gates read in
+`%LOCALAPPDATA%\modkit-studio`, about 200 MB, made before the first such build; you may delete the folder at any time. The permissions of your own folders
 are not changed. If the confinement cannot be set up, the code is not run and the build says so: the studio makes the
 process stopped, checks that Windows put it in the container and the job, and only then lets it start. One such build
 runs at a time for each Windows user, whichever session started it. On a system other than Windows there is none, and
