@@ -8,6 +8,7 @@ checkout, and a ``MODKIT_STUDIO_HOME`` inside one is refused.
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -138,6 +139,39 @@ def create(name: str, map_id: str, opdoc=None) -> str:
         opdoc.save(doc, folder / DOC_NAME)
         history.init(folder)
         history.commit(folder, f"Create {' '.join(name.split())}", history.HAND)
+    except BaseException:
+        _remove(folder)
+        raise
+    return folder.name
+
+
+def _place(folder: Path, rel: str) -> Path:
+    """Where ``rel`` (``operation.json``, or a ``/``-separated path under ``code/``) goes in ``folder``; ValueError for
+    any other path, or for a name that could lead out of the folder or that the history keeps no file under."""
+    parts = rel.split("/")
+    if rel != DOC_NAME and (len(parts) < 3 or parts[0] != "code"):
+        raise ValueError(f"{rel!r}: a copy holds {DOC_NAME} and files under code/<package>/ only")
+    for part in parts:
+        if not part or part.startswith(".") or ":" in part or "\\" in part or ntpath.isreserved(part) \
+                or part.lower() == "__pycache__" or not part.isprintable():
+            raise ValueError(f"{rel!r}: {part!r} is not a name for a file or folder here")
+    return folder.joinpath(*parts)
+
+
+def create_from(name: str, files: dict[str, bytes], message: str) -> str:
+    """A new Operation holding ``files`` (by path from its folder, ``operation.json`` among them: a copy of a worked
+    example) with its first commit, ``message``; returns its id. A refused path leaves nothing behind."""
+    if DOC_NAME not in files:
+        raise ValueError(f"a copy needs its {DOC_NAME}")
+    folder = _claim(name)
+    try:
+        for rel, data in sorted(files.items()):
+            path = _place(folder, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "xb") as out:     # never over a file already written: two paths may not name one file
+                out.write(data)
+        history.init(folder)
+        history.commit(folder, message, history.HAND)
     except BaseException:
         _remove(folder)
         raise

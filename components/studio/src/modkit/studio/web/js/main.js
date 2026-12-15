@@ -90,7 +90,7 @@ const load = async (key, request) => {
 addEventListener('hashchange', () => route().catch(fail));
 addEventListener('resize', () => update());
 setUpGrip($('grip'));
-await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), loadCommand()]);
+await Promise.all([load('status', api.status), load('maps', api.maps), load('ops', api.ops), load('examples', api.examples), loadCommand()]);
 route().catch(fail);
 keepLooking();
 watchLoop();

@@ -102,7 +102,7 @@ blows are battalion-level. A scale knob (6.4) moves them.
 
 **Named places.** All are in minimap px of the full map (768 × 768). One px is 2,560 world units, the same scale as
 Geisa: 1 px ≈ 34.8 GRU at `shapes.GRU_WORLD`. The zones are exact. Everything else was read off the satellite picture
-by eye, then checked on the Minimap's roads and the satellite picture: `twinstrike/map.py` gives each place its reason,
+by eye, then checked on the Minimap's roads and the satellite picture: `code/twinstrike/map.py` gives each place its reason,
 and those that were off moved at most 20 px.
 
 | Name | px | Role |
@@ -335,7 +335,7 @@ launches:
   effects, 7 of them black smoke; this one launches 19.
 The napalm binder (`fx_binder_fire_Napalm_Lourd`) declares three parameters; it is not used.
 
-**The fog: a lift, off by default** (`STRIKE_FOG_LIFT` in `twinstrike/op.py`). Switched on, the fog goes off as the
+**The fog: a lift, off by default** (`STRIKE_FOG_LIFT` in `code/twinstrike/op.py`). Switched on, the fog goes off as the
 camera starts (0:25) and back on as it hands control back (0:40), map-wide (`TGDDescriptorFow`) [[fog-switch]]. The
 probe's play showed the switch lift the fog; it did not show the fog come back, and no stock script switches it. So
 the build leaves it off: the zone lies in fog for the player, and the camera and the effects show the strike through
@@ -585,7 +585,7 @@ points given are the start, the grant and one income tick a minute after the fal
     the camera sat on the ground [[2026-11-11-twin-strike-opening-camera]].
   - `TS_Strike`, the strike's shot (5.6): one key over ASSEMBLY, flown from the player's camera in 4 s and held 11 s
     ◐ [[camera-shot-from-current-position]]; the camera gate holds it too.
-- **Text.** English and Simplified Chinese (`twinstrike/strings.toml`, its terms in `terms.toml`). The Chinese was
+- **Text.** English and Simplified Chinese (`code/twinstrike/strings.toml`, its terms in `terms.toml`). The Chinese was
   reviewed by a native reader, all but the deck's page and platoon names, the reserve's unlock and the briefing's later
   edit (the reserve's Su-24Ms and Buks, and the cuts that made room for them), written since; none of it has been seen
   in a Chinese play.
@@ -630,7 +630,7 @@ points given are the start, the grant and one income tick a minute after the fal
    so this is a refactor task of its own, before the example. Open Door and the probes must build byte-identical
    before and after.
 4. **The example** `components/ops/examples/twin-strike/`:
-   - a `twinstrike/` package with its own `forces.py`, `map.py`, `strings.py` and `op.py`;
+   - a `code/twinstrike/` package with its own `forces.py`, `map.py`, `strings.py` and `op.py`;
    - a `build.py`;
    - its README and play sheet;
    - extra gates as Open Door has: `units`, `no-template-name`, `grid` and `zone-layout`.

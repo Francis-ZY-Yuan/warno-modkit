@@ -43,7 +43,7 @@ class LazyPaths(unittest.TestCase):
                 import runpy, sys
                 from modkit.core import paths
                 paths._code_dirs = lambda: []          # only the working folder (empty) is searched
-                sys.path.insert(0, {str(OPEN_DOOR)!r})
+                sys.path.insert(0, {str(OPEN_DOOR / "code")!r})
                 import opendoor, opendoor.forces, opendoor.map, opendoor.op, opendoor.profile
                 sys.argv = ["build.py", "--content", "op", "--out", {out!r}]
                 runpy.run_path({str(OPEN_DOOR / "build.py")!r}, run_name="__main__")

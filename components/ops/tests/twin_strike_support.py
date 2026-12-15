@@ -21,7 +21,7 @@ from typing import NamedTuple
 
 COMPONENT = Path(__file__).resolve().parents[1]   # the ops component: its tests/, examples/, src/, ...
 TWIN_STRIKE = COMPONENT / "examples" / "twin-strike"
-sys.path.insert(0, str(TWIN_STRIKE))
+sys.path.insert(0, str(TWIN_STRIKE / "code"))
 
 from modkit.core import paths  # noqa: E402
 from modkit.ops import LIST_DICS  # noqa: E402

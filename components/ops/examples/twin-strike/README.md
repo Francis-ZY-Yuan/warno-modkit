@@ -47,7 +47,7 @@ Strike its own menu order, `OrderToChainMission` derived from its scenario GUID
 (`modkit.ops.leveldesign.derived_menu_order`) [[content-identity-unique]].
 
 Its Operations menu reads as a stock Operation's: a dated briefing in four numbered points, the forces line, the
-background under the title and the two outcome texts, each in stock's form and length (`twinstrike/strings.toml`), under
+background under the title and the two outcome texts, each in stock's form and length (`code/twinstrike/strings.toml`), under
 the emblems of RedJuggernaut, the 79th Guards Tank Division's stock Operation (`profile.MENU_ART`, the toolkit's
 `OpProfile.menu_art`). The map picture is its own card, generated at build time from Survivors'
 (`modkit.ops.menuart`): retitled TWIN STRIKE, the cut of Twin Cities in place of Survivors' map, and on it the
@@ -86,7 +86,7 @@ folder (the `warno-setup` skill). Nothing is read from either until a build runs
 `FAILED:` line naming `warno-setup` and exits 1.
 
 Every gate of `modkit.ops.build` runs before anything is written (the end funnel and the script-effects gate among
-them), and every written pack is read back. Twin Strike adds six extra gates (`twinstrike/profile.py`):
+them), and every written pack is read back. Twin Strike adds six extra gates (`code/twinstrike/profile.py`):
 
 | Gate | What it holds |
 |---|---|
@@ -113,7 +113,7 @@ a trial (the `warno-record-finding` skill).
 
 **On the Workshop:** Twin Strike is item
 [3838528915](https://steamcommunity.com/sharedfiles/filedetails/?id=3838528915), and `WORKSHOP_ID` in
-`twinstrike/profile.py` holds that ID, so every build writes it into `Config.ini`. The upload writes the ID into the
+`code/twinstrike/profile.py` holds that ID, so every build writes it into `Config.ini`. The upload writes the ID into the
 installed `Config.ini` only: a build that wrote `ID = 0` would reset it on the next reinstall, and the next upload would
 create a second Workshop item instead of updating this one. (The share installer also keeps an installed non-zero ID
 over a build's 0, and refuses a build with a different non-zero one.) What the first upload did to the installed files
@@ -184,7 +184,7 @@ fireball, and the rest is left reeling for you to finish.
     complete at 9 left with "The second battalion is broken"? Did the survivors fight back when you went in?
 
 *Optional, a second run with the fog lift* (off by default: the probe saw the fog lift, not come back). Set
-`STRIKE_FOG_LIFT = True` in `twinstrike/op.py`, rebuild and reinstall. Did the fog lift as the camera flew in (every
+`STRIKE_FOG_LIFT = True` in `code/twinstrike/op.py`, rebuild and reinstall. Did the fog lift as the camera flew in (every
 NATO unit showing, the division's guns too), and did it come back when control returned at 0:40?
 
 **The end** (after a strike: once the second battalion is broken, HOLD ON counts down from 5:00 on the village and in
@@ -241,18 +241,22 @@ left)
 
 ## Layout
 
+- `operation.json`: the Operation document, the shape the Studio makes: the identity, the design (brief, phases,
+  objectives, endings, the marks on the map) and `implementation`, which names the package in `code/`. The
+  Studio's start screen opens a copy of it (Examples, Open a copy), and
+  `python -m modkit.ops.storyboard components/ops/examples/twin-strike` draws its design page
 - `build.py`: the command line (`modkit.ops.build.cli` over Twin Strike's profile and `CONTENTS`)
-- `twinstrike/profile.py`: the identity and the profile (Survivors on the cut, the Soviet-player camps, the re-keying,
+- `code/twinstrike/profile.py`: the identity and the profile (Survivors on the cut, the Soviet-player camps, the re-keying,
   the extra gates, the review picture)
-- `twinstrike/map.py`: the cut, the named places, the zones, the arrivals, the FOBs and the opening camera;
+- `code/twinstrike/map.py`: the cut, the named places, the zones, the arrivals, the FOBs and the opening camera;
   `python -m twinstrike.map overlay OUT.png` draws them on Twin Cities' Preview
-- `twinstrike/forces.py`: the player's deck (its pages, platoons and cards, the reserve pages, the command units, the
+- `code/twinstrike/forces.py`: the player's deck (its pages, platoons and cards, the reserve pages, the command units, the
   stock-names fallback), the force tables, the scale knob and the share thresholds
-- `twinstrike/strings.toml`: the string table, English and Simplified Chinese side by side: one section per token, one
+- `code/twinstrike/strings.toml`: the string table, English and Simplified Chinese side by side: one section per token, one
   key per language (`modkit.ops.strings.load`); the deck's page and platoon names among them
-- `twinstrike/terms.toml`: the Chinese term table, each term's text and its source (`warno-localization`)
-- `twinstrike/strings.py`: where the two tables are, each dialog's two stock buttons, and which dictionaries ship
-- `twinstrike/op.py`: the mission: its items, its beats (the five phases, the losses, the fires, the strike, the
+- `code/twinstrike/terms.toml`: the Chinese term table, each term's text and its source (`warno-localization`)
+- `code/twinstrike/strings.py`: where the two tables are, each dialog's two stock buttons, and which dictionaries ship
+- `code/twinstrike/op.py`: the mission: its items, its beats (the five phases, the losses, the fires, the strike, the
   difficulty and the end funnel), its script (`modkit.ops.mission.script_frame`) and its content
 
 The tests are `components/ops/tests/test_twin_strike_*.py`, with `twin_strike_support.py` (which holds a step model of

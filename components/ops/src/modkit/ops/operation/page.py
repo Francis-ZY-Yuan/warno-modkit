@@ -293,6 +293,12 @@ class _OwnZones(storyboard.StockSource):
         return dataclasses.replace(layout, deployment=(), command=layout.command if self._named else ())
 
 
+def stock_source(doc: OpDoc, spec: storyboard.Spec) -> storyboard.StockSource:
+    """Where the page of ``doc`` (its storyboard ``spec``) reads the map from: the stock layout's own zones too when
+    ``page.stock_zones`` says so, else only the command zones the spec names."""
+    return storyboard.StockSource() if doc.page.stock_zones else _OwnZones(bool(spec.map.command_zones))
+
+
 def problem(doc: OpDoc) -> str | None:
     """Why no authoring page can be made from a started design, whatever the install holds; None when one can."""
     if not started(doc):
@@ -308,7 +314,7 @@ def authoring_page(doc: OpDoc, in_mod: dict | None = None, called: Callable[[str
     """The design as one HTML page with the map's pictures in it. They are the game's own, read from the modder's
     install: the page is for them, not for a repository."""
     spec = storyboard.Spec.read(to_storyboard(doc, in_mod, called))
-    source = storyboard.StockSource() if doc.page.stock_zones else _OwnZones(bool(spec.map.command_zones))
+    source = stock_source(doc, spec)
     with tempfile.TemporaryDirectory() as tmp:
         storyboard.generate(spec, tmp, source)
         page = (Path(tmp) / storyboard.PAGE).read_text(encoding="utf-8")

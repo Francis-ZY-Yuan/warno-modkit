@@ -25,6 +25,6 @@ stall; the objective panel's states were not read.
 - Trials: [2026-11-04-lifecycle-survey](../trials/2026-11-04-lifecycle-survey.md), [2026-11-06-probe2-play-run-a](../trials/2026-11-06-probe2-play-run-a.md)
 - Gates: [`modkit.ops.gates.check_never_finishing`](../../src/modkit/ops/gates.py)
 - Skills: [`components/ops/skills/warno-new-operation/references/script-recipes.md`](../../skills/warno-new-operation/references/script-recipes.md)
-- Examples: [`components/ops/examples/open-door/README.md`](../../examples/open-door/README.md), [`components/ops/examples/open-door/opendoor/op.py`](../../examples/open-door/opendoor/op.py), [`components/ops/examples/probes/README.md`](../../examples/probes/README.md)
+- Examples: [`components/ops/examples/open-door/README.md`](../../examples/open-door/README.md), [`components/ops/examples/open-door/code/opendoor/op.py`](../../examples/open-door/code/opendoor/op.py), [`components/ops/examples/probes/README.md`](../../examples/probes/README.md)
 - Records: [script-container-semantics](script-container-semantics.md)
 <!-- referenced-by:end -->

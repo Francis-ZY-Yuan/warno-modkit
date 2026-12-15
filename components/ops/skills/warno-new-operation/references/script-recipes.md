@@ -12,7 +12,7 @@ anything else is short of that ([[no-stock-precedent-is-untested]]). Example pat
 
 - **Main.** SetDeck per camp, hide the HUD, LoadingDone, restore the HUD, then one Simultaneous of the load beats,
   the player group's refresh loop and the battle (wait for "Launch battle", then every timed beat).
-  `mission.script_frame` builds it around your beats; `open-door/opendoor/op.py`'s `script` shows the call.
+  `mission.script_frame` builds it around your beats; `open-door/code/opendoor/op.py`'s `script` shows the call.
   `hold_script` (`probes/empty.py`) is the smallest working frame.
 - **Beats.** `shapes.Beat(t, check, build)`: `t=None` runs at load, beside the deployment phase; a number runs that
   many seconds after the launch, as the last node of its own `Sequential[wait t, beat]`. One stalled beat then can't

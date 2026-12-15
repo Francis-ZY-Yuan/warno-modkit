@@ -69,6 +69,8 @@ export const proposals = id => call('GET', `${op(id)}/ai/proposals`);
 export const applyProposal = (id, pid) => call('POST', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}/apply`);
 export const discardProposal = (id, pid) => call('DELETE', `${op(id)}/ai/proposals/${encodeURIComponent(pid)}`);
 export const proposedOps = () => call('GET', '/proposed-ops');
+export const examples = () => call('GET', '/examples');
+export const copyExample = id => call('POST', `/examples/${encodeURIComponent(id)}/copy`);
 export const acceptOp = pid => call('POST', `/proposed-ops/${encodeURIComponent(pid)}/accept`);
 export const discardOp = pid => call('DELETE', `/proposed-ops/${encodeURIComponent(pid)}`);
 export const places = id => call('GET', `${op(id)}/places`);

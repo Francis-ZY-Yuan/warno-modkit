@@ -362,6 +362,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None,
     app.include_router(routes_code.router(studio))
     app.include_router(places.router(studio))
     app.include_router(new_ops.router(studio))
+    app.include_router(new_ops.examples_router(studio))
 
     # The modder's comments on the app
 

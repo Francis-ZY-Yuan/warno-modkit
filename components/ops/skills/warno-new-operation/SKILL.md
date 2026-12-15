@@ -72,7 +72,7 @@ base directory; `components/ops/examples/` in a clone):
    ([[dialog-text-takes-no-variables]]). Menu titles stay within 30 UTF-16 units: a toolkit convention, not a game
    limit. Gate 1 holds the tokens in `Content.menu_tokens` to it, so list only the titles there. Open Door and the
    probes list all seven menu tokens; Twin Strike lists its two titles, and its briefing, forces line, background and
-   outcome texts take stock's form and lengths (the briefing past 1,000 units; `twinstrike/strings.toml`). Translate
+   outcome texts take stock's form and lengths (the briefing past 1,000 units; `code/twinstrike/strings.toml`). Translate
    with `warno-localization`.
 8. **Build:** `python build.py --content <name>`. Read the gate lines. A `FAILED:` line is the game's rule, so fix
    the content, never the gate (`warno-gates`). Then pin each rule the mission relies on in a test, as

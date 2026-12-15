@@ -39,7 +39,7 @@ from modkit.ops.zones import (
 )
 
 TWIN_STRIKE = Path(__file__).resolve().parents[1] / "examples" / "twin-strike"
-sys.path.insert(0, str(TWIN_STRIKE))
+sys.path.insert(0, str(TWIN_STRIKE / "code"))
 
 from twinstrike import map as ts_map  # noqa: E402
 

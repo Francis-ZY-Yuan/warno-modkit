@@ -333,6 +333,20 @@ def create_mock() -> FastAPI:
         next(r for r in proposed if r["id"] == pid)["status"] = "discarded"
         return {"ok": True}
 
+    examples = [{"id": "demo-raid", "name": "Operation Demo Raid", "map": "DemoValley", "package": "demoraid",
+                 "summary": "A worked example, written as code."}]
+
+    @app.get("/api/examples")
+    def list_examples():
+        return examples
+
+    @app.post("/api/examples/{example_id}/copy")
+    def copy_example(example_id: str):
+        found = next((e for e in examples if e["id"] == example_id), None)
+        if found is None:
+            return error(f"There is no worked example {example_id}.", 404)
+        return create({"name": found["name"], "map": found["map"]})
+
     @app.get("/api/ops/{op_id}")
     def get_op(op_id: str):
         if op_id not in ops:

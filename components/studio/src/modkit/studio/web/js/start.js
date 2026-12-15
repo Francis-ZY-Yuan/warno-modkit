@@ -1,4 +1,4 @@
-// The start screen: the Operations in the workspace, and a new one.
+// The start screen: the Operations in the workspace, a new one, and a copy of one of the toolkit's worked examples.
 import * as api from './api.js';
 import { h, button, refresh } from './dom.js';
 import { state, update, fail } from './store.js';
@@ -25,6 +25,16 @@ async function imported(event) {
   let spec;
   try { spec = JSON.parse(await file.text()); } catch { fail(new Error(t('start.notJson', { file: file.name }))); return; }
   try { location.hash = encodeURIComponent((await api.importStoryboard(spec)).id); } catch (error) { fail(error); }
+}
+
+// A worked example opens as a copy in the workspace; its code is agreed to before the first build, as any code is.
+async function copied(event, example) {
+  event.target.disabled = true;
+  try {
+    const made = await api.copyExample(example.id);
+    update({ ops: await api.ops() });
+    location.hash = encodeURIComponent(made.id);
+  } catch (error) { event.target.disabled = false; fail(error); }
 }
 
 async function renamed(o) {
@@ -68,7 +78,7 @@ async function answer(event, request) {
   } catch (error) { event.target.disabled = false; fail(error); look(); }
 }
 const proposed = () => (state.newOps ?? []).filter(p => p.status === 'waiting').map(p => h('div', { class: 'prop', 'data-key': `new-op-${p.id}` },
-  h('b', {}, t('start.proposed', { name: p.name })), h('div', {}, t('start.on', { map: p.map })), p.summary && h('div', {}, p.summary), h('div', { class: 'dim' }, nameOf(p.author)),
+  h('b', {}, t(p.example ? 'start.proposedExample' : 'start.proposed', { name: p.name })), h('div', {}, t('start.on', { map: p.map })), p.summary && h('div', {}, p.summary), h('div', { class: 'dim' }, nameOf(p.author)),
   h('div', { class: 'btns' }, button(t('start.createIt'), e => answer(e, () => api.acceptOp(p.id)), 'go', { 'data-key': `accept-${p.id}` }),
     button(t('discard'), e => answer(e, () => api.discardOp(p.id)), '', { 'data-key': `discard-${p.id}` }))));
 
@@ -93,6 +103,10 @@ export function drawStart(el) {
         button(t('rename'), () => renamed(o).catch(fail), 'bare', { 'aria-label': t('start.rename', { name: o.name }) }),
         button(t('delete'), () => deleted(o).catch(fail), 'bare', { 'aria-label': t('start.delete', { name: o.name }) }))))
       : h('p', { class: 'dim' }, t('start.none'))),
+    state.examples?.length > 0 && h('section', { class: 'examples' }, h('h2', {}, t('start.examples')), h('p', { class: 'dim' }, t('start.examples.help')),
+      h('div', { class: 'oplist' }, state.examples.map(e => h('div', { 'data-key': `example-${e.id}` },
+        h('div', { class: 'open' }, sheet(e.map, 'thumb'), h('strong', {}, e.name), h('small', {}, e.summary)),
+        button(t('start.copy'), event => copied(event, e), '', { 'data-key': `copy-${e.id}`, 'aria-label': t('start.copy.label', { name: e.name }) }))))),
     h('div', { class: 'ways' }, h('form', { class: 'newop paper', onsubmit: create }, sheet(map.value, 'sheet'), h('h3', {}, t('start.new')),
       h('label', {}, t('name'), title), h('label', {}, t('map'), map),
       h('button', { name: 'create', class: 'go', disabled: !state.maps.length }, t('start.create'))),

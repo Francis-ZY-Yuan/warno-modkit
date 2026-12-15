@@ -1,6 +1,5 @@
 """Tests for modkit.studio.workflow and modkit.studio.routes_design: the steps of an Operation from brief to ship, its
 authoring page, and a storyboard opened as an Operation. The server, document and checks are real; no test builds."""
-import json
 import os
 import tempfile
 import unittest
@@ -15,7 +14,7 @@ from modkit.studio import workflow, workspace
 from modkit.studio.server import create_app
 from page_client import page
 
-TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "docs" / "storyboard.json"
+TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "operation.json"
 IDS = ["brief", "map", "phases", "forces", "presentation", "implementation", "build", "ship"]
 DESIGN = {"brief": {"intent": "Loud", "goals": ["Short"]},
           "phases": [{"id": "1", "name": "Hold", "ends_when": "Timer", "deadline": "10 min"}],
@@ -110,7 +109,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(self.steps(op)["presentation"]["state"], "ready")
 
     def test_import_twin_strike(self):
-        raw = json.loads(TWIN_STRIKE.read_text(encoding="utf-8"))
+        raw = design_page.to_storyboard(opdoc.load(TWIN_STRIKE))     # the example's design, as a storyboard
         made = self.ok(self.http.post("/api/ops/import-storyboard", json=raw))
         self.assertEqual((made["id"], made["doc"]["identity"]["name"]), ("operation-twin-strike", raw["title"]))
         self.assertEqual(self.ok(self.http.get(f"/api/ops/{made['id']}")), made)

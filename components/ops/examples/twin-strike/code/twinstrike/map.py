@@ -25,7 +25,7 @@ Soviet box and the village, then a snap to its last key, both run right after Lo
 (STRIKE_SHOT), a one-key path the strike flies the camera to from wherever it is. Its paths ship in place of the
 layout's camera paths, held to the camera gate.
 
-`python -m twinstrike.map overlay OUT.png` (from this example's folder) draws every point, the cut, the zones, the
+`python -m twinstrike.map overlay OUT.png` (from this example's code/ folder) draws every point, the cut, the zones, the
 arrivals and the routes on Twin Cities' Preview picture, for review (never committed: it is the game's picture).
 """
 from __future__ import annotations

@@ -10,7 +10,12 @@ from modkit.ops.operation import compile as compiler
 from modkit.ops.operation import page as design_page, doc as opdoc
 from modkit.ops.operation.design import ADVICE
 
-TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "docs" / "storyboard.json"
+TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike"
+
+
+def twin_strike_spec() -> dict:
+    """Twin Strike's storyboard spec, as its operation.json makes it."""
+    return design_page.to_storyboard(opdoc.load(TWIN_STRIKE / "operation.json"))
 
 PHASE = {"id": "1", "name": "Assault", "ends_when": "The village falls", "deadline": "20 min: lost"}
 ENDINGS = [{"id": "w", "kind": "win", "grade": "Victory"}, {"id": "l", "kind": "loss", "grade": "Defeat"}]
@@ -109,7 +114,7 @@ class StoryboardTest(unittest.TestCase):
         return storyboard.Spec.read(design_page.to_storyboard(doc))
 
     def test_twin_strike_comes_back_whole(self):
-        raw = storyboard.load_spec(TWIN_STRIKE)
+        raw = twin_strike_spec()
         before = copy.deepcopy(raw)
         doc = design_page.from_storyboard(raw)
         self.assertEqual(raw, before)
@@ -149,7 +154,7 @@ class StoryboardTest(unittest.TestCase):
         self.assertEqual(spec.marks[0].style, "enemy")
 
     def test_refused_storyboards(self):
-        raw = storyboard.load_spec(TWIN_STRIKE)
+        raw = twin_strike_spec()
         with self.assertRaisesRegex(ValueError, r"^\$\.map\.name"):
             design_page.from_storyboard({**raw, "map": {**raw["map"], "name": "_nowhere"}})
         with self.assertRaisesRegex(ValueError, r"^\$\.marks\[0\]\.kind"):
@@ -162,7 +167,7 @@ class StoryboardTest(unittest.TestCase):
 @paths.skip_unless_extracted("basemaps", "_3x3_TwinCities")
 class PageTest(unittest.TestCase):
     def test_twin_strike_renders_whole(self):
-        doc = design_page.from_storyboard(storyboard.load_spec(TWIN_STRIKE))
+        doc = design_page.from_storyboard(twin_strike_spec())
         page = design_page.authoring_page(doc)
         self.assertEqual(page.count('class="phase"'), 6)
         self.assertEqual(page.count('class="mark k-'), 24)

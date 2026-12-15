@@ -5,7 +5,7 @@ Positions are minimap pixels (768 x 1024): one is 2560 world units on both axes,
 the probes use too, read from the shared table (modkit.ops.maps.GEISA_POINTS), and Open Door's own below. The
 mission's build points (Starts, lane waypoints, the kill zone) are opendoor.op's POINTS_OP, each with its reason.
 
-`python -m opendoor.map overlay OUT.png` (from this example's folder) draws every point and the playable ring on
+`python -m opendoor.map overlay OUT.png` (from this example's code/ folder) draws every point and the playable ring on
 Geisa's Preview picture, for review.
 """
 from __future__ import annotations

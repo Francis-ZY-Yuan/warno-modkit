@@ -567,10 +567,20 @@ class DefaultOutTest(unittest.TestCase):
     def test_the_build_folder_and_the_spec_name(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"MODKIT_BUILD": tmp}):
             self.assertEqual(sb.default_out(os.path.join("x", "sample.json")), Path(tmp) / "storyboard" / "sample")
-            op_spec = os.path.join("examples", "twin-strike", "docs", "storyboard.json")
-            self.assertEqual(sb.default_out(op_spec), Path(tmp) / "storyboard" / "twin-strike")
+            op_spec = os.path.join("my-op", "docs", "storyboard.json")
+            self.assertEqual(sb.default_out(op_spec), Path(tmp) / "storyboard" / "my-op")
             self.assertEqual(sb.default_out(os.path.join("my-op", "storyboard.json")),
                              Path(tmp) / "storyboard" / "my-op")
+
+    def test_an_operation_takes_its_folders_name(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"MODKIT_BUILD": tmp}):
+            folder = Path(tmp, "my-op")
+            folder.mkdir()
+            self.assertEqual(sb.operation_doc(folder), folder / "operation.json")
+            self.assertEqual(sb.operation_doc(folder / "operation.json"), folder / "operation.json")
+            self.assertIsNone(sb.operation_doc(folder / "storyboard.json"))
+            for given in (folder, folder / "operation.json"):
+                self.assertEqual(sb.default_out(given), Path(tmp) / "storyboard" / "my-op")
 
     def test_the_cli_writes_there_without_out(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -91,7 +91,7 @@ class LazyPaths(unittest.TestCase):
                 import runpy, sys
                 from modkit.core import paths
                 paths._code_dirs = lambda: []          # only the working folder (empty) is searched
-                sys.path.insert(0, {str(TWIN_STRIKE)!r})
+                sys.path.insert(0, {str(TWIN_STRIKE / "code")!r})
                 import twinstrike, twinstrike.forces, twinstrike.map, twinstrike.op, twinstrike.profile
                 import twinstrike.strings
                 sys.argv = ["build.py", "--content", "op", "--out", {out!r}]

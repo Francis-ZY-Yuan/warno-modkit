@@ -36,6 +36,6 @@ player must not engage goes in a camp of the player's alliance ([[scripted-fires
 - Trials: [2026-11-11-twin-strike-guns-on-the-edge](../trials/2026-11-11-twin-strike-guns-on-the-edge.md)
 - Gates: [`modkit.ops.gates.check_created_in_zone`](../../src/modkit/ops/gates.py)
 - Skills: [`components/core/skills/warno-launch-triage/SKILL.md`](../../../core/skills/warno-launch-triage/SKILL.md)
-- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md), [`components/ops/examples/twin-strike/twinstrike/map.py`](../../examples/twin-strike/twinstrike/map.py), [`components/ops/examples/twin-strike/twinstrike/op.py`](../../examples/twin-strike/twinstrike/op.py)
+- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/code/twinstrike/map.py`](../../examples/twin-strike/code/twinstrike/map.py), [`components/ops/examples/twin-strike/code/twinstrike/op.py`](../../examples/twin-strike/code/twinstrike/op.py), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md)
 - Records: [2026-11-11-twin-strike-guns-on-the-edge](../trials/2026-11-11-twin-strike-guns-on-the-edge.md), [scripted-fires](scripted-fires.md)
 <!-- referenced-by:end -->

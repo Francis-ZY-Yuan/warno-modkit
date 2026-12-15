@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the twinstrike package beside this file (-I drops it)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "code"))  # code/twinstrike (-I drops it)
 from modkit.ops import build as ops_build  # noqa: E402
 from twinstrike import CONTENTS, forces, profile  # noqa: E402
 

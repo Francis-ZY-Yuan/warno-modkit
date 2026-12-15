@@ -1,4 +1,4 @@
-"""Tests for Twin Strike's forces (examples/twin-strike/twinstrike/forces.py): the force tables, the scale knob and the
+"""Tests for Twin Strike's forces (examples/twin-strike/code/twinstrike/forces.py): the force tables, the scale knob and the
 share thresholds (design 6.2-6.4), and the player's deck (design 6.1).
 
 `Tables`, `Thresholds` and `Deck` need no stock data. `StockDeck` re-reads the experience RedJuggernaut's deck gives

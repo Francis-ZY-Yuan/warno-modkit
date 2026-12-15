@@ -436,6 +436,27 @@ def create_server(http: httpx.Client) -> MCPServer:
         founding.add(made["id"])
         return {k: made[k] for k in ("id", "name", "map", "status")}
 
+    @server.tool(annotations=READS, description="The toolkit's worked examples, each a finished Operation written as code: "
+                 "id, name, map, package and what it is. propose_example offers the modder a copy of one.")
+    def list_examples() -> list[dict[str, Any]]:
+        return api.call("GET", "/examples")
+
+    @server.tool(annotations=PROPOSES, description="Propose a copy of one of list_examples' worked examples as a new "
+                 "Operation: its document and its code. The modder creates or discards it on the studio's start screen, "
+                 "and agrees to its code before the first build, as to any code. Then call wait_for_modder without op, "
+                 "which gives the copy's id.")
+    def propose_example(example: Annotated[str, Field(min_length=1, max_length=80,
+                                                      description="The example's id, from list_examples.")],
+                        summary: Annotated[str, Field(max_length=1000, description="Why, for the modder.")] = "",
+                        ) -> dict[str, Any]:
+        found = next((e for e in api.call("GET", "/examples") if e["id"] == example), None)
+        if found is None:
+            raise ToolError(f"there is no worked example {example!r}: list_examples gives their ids")
+        made = api.call("POST", "/proposed-ops", json={"name": found["name"], "map": found["map"], "summary": summary,
+                                                       "author": AUTHOR, "example": example})
+        founding.add(made["id"])
+        return {k: made[k] for k in ("id", "name", "map", "example", "status")}
+
     def wait_for_operation(seconds: int) -> dict[str, Any]:
         """The answer to what ``propose_operation`` asked: ``operations``, each with the id it got."""
         if not founding:

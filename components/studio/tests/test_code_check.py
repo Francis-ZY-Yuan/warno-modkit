@@ -10,7 +10,7 @@ EXAMPLES = Path(modkit.ops.__file__).parents[3] / "examples"
 
 class CodeCheckTest(unittest.TestCase):
     def test_the_examples_have_no_problem(self):
-        for folder in ("twin-strike/twinstrike", "open-door/opendoor", "probes/probes"):
+        for folder in ("twin-strike/code/twinstrike", "open-door/code/opendoor", "probes/probes"):
             files = {f"code/{p.parent.name}/{p.name}": p.read_text(encoding="utf-8")
                      for p in (EXAMPLES / folder).glob("*.py")}
             self.assertTrue(files)

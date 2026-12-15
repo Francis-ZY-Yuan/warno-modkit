@@ -61,8 +61,10 @@ send requests to. It holds your Operations, runs the code of an Operation writte
 
 ## The page: from brief to ship
 
-The start screen makes a new Operation on a stock map, or opens a `storyboard.json` as one. Along the top of an open
-Operation are its eight steps, each with how far it is and why. Nothing forces the order.
+The start screen makes a new Operation on a stock map, opens a `storyboard.json` as one, or opens a copy of one of the
+worked examples (Examples, Open a copy: Twin Strike and Open Door, written as code, whose code you agree to before their
+first build). An agent can propose that copy too (`propose_example`). Along the top of an open Operation are its eight
+steps, each with how far it is and why. Nothing forces the order.
 
 | | |
 | --- | --- |

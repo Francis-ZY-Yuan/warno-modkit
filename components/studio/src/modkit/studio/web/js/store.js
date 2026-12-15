@@ -17,7 +17,7 @@ export const fresh = () => ({
 // `waiting`, `agent` and `talk` (the comments) are what the server last said: undefined before it answered, null when it
 // has no such route.
 export const state = {
-  ...fresh(), status: null, maps: [], ops: [], agent: undefined, talk: undefined, saving: 0, commenting: false,
+  ...fresh(), status: null, maps: [], ops: [], examples: [], agent: undefined, talk: undefined, saving: 0, commenting: false,
   layers: { Picture: true, 'Playable area': true, Zones: true, Points: true, Units: true, Arrivals: true, Marks: true },
 };
 

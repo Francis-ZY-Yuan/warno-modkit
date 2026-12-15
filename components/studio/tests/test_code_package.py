@@ -5,7 +5,6 @@ same as the one its own build script makes."""
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -389,7 +388,8 @@ class PlaySheetTest(unittest.TestCase):
 @unittest.skipIf(stock.setup_problem(), "no stock data configured")
 class StockTest(CodeCase):
     def test_twin_strike_through_the_studio(self):
-        """The same gate lines and the same mod as its own build script gives, which runs meanwhile."""
+        """A copy of the example, opened on the start screen, builds the same gate lines and the same mod as its own
+        build script gives, which runs meanwhile; its code is agreed to first, as any code is."""
         mock.patch.stopall()
         share_the_box(self)
         own_root = self.tmp / "own"
@@ -402,19 +402,10 @@ class StockTest(CodeCase):
             self.addCleanup(own.wait)
             self.addCleanup(own.kill)
             http = self.http = page(create_app())
-            spec = json.loads((TWIN_STRIKE / "docs" / "storyboard.json").read_text(encoding="utf-8"))
-            self.id = self.good(http.post("/api/ops/import-storyboard", json=spec))["id"]
-            self.url, folder = f"/api/ops/{self.id}", workspace.op_dir(self.id)
-            shutil.copytree(TWIN_STRIKE / "twinstrike", folder / "code" / "twinstrike",
-                            ignore=shutil.ignore_patterns("__pycache__"))
-            self.good(http.post(f"{self.url}/patch", json={"patch": [
-                {"op": "replace", "path": "/implementation/package", "value": "twinstrike"}]}))
-            row, = self.failed(self.agreed())
-            self.assertIn("identity.", row["message"])      # the imported document has a name of its own making
-            self.good(http.post(f"{self.url}/patch", json={"patch": [
-                {"op": "replace", "path": "/identity/mod_folder", "value": "TwinStrike"},
-                {"op": "replace", "path": "/identity/scenario", "value": "challenge_OperationTwinStrike"}]}))
-            state = self.good(self.build())
+            self.id = self.good(http.post("/api/examples/twin-strike/copy"))["id"]
+            self.url = f"/api/ops/{self.id}"
+            self.assertIn("runs this Operation's own program", self.refused(self.build(), 409))
+            state = self.agreed()
             step = state["trial"]["steps"]["build"]
             self.assertEqual(step["status"], "ok", step["log"])
             self.assertEqual(own.wait(1200), 0)
