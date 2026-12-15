@@ -1,11 +1,11 @@
 """``python -m modkit.studio.mcp_server [--port N]``: the studio as an MCP server over stdio, so that an agent the
 modder already has (Claude Desktop, Claude Code, any MCP host) can work on their Operations.
 
-It is a client of the studio's own HTTP API and holds no data: the studio must be running. The agent gets what the
-built-in AI gets (the same rules, tool descriptions and patch format, from ``modkit.studio.ai``), and like it changes
-nothing: ``propose_change`` leaves a proposal on the modder's page, and no tool here applies one. The modder's side of
-the conversation is in their own client and in the comments they pin on the page. The build, install and debrief are
-theirs too: the trial tools only read what came of them.
+It is a client of the studio's own HTTP API and holds no data: the studio must be running. The agent gets the rules,
+tool descriptions and patch format of ``agent_text``, and changes nothing: ``propose_change`` leaves a proposal on the
+modder's page, and no tool here applies one. The modder's side of the conversation is in their own client and in the
+comments they pin on the page. The build, install and debrief are theirs too: the trial tools only read what came of
+them.
 """
 from __future__ import annotations
 
@@ -25,15 +25,15 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.studio import access, agent_status, confine, library, mapview
-from modkit.studio.ai import prompt, tools
+from modkit.core import knowledge
+from modkit.studio import access, agent_status, agent_text, confine, library, mapview
 from modkit.studio.server import DEFAULT_PORT, HOST
 
 AUTHOR = "ai:mcp"
 WAIT_MAX_S, WAIT_STEP_S = 240, 2.0
 TIMEOUT = httpx.Timeout(300.0, connect=5.0)   # the first checks of a studio wait for its survey of the stock files
 
-INSTRUCTIONS = prompt.SYSTEM + """
+INSTRUCTIONS = agent_text.SYSTEM + """
 In this program:
 - You reach the studio through these tools, and the studio must be running. The modder may have several Operations: \
 list_operations gives each one's id, which the other tools take as op. If it is not clear which one is meant, ask.
@@ -82,7 +82,7 @@ UNCONFINED = ("On this system nothing confines it: it runs with everything the m
 def instructions(confined: bool) -> str:
     return INSTRUCTIONS.replace("@CONFINEMENT@", CONFINED if confined else UNCONFINED)
 
-ABOUT = {t["name"]: t["description"] for t in tools.TOOLS}
+ABOUT = agent_text.ABOUT
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 PROPOSES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
@@ -95,7 +95,7 @@ Division = Annotated[str | None, Field(description="A division's id, as the unit
 hold. 'none': units in no division. An id that is not one is answered with those there are.")]
 Category = Annotated[Literal["logistics", "recon", "infantry", "tanks", "artillery", "anti_air", "helicopters", "aircraft"] | None,
                      Field(description="The row of the game's deck screen the unit is in.")]
-Patch = Annotated[list[dict[str, Any]], WithJsonSchema(tools.PATCH_SCHEMA)]
+Patch = Annotated[list[dict[str, Any]], WithJsonSchema(agent_text.PATCH_SCHEMA)]
 
 
 class CodeEdit(BaseModel):
@@ -265,7 +265,7 @@ def create_server(http: httpx.Client) -> MCPServer:
 
     @server.tool(annotations=READS, description=ABOUT["search_knowledge"])
     def search_knowledge(q: str) -> list[dict[str, Any]]:
-        return tools.search_knowledge(q)
+        return knowledge.search(q)
 
     def shelf[T](call: Callable[..., T], *args: Any) -> T:
         try:

@@ -56,7 +56,7 @@ export const trial = (id, n) => call('GET', `${op(id)}/pipeline/trials/${n}`);
 export const buildTrial = (id, agreed) => call('POST', `${op(id)}/pipeline/build`, agreed && { run_code: agreed });   // agreed: the digest of the code the modder was shown
 export const installTrial = id => call('POST', `${op(id)}/pipeline/install`);
 export const debriefTrial = (id, report) => call('POST', `${op(id)}/pipeline/debrief`, report);
-export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {});   // no provider: no AI runs
+export const diagnoseTrial = id => call('POST', `${op(id)}/pipeline/diagnose`, {});
 export const codeTexts = id => call('GET', `${op(id)}/code/texts`);
 export const workflow = id => call('GET', `${op(id)}/workflow`);
 export const importStoryboard = spec => call('POST', '/ops/import-storyboard', spec);

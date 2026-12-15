@@ -381,17 +381,11 @@ class TestMock(unittest.TestCase):
     def test_a_proposal_changes_nothing_until_applied(self):
         url = "/api/ops/demo-ridge"
         before = self.http.get(url).json()
-        said = {"provider": "demo-ai", "messages": [{"role": "user", "content": "flank"}]}
-        proposal = self.http.post(f"{url}/ai/chat", json=said).json()["proposal"]
+        proposal = self.http.post(f"{url}/ai/proposals", json={**mock_api.PROPOSAL, "author": "ai:demo-ai"}).json()
         self.assertEqual(self.http.get(url).json(), before)
         after = self.http.post(f"{url}/ai/proposals/{proposal['id']}/apply").json()
         self.assertIn("FORD", [p["id"] for p in after["doc"]["points"]])
         self.assertEqual(self.http.get(f"{url}/history").json()[0]["author"], "ai:demo-ai")
-
-    def test_a_key_is_never_returned(self):
-        sent = {"id": "x", "kind": "openai", "model": "m", "base_url": None, "api_key": "k"}
-        got = self.http.put("/api/ai/providers", json=[sent]).json()
-        self.assertEqual(got, [{"id": "x", "kind": "openai", "model": "m", "base_url": None, "configured": True, "has_key": True}])
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node.js")

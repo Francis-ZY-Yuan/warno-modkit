@@ -1,12 +1,14 @@
 """The studio's HTTP API (JSON under ``/api``) and its static pages, for one modder on their own computer.
 
-``create_app`` takes the modules it calls (``opdoc``, ``compile``, ``stock``, ``ai``) as arguments, so that a test can
+``create_app`` takes the modules it calls (``opdoc``, ``compile``, ``stock``) as arguments, so that a test can
 pass small fakes; what is not given is imported at its first use. Every failure answers ``{"error": "..."}``.
 
 Every change of a document goes through one path (``Studio.change``): apply the patch, save, commit. Its answer does not
 wait for the checks, which take seconds: the page asks for them after. The first checks of a process also survey the
-stock files, which takes far longer, so ``Studio.warm`` does that in the background from the start. The AI changes nothing: its patch waits in memory as a proposal until the modder applies it, and a proposal made for an
-earlier version of the document is refused (409), because its list positions may name other things by then.
+stock files, which takes far longer, so ``Studio.warm`` does that in the background from the start. An AI, connected over
+MCP (``mcp_server``), changes nothing: its patch waits in memory as a proposal until the modder applies it, and a
+proposal made for an earlier version of the document is refused (409), because its list positions may name other things
+by then.
 
 The server listens on 127.0.0.1 only, answers only to its own address, refuses a request another web site's page sends,
 and takes a request to ``/api`` only with a key made at its start (``access``).
@@ -17,16 +19,15 @@ import importlib
 import mimetypes
 import sys
 import threading
-import uuid
 from collections import defaultdict
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from modkit.core import paths
@@ -66,16 +67,6 @@ class Restore(BaseModel):
     sha: str
 
 
-class Message(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str
-
-
-class Chat(BaseModel):
-    provider: str
-    messages: list[Message] = Field(min_length=1)
-
-
 class Lazy:
     """A module imported at its first use, or the stand-in given for it."""
 
@@ -88,35 +79,6 @@ class Lazy:
         return getattr(importlib.import_module(self._name), attr)
 
 
-class Ai:
-    """The ``modkit.studio.ai`` package's modules, imported at their first use."""
-
-    providers = Lazy("modkit.studio.ai.providers")
-    agent = Lazy("modkit.studio.ai.agent")
-    tools = Lazy("modkit.studio.ai.tools")
-
-
-class Tools:
-    """What the AI may look up while it works on ``doc``: the ``Toolbox`` of ``modkit.studio.ai.tools``. Nothing here
-    writes, and an error is left to the chat, which puts it to the model without a local path."""
-
-    def __init__(self, studio: Studio, doc: Any):
-        self._studio, self._doc = studio, doc
-
-    def list_maps(self) -> list[dict]:
-        return self._studio.stock.maps()
-
-    def search_units(self, q: str) -> list[dict]:
-        return self._studio.stock.units(q)
-
-    def search_knowledge(self, q: str) -> list[dict]:
-        return self._studio.ai.tools.search_knowledge(q)
-
-    def run_checks(self, patch: list[dict]) -> list:
-        doc = self._studio.opdoc.apply_patch(self._doc, patch) if patch else self._doc
-        return self._studio.check(doc)
-
-
 def check_json(check: Any) -> dict:
     return {"id": check.id, "ok": check.ok, "message": check.message, "where": check.where}
 
@@ -124,10 +86,9 @@ def check_json(check: Any) -> dict:
 class Studio:
     """The state behind the routes: the modules, one lock per Operation, and the waiting proposals."""
 
-    def __init__(self, opdoc: Any, compiler: Any, stock: Any, ai: Any):
-        self.opdoc, self.compiler, self.stock, self.ai = opdoc, compiler, stock, ai
+    def __init__(self, opdoc: Any, compiler: Any, stock: Any):
+        self.opdoc, self.compiler, self.stock = opdoc, compiler, stock
         self.locks: defaultdict[str, threading.RLock] = defaultdict(threading.RLock)
-        self.providers_lock = threading.Lock()
         self.proposals: defaultdict[str, dict[str, dict]] = defaultdict(dict)
         self.ready = threading.Event()   # clear while ``warm`` runs: checks and builds wait for it
         self.ready.set()
@@ -232,45 +193,7 @@ class Studio:
             places.forget(op_id)
         return {}
 
-    # The AI: its providers, and its proposals
-
-    def providers(self) -> list[dict]:
-        return [p.public() for p in self.ai.providers.load()]
-
-    def save_providers(self, given: list[dict]) -> list[dict]:
-        with self.providers_lock:
-            try:
-                self.ai.providers.save(self.ai.providers.merge(self.ai.providers.load(), given))
-            except ValidationError as exc:   # its own text would quote the record, key included
-                raise HTTPException(422, "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
-                                                   for e in exc.errors())) from None
-            except self.ai.providers.ProviderError as exc:
-                raise HTTPException(422, str(exc)) from exc
-            return self.providers()
-
-    def chat(self, op_id: str, body: Chat) -> dict:
-        doc, head = self.load(op_id)
-        provider = next((p for p in self.ai.providers.load() if p.id == body.provider), None)
-        if provider is None:
-            raise HTTPException(404, f"no AI provider {body.provider!r}")
-        try:
-            result = self.ai.agent.chat(doc, provider, [m.model_dump() for m in body.messages], Tools(self, doc))
-        except ValueError as exc:   # the messages are not a conversation
-            raise HTTPException(422, str(exc)) from exc
-        except Exception as exc:   # an adapter's network, key or format failure
-            raise HTTPException(502, f"the AI did not answer: {exc or type(exc).__name__}") from exc
-        if not result.patch:
-            return {"reply": result.reply, "proposal": None}
-        try:
-            self.patched(doc, result.patch)
-        except HTTPException as exc:
-            return {"reply": f"{result.reply}\n\n(The proposed change does not fit the document: {exc.detail})".strip(),
-                    "proposal": None}
-        pid = uuid.uuid4().hex
-        self.proposals[op_id][pid] = {"patch": result.patch, "summary": result.summary, "head": head,
-                                      "author": f"ai:{body.provider}"}
-        return {"reply": result.reply, "proposal": {"id": pid, "patch": result.patch, "summary": result.summary,
-                                                    "checks": result.checks}}
+    # The proposals of an AI
 
     def proposal(self, op_id: str, pid: str) -> dict:
         workspace.op_dir(op_id)
@@ -296,13 +219,12 @@ class Studio:
         return {}
 
 
-def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai: Any = None,
+def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None,
                web_dir: Path | None = None, port: int = DEFAULT_PORT) -> FastAPI:
     """The application, for the port it is served on; its keys are ``app.state.keys`` (``access.Keys``). Each other
-    argument stands in for the ``modkit.studio`` module of its name (``ai`` for an object with ``providers``, ``agent`` and
-    ``tools``)."""
+    argument stands in for the ``modkit.studio`` module of its name."""
     studio = Studio(Lazy("modkit.studio.opdoc", opdoc), Lazy("modkit.studio.compile", compile),
-                    Lazy("modkit.studio.stock", stock), ai or Ai())
+                    Lazy("modkit.studio.stock", stock))
     app = FastAPI(title="WARNO Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.studio = studio
     agent_status.install(app)
@@ -423,19 +345,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None, ai:
     def restore(op_id: str, body: Restore):
         return studio.restore(op_id, body.sha)
 
-    # The AI
-
-    @app.get("/api/ai/providers")
-    def get_providers():
-        return studio.providers()
-
-    @app.put("/api/ai/providers")
-    def put_providers(body: Annotated[list[dict[str, Any]], Body()]):
-        return studio.save_providers(body)
-
-    @app.post("/api/ops/{op_id}/ai/chat")
-    def chat(op_id: str, body: Chat):
-        return studio.chat(op_id, body)
+    # The proposals of an AI
 
     @app.post("/api/ops/{op_id}/ai/proposals/{pid}/apply")
     def apply(op_id: str, pid: str):

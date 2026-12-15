@@ -16,8 +16,8 @@ import httpx
 from mcp import Client
 from mcp.types import Implementation
 
-from modkit.studio import access, confine, history, mcp_server, opdoc, stock, workspace
-from modkit.studio.ai import prompt, tools
+from modkit.core.knowledge import schema
+from modkit.studio import access, agent_text, confine, history, mcp_server, opdoc, stock, workspace
 from modkit.studio.server import create_app
 from page_client import page
 
@@ -89,11 +89,13 @@ class FakeStudio(McpCase):
         listed, instructions = ask(server, look)
         listed = {t.name: t for t in listed}
         self.assertEqual(sorted(listed), sorted(NAMES))
-        self.assertTrue(instructions.startswith(prompt.SYSTEM))
+        self.assertTrue(instructions.startswith(agent_text.SYSTEM))
         self.assertIn(mcp_server.CONFINED if confine.AVAILABLE else mcp_server.UNCONFINED, instructions)
         for name in ("run_checks", "propose_change"):
-            self.assertEqual(listed[name].input_schema["properties"]["patch"]["items"], tools.PATCH_SCHEMA["items"])
+            self.assertEqual(listed[name].input_schema["properties"]["patch"]["items"], agent_text.PATCH_SCHEMA["items"])
         self.assertEqual({n for n, t in listed.items() if not t.annotations.read_only_hint}, CHANGES)
+        for name, about in agent_text.ABOUT.items():
+            self.assertEqual(listed[name].description, about)
 
     def test_reads(self):
         server = self.fake([{"id": "a", "name": "A"}], [{"id": "SomeMap"}], [], {"head": "1", "results": []}, [])
@@ -116,7 +118,13 @@ class FakeStudio(McpCase):
 
     def test_the_rules_name_every_field_of_the_document(self):
         for field in set(opdoc.OpDoc.model_fields) - {"format", "game_build"}:
-            self.assertIn(field, prompt.SYSTEM)
+            self.assertIn(field, agent_text.SYSTEM)
+
+    def test_the_rules_name_only_real_tools_and_no_records(self):
+        for name in ("get_operation", "run_checks", "propose_change", "search_knowledge", "search_units", "list_maps"):
+            self.assertIn(name, NAMES)
+            self.assertIn(name, agent_text.SYSTEM)
+        self.assertEqual(set(schema.CITATION_RE.findall(agent_text.SYSTEM)), {"id"})
 
     def test_workflow(self):
         steps = [{"id": "brief", "state": "empty"}]
@@ -326,7 +334,7 @@ class RealStudio(McpCase):
         self.assertEqual(self.http.get(f"{self.url}/ai/proposals").json(), [])
         self.assertEqual(self.http.get("/api/ops/nope/ai/proposals").status_code, 404)
 
-    def test_proposals_of_the_built_in_chat_are_listed_too(self):
+    def test_proposals_made_in_the_server_are_listed_too(self):
         self.http.app.state.studio.proposals[self.op]["p"] = {
             "patch": PATCH, "summary": "s", "head": "h", "author": "ai:local"}
         self.assertEqual(self.http.get(f"{self.url}/ai/proposals").json(), [

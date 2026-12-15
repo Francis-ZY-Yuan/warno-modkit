@@ -1,10 +1,11 @@
-"""``python -m modkit.core.knowledge render|check [--stale] [ROOT]``.
+"""``python -m modkit.core.knowledge render|check [--stale] [ROOT]``, or ``search WORDS``.
 
 ROOT is a repository (a folder with ``modkit.repo.toml``) or a modder's project folder with a ``knowledge/`` folder;
 the default is the working folder. ``render`` writes the map into ROOT's ``knowledge/`` folder, the components'
 INDEX.md and the records' footers, and deletes the generated pages it no longer writes (``render --stale`` only lists
 what is out of date and exits 1 if anything is). ``check`` prints the errors, a stale generated page included, and
-the warnings, and exits 1 on any error.
+the warnings, and exits 1 on any error. ``search`` prints the public records of the installed components that match
+the words, best first, one a line (``find.search``), and exits 1 if none does.
 """
 from __future__ import annotations
 
@@ -13,13 +14,23 @@ from pathlib import Path
 
 from modkit.core.knowledge import check as kcheck
 from modkit.core.knowledge import corpus as kcorpus
-from modkit.core.knowledge import render
+from modkit.core.knowledge import find, render
 
-USAGE = "usage: python -m modkit.core.knowledge render|check [--stale] [ROOT]"
+USAGE = "usage: python -m modkit.core.knowledge render|check [--stale] [ROOT] | search WORDS"
 
 
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["search"]:
+        if len(args) < 2:
+            print(USAGE)
+            return 2
+        hits = find.search(" ".join(args[1:]))
+        for hit in hits:
+            print(find.line(hit))
+        if not hits:
+            print("no record matches")
+        return 0 if hits else 1
     only_stale = "--stale" in args
     args = [a for a in args if a != "--stale"]
     if not args or args[0] not in ("render", "check") or len(args) > 2 or any(a.startswith("-") for a in args):

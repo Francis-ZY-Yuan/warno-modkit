@@ -11,10 +11,10 @@ Contract 4 of the studio's design; ``routes_pipeline`` serves them.
 * ``install``: the co-install check (``modkit.ops.coinstall``) and then the share installer (``modkit.core.install``),
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
-* ``diagnose``: what can be read after a bad load or play, as findings, and the records that match. With an AI, its
-  diagnosis too (``modkit.studio.ai.diagnose``), and its patch waits as a proposal like any other.
+* ``diagnose``: what can be read after a bad load or play, as findings, and the knowledge records that match
+  (``modkit.core.knowledge.search``). An AI connected over MCP reads them and proposes like any other change.
 
-Nothing here starts the game. What a trial stores is put to an AI and may be shared with the folder, so local paths are
+Nothing here starts the game. What a trial stores is read by an AI and may be shared with the folder, so local paths are
 replaced by names (``scrub``), and of a crash dump only the game's own error text is kept, shortened.
 """
 from __future__ import annotations
@@ -28,7 +28,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import uuid
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -37,7 +36,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from modkit.core import crashdump, gamebuild, install, mods, paths
+from modkit.core import crashdump, gamebuild, install, knowledge, mods, paths
 from modkit.studio import built, code_box, code_package, history, workspace
 from modkit.studio.design import ADVICE
 from modkit.studio.playsheet import play_sheet, sheet_markdown
@@ -464,8 +463,6 @@ class Pipeline:
             code = code_package.state(op_id, folder, self.studio.load(op_id)[0].implementation)
             if trial and code and trial.get("code"):
                 changed = changed or trial["code"] != code["digest"]
-            waiting = [{"id": pid, "patch": p["patch"], "summary": p["summary"], "checks": p["checks"]}
-                       for pid, p in self.studio.proposals[op_id].items() if trial and p.get("trial") == trial["n"]]
             trials = [self._row(self.trial(op_id, n)) for n in reversed(self.numbers(op_id))]
         with self._guard:
             running = self._running.get(op_id)
@@ -481,7 +478,7 @@ class Pipeline:
         return {"head": head, "running": running, "changed": changed, "code": code,
                 "forces": forces and {**forces, "current": built and not changed}, "steps": steps, "trial": trial,
                 "installed_at": str(install.mod_root() / placed["folder"]) if placed and placed["status"] == "ok"
-                else None, "proposal": waiting[-1] if waiting else None, "trials": trials}
+                else None, "trials": trials}
 
     def forces(self, op_id: str) -> dict | None:
         """Who fights in the last good build (``modkit.studio.built``), with ``n``, the trial, and ``current``: whether that
@@ -653,46 +650,11 @@ class Pipeline:
             self._write(op_id, trial, f"reported, {outcome(data)}")
         return self.state(op_id)
 
-    def diagnose(self, op_id: str, provider_id: str | None = None) -> dict:
+    def diagnose(self, op_id: str) -> dict:
         with self._step(op_id, "diagnose"):
-            studio, trial, provider = self.studio, self._built(op_id), None
-            if provider_id is not None:
-                provider = next((p for p in studio.ai.providers.load() if p.id == provider_id), None)
-                if provider is None:
-                    raise PipelineError(f"no AI provider {provider_id!r}", 404)
+            trial = self._built(op_id)
             findings = collect(trial, self._mod(op_id, trial["sheet"]["mod_folder"]))
-            trial["steps"]["diagnose"] = {
-                "status": "ok", "at": now(), "findings": findings,
-                "records": matching_records(findings, studio.ai.tools.search_knowledge), "provider": provider_id,
-                "diagnosis": None, "error": None}
-            trial = scrubber()(trial)   # the AI reads what is stored, and no more
-            step, author = trial["steps"]["diagnose"], history.HAND
-            if provider is not None and self._ask(op_id, trial, step, provider):
-                author = f"ai:{provider_id}"
-            self._write(op_id, trial, "diagnosed", author)
+            trial["steps"]["diagnose"] = {"status": "ok", "at": now(), "findings": findings,
+                                          "records": matching_records(findings, knowledge.search)}
+            self._write(op_id, trial, "diagnosed")
         return self.state(op_id)
-
-    def _ask(self, op_id: str, trial: dict, step: dict, provider: Any) -> bool:
-        """Put the trial to the AI: its diagnosis goes into ``step``, its patch waits as a proposal. Without an answer
-        the findings stand, with the reason in ``error``."""
-        from modkit.studio.ai import diagnose
-        from modkit.studio.server import Tools
-        studio = self.studio
-        doc, head = studio.load(op_id)
-        try:
-            result = diagnose.run(doc, trial, Tools(studio, doc), provider)
-        except Exception as exc:   # an adapter's network, key or format failure
-            step["error"] = f"the AI did not answer: {exc or type(exc).__name__}"
-            return False
-        step["diagnosis"] = {"explanation": result.explanation, "suspects": result.suspects,
-                             "summary": result.summary, "patch": result.patch}
-        if result.patch:
-            try:
-                studio.opdoc.apply_patch(doc, result.patch)
-            except (studio.opdoc.PatchError, ValueError) as exc:
-                step["error"] = f"the proposed change does not fit the document: {exc}"
-            else:   # before the trial's commit, which carries the waiting proposals to the new version
-                studio.proposals[op_id][uuid.uuid4().hex] = {
-                    "patch": result.patch, "summary": result.summary, "head": head, "author": f"ai:{provider.id}",
-                    "trial": trial["n"], "checks": result.checks}
-        return True

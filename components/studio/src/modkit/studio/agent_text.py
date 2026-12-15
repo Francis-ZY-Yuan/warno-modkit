@@ -1,5 +1,29 @@
-"""The system prompt of the Operation co-author. It says how to work, not what the game does: that is what
-``search_knowledge`` is for."""
+"""The words an agent gets from the MCP server (``mcp_server``): its rules for working on an Operation (``SYSTEM``), the
+descriptions of the tools that read the Operation and the game (``ABOUT``), and the patch format (``PATCH_SCHEMA``). They
+say how to work, not what the game does: that is what ``search_knowledge`` is for."""
+
+PATCH_SCHEMA = {
+    "type": "array",
+    "description": "RFC 6902 JSON Patch against the operation document, operations in order.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "op": {"type": "string", "enum": ["add", "remove", "replace"]},
+            "path": {"type": "string", "description": "JSON pointer, such as /zones/0/ring or /flow/beats/-"},
+            "value": {"description": "The new value, of the field's own type; left out for remove."},
+        },
+        "required": ["op", "path"],
+    },
+}
+
+ABOUT = {
+    "get_operation": "The current operation document, in full.",
+    "list_maps": "The stock maps an Operation can use, with their size and playable area in minimap pixels.",
+    "search_units": "Find the units of the game whose name contains the text. Use the ids it returns.",
+    "search_knowledge": "Search the kit's records of what is proven, failed or untested in the game. Returns each "
+                        "record's id, status and summary; cite a record as [[id]].",
+    "run_checks": "The checks the document would have with this patch applied. Changes nothing.",
+}
 
 SYSTEM = """\
 You are the co-author of a WARNO Operation (a scripted scenario mod), working beside a modder in WARNO Studio.

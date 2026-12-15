@@ -206,7 +206,7 @@ class Op:
         done = trial["steps"] if trial else dict.fromkeys(pipeline.STEPS)
         built = trial is not None and done["build"]["status"] == "ok"
         placed = done["install"] is not None
-        return {"head": self.head, "running": None, "code": self.code(), "trial": trial, "proposal": None,
+        return {"head": self.head, "running": None, "code": self.code(), "trial": trial,
                 "changed": trial is not None and self.docs[trial["head"]] != self.doc,
                 "steps": [{"id": name, "status": done[name]["status"] if done[name] else "todo",
                            "at": done[name]["at"] if done[name] else None, "available": name == "build" or built}
@@ -249,8 +249,6 @@ def create_mock() -> FastAPI:
     app = FastAPI()
     ops = {"demo-ridge": Op(demo_doc())}
     image, card = picture(*MAP["size"]), picture(300, 153)
-    providers = [{"id": "demo-ai", "kind": "anthropic", "model": "demo-model", "base_url": None, "configured": True,
-                  "has_key": True}]
 
     def error(text: str, code: int = 422) -> JSONResponse:
         return JSONResponse({"error": text}, code)
@@ -418,8 +416,7 @@ def create_mock() -> FastAPI:
         if not started(op_id):
             return error("build the mod first", 409)
         finding = {"id": "mock", "ok": None, "message": "The mock server looks at nothing.", "records": [], "where": None}
-        return ops[op_id].step("diagnose", "diagnosed", findings=[finding], records=[], provider=None, diagnosis=None,
-                               error=None)
+        return ops[op_id].step("diagnose", "diagnosed", findings=[finding], records=[])
 
     @app.post("/api/ops/{op_id}/authoring-page/ticket")
     def authoring_ticket(op_id: str):
@@ -454,33 +451,6 @@ def create_mock() -> FastAPI:
         op = ops[op_id]
         message = next(c["message"] for c in op.log if c["sha"] == body["sha"])
         return op.commit(op.docs[body["sha"]], f"Restore: {message}", "hand")
-
-    @app.get("/api/ai/providers")
-    def get_providers():
-        return providers
-
-    @app.put("/api/ai/providers")
-    def put_providers(body: list[dict] = Body()):
-        had = {p["id"] for p in providers if p["has_key"]}
-
-        def has_key(p: dict) -> bool:
-            return bool(p["api_key"]) if p.get("api_key") is not None else p["id"] in had
-        providers[:] = [{**{k: p.get(k) for k in ("id", "kind", "model", "base_url")},
-                         "configured": has_key(p), "has_key": has_key(p)} for p in body]
-        return providers
-
-    @app.post("/api/ops/{op_id}/ai/chat")
-    def chat(op_id: str, body: dict = Body()):
-        op = ops[op_id]
-        try:
-            after = patched(op.doc, PROPOSAL["patch"])
-        except (KeyError, IndexError):
-            return {"reply": "The mock AI only knows how to change Demo Ridge.", "proposal": None}
-        pid = uuid.uuid4().hex
-        op.proposals[pid] = {"id": pid, **PROPOSAL, "head": op.head, "author": f"ai:{body['provider']}",
-                             "checks": check(after)}
-        return {"reply": "A second wave could cross at the ford, south-east of the bridge.",
-                "proposal": op.proposals[pid]}
 
     @app.get("/api/ops/{op_id}/ai/proposals")
     def waiting(op_id: str):

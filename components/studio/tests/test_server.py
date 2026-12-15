@@ -1,4 +1,4 @@
-"""Tests for modkit.studio.server: every route, with stand-ins for the document, compiler, stock and AI modules."""
+"""Tests for modkit.studio.server: every route, with stand-ins for the document, compiler and stock modules."""
 import copy
 import json
 import os
@@ -13,7 +13,6 @@ from unittest import mock
 
 from modkit.core import paths
 from modkit.studio import workspace
-from modkit.studio.ai import agent, providers
 from modkit.studio.server import create_app
 from page_client import page
 
@@ -81,11 +80,8 @@ class ServerCase(unittest.TestCase):
         web.mkdir()
         (web / "index.html").write_text("<p>studio</p>")
         (web / "app.js").write_text("export {}")
-        self.app = create_app(opdoc=OPDOC, compile=COMPILE, stock=STOCK, ai=self.ai(), web_dir=web)
+        self.app = create_app(opdoc=OPDOC, compile=COMPILE, stock=STOCK, web_dir=web)
         self.http = page(self.app)
-
-    def ai(self):
-        return types.SimpleNamespace()
 
     def new(self, name="Op"):
         done = self.http.post("/api/ops", json={"name": name, "map": "SomeMap"})
@@ -279,65 +275,20 @@ class CommentsTest(ServerCase):
         self.assertIn("Too dark here.", (aside / "comments.jsonl").read_text(encoding="utf-8"))
 
 
-class AiTest(ServerCase):
-    def ai(self):
-        # The real provider records (kept in the temp workspace) and a scripted chat: no network.
-        providers.save([providers.Provider(id="cloud", kind="openai", model="m", base_url="https://ai.example",
-                                           api_key="K1")])
-        self.answer = self.result("Renamed it.", RENAME, "Rename the Operation")
-        self.asked = []
+class ProposalTest(ServerCase):
+    """A proposal as an AI connected over MCP sends it (``/ai/proposals``), then applied, discarded or refused."""
 
-        def chat(doc, provider, messages, toolbox):
-            self.asked.append((provider.key, messages, toolbox.search_units("x")[0]["id"],
-                               toolbox.list_maps()[0]["id"], toolbox.search_knowledge("k"),
-                               toolbox.run_checks([])[0].message, toolbox.run_checks(RENAME)[0].message))
-            if isinstance(self.answer, Exception):
-                raise self.answer
-            return self.answer
-        return types.SimpleNamespace(providers=providers, agent=types.SimpleNamespace(chat=chat),
-                                     tools=types.SimpleNamespace(search_knowledge=lambda q: [q]))
-
-    def result(self, reply, patch=None, summary=""):
-        checks = [{"id": "name", "ok": True, "message": "Renamed", "where": None}] if patch else []
-        return agent.ChatResult(reply, patch, summary, checks)
-
-    def chat(self, provider="cloud"):
-        return self.http.post("/api/ops/op/ai/chat",
-                              json={"provider": provider, "messages": [{"role": "user", "content": "rename it"}]})
-
-    def test_providers_never_show_a_key(self):
-        shown = {"id": "cloud", "kind": "openai", "model": "m", "base_url": "https://ai.example", "configured": True,
-                 "has_key": True}
-        self.assertEqual(self.http.get("/api/ai/providers").json(), [shown])
-        body = [{"id": "cloud", "kind": "openai", "model": "m2", "base_url": "https://ai.example"},
-                {"id": "new", "kind": "anthropic", "model": "y", "base_url": "", "api_key": "K2"}]
-        done = self.http.put("/api/ai/providers", json=body)
-        self.assertEqual([(p["id"], p["model"], p["configured"]) for p in done.json()],
-                         [("cloud", "m2", True), ("new", "y", True)])
-        self.assertNotIn("K1", done.text)
-        self.assertNotIn("K2", done.text)
-        self.assertEqual([p.api_key for p in providers.load()], ["K1", "K2"])
-
-    def test_an_empty_key_clears_the_saved_one(self):
-        body = [{"id": "cloud", "kind": "openai", "model": "m", "base_url": "https://ai.example", "api_key": ""}]
-        done = self.http.put("/api/ai/providers", json=body).json()[0]
-        self.assertEqual((done["configured"], done["has_key"]), (False, False))
-
-    def test_bad_providers_are_refused_without_quoting_a_key(self):
-        good = {"id": "a", "kind": "openai", "model": "m", "api_key": "K3"}
-        for body in ([good, good], [{**good, "kind": "other"}], [{**good, "id": "a b"}], [{"api_key": "K3"}], {}):
-            done = self.http.put("/api/ai/providers", json=body)
-            self.refused(done, 422)
-            self.assertNotIn("K3", done.text)
-        self.assertEqual([p.id for p in providers.load()], ["cloud"])
+    def propose(self):
+        done = self.http.post("/api/ops/op/ai/proposals",
+                              json={"patch": RENAME, "summary": "Rename the Operation", "author": "ai:cloud"})
+        self.assertEqual(done.status_code, 200, done.text)
+        return done.json()
 
     def test_a_proposal_changes_nothing_until_applied(self):
         made = self.new()
-        proposal = self.chat().json()["proposal"]
+        proposal = self.propose()
         self.assertEqual((proposal["patch"], proposal["summary"]), (RENAME, "Rename the Operation"))
         self.assertEqual(proposal["checks"][0]["message"], "Renamed")
-        self.assertEqual(self.asked, [("K1", [{"role": "user", "content": "rename it"}], "x", "SomeMap", ["k"],
-                                       "Op", "Renamed")])
         self.assertEqual(self.http.get("/api/ops/op").json(), made)
         url = f"/api/ops/op/ai/proposals/{proposal['id']}"
         done = self.http.post(url + "/apply").json()
@@ -349,7 +300,7 @@ class AiTest(ServerCase):
 
     def test_discard(self):
         made = self.new()
-        url = f"/api/ops/op/ai/proposals/{self.chat().json()['proposal']['id']}"
+        url = f"/api/ops/op/ai/proposals/{self.propose()['id']}"
         self.assertEqual(self.http.delete(url).json(), {})
         self.refused(self.http.delete(url), 404)
         self.refused(self.http.post(url + "/apply"), 404)
@@ -357,27 +308,15 @@ class AiTest(ServerCase):
 
     def test_a_proposal_for_an_earlier_version_is_refused(self):
         self.new()
-        url = f"/api/ops/op/ai/proposals/{self.chat().json()['proposal']['id']}"
+        url = f"/api/ops/op/ai/proposals/{self.propose()['id']}"
         self.http.post("/api/ops/op/patch", json={"patch": [{**RENAME[0], "value": "By hand"}]})
         self.refused(self.http.post(url + "/apply"), 409)
         self.assertEqual(self.http.get("/api/ops/op").json()["doc"]["identity"]["name"], "By hand")
 
-    def test_replies_without_a_usable_patch(self):
+    def test_the_built_in_ai_is_gone(self):
         self.new()
-        self.answer = self.result("Hello.")
-        self.assertEqual(self.chat().json(), {"reply": "Hello.", "proposal": None})
-        self.answer = self.result("Done.", [{"op": "replace", "path": "/nope", "value": 1}])
-        done = self.chat().json()
-        self.assertIsNone(done["proposal"])
-        self.assertIn("does not fit", done["reply"])
-
-    def test_chat_failures(self):
-        self.new()
-        self.refused(self.chat("nobody"), 404)
-        self.answer = OSError("no network")
-        self.refused(self.chat(), 502)
-        self.answer = ValueError("the last message must be the modder's")
-        self.refused(self.chat(), 422)
+        self.refused(self.http.get("/api/ai/providers"), 404)
+        self.refused(self.http.post("/api/ops/op/ai/chat", json={"provider": "x", "messages": []}), 404)
 
 
 class StockAndPagesTest(ServerCase):

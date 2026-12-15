@@ -15,10 +15,6 @@ class Build(BaseModel):
     run_code: str | None = None   # the modder agrees to run the Operation's code: the state's code.digest they were shown
 
 
-class Diagnose(BaseModel):
-    provider: str | None = None   # none: the findings and the matching records only
-
-
 def _answer[T](call: Callable[..., T], *args: Any) -> T:
     try:
         return call(*args)
@@ -66,7 +62,7 @@ def router(loop: Pipeline) -> APIRouter:
         return _answer(loop.debrief, op_id, body)
 
     @routes.post("/diagnose")
-    def diagnose(op_id: str, body: Diagnose):
-        return _answer(loop.diagnose, op_id, body.provider)
+    def diagnose(op_id: str):
+        return _answer(loop.diagnose, op_id)
 
     return routes

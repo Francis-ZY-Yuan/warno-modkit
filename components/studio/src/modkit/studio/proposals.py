@@ -57,7 +57,7 @@ def router(studio: Any) -> APIRouter:
     @routes.get("/proposals")
     def waiting(op_id: str):
         workspace.op_dir(op_id)
-        # dict(): another request may add one meanwhile. The built-in chat keeps its checks in the conversation.
+        # dict(): another request may add one meanwhile.
         return [{"id": pid, "checks": None, **p} for pid, p in dict(studio.proposals.get(op_id, {})).items()]
 
     @routes.post("/proposals")

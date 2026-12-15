@@ -296,7 +296,5 @@ To add a language, say French:
 ## Develop
 
 `tests/mock_api.py` serves the whole page with invented data, the trial loop included, for work on the UI without a game
-install. `web/STYLE.md` is the guide to its look. `tests/stub_ai.py` is
-a scripted AI on your own computer, for the built-in AI path without a key. That path (`modkit.studio.ai`: adapters for
-the Anthropic and OpenAI-compatible APIs, and their routes) is not surfaced in the page; MCP is how an AI is connected. The page is plain JavaScript modules: no build
-step.
+install. `web/STYLE.md` is the guide to its look. MCP is the only way an AI connects (`mcp_server`; the words it is
+given are in `agent_text`). The page is plain JavaScript modules: no build step.

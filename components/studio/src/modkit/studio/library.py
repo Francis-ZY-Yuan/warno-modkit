@@ -14,7 +14,7 @@ from pathlib import Path
 
 import modkit.ops
 from modkit.core import gates as core_gates
-from modkit.studio.ai import tools
+from modkit.core import knowledge
 
 PAGE = 36_000           # characters of one answer: an MCP host cuts off a much longer one
 HITS_MAX = 60
@@ -183,7 +183,7 @@ def search(q: str) -> list[dict]:
 
 def record(record_id: str) -> dict:
     """A knowledge record, whole: ``{id, kind, text}``."""
-    corpus = tools._installed_corpus()
+    corpus = knowledge.installed_corpus()
     wanted = record_id.strip().strip("[]")
     for store in (corpus.mechanisms, corpus.lessons, corpus.trials):
         if wanted in store:

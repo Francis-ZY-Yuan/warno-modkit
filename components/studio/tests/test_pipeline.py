@@ -14,7 +14,6 @@ from unittest import mock
 from modkit.core import gamebuild, install, paths
 from modkit.studio import compile as compiler
 from modkit.studio import history, pipeline, stock, workspace
-from modkit.studio.ai import diagnose, providers
 from modkit.studio.server import create_app
 from page_client import page
 
@@ -247,13 +246,11 @@ class DiagnoseTest(Loop):
         self.post("build")
         self.post("debrief", {"reached_menu": "yes", "loaded": "no", "error_text": "Fatal error: no deck found",
                               "lines": [{"id": "intro", "seen": "not_seen", "note": "black screen"}]})
-        providers.save([providers.Provider(id="cloud", kind="openai", model="m", base_url="https://ai.example",
-                                           api_key="K1")])
 
     def findings(self, state):
         return {f["id"]: f for f in state["trial"]["steps"]["diagnose"]["findings"]}
 
-    def test_without_an_ai(self):
+    def test_findings_and_records(self):
         state = self.ok(self.post("diagnose", {}))
         found = self.findings(state)
         self.assertFalse(found["error-text"]["ok"])
@@ -262,7 +259,11 @@ class DiagnoseTest(Loop):
         self.assertIn("black screen", found["line:intro"]["message"])
         step = state["trial"]["steps"]["diagnose"]
         self.assertIn("crash-box-hides-the-error", [r["id"] for r in step["records"]])
-        self.assertEqual((step["diagnosis"], step["error"], state["proposal"]), (None, None, None))
+        self.assertEqual(set(step), {"status", "at", "findings", "records"})
+        log = self.ok(self.http.get(f"{self.op}/history"))
+        self.assertEqual((log[0]["message"], log[0]["author"]), ("Trial 1: diagnosed", history.HAND))
+        self.assertEqual(self.ok(self.post("diagnose", {"provider": "cloud"}))["trial"]["steps"]["diagnose"]["findings"],
+                         step["findings"])   # an old page's provider is ignored: no AI runs here
 
     def test_one_call_reads(self):
         self.refused(self.http.get(f"{self.op}/pipeline/diagnostics"), 404)
@@ -302,29 +303,6 @@ class DiagnoseTest(Loop):
         self.assertNotIn("SomeType", self.on_disk())
         with mock.patch.object(pipeline.crashdump, "Minidump", side_effect=pipeline.crashdump.DumpError("bad")):
             self.assertIn("does not read", self.findings(self.ok(self.post("diagnose", {})))["crash"]["message"])
-
-    def test_with_an_ai_the_patch_waits_as_a_proposal(self):
-        result = diagnose.Diagnosis("The name.", [{"title": "Name", "why": "", "check": "", "records": [],
-                                                   "where": None}], RENAME, "Rename it", [])
-        with mock.patch.object(diagnose, "run", return_value=result) as run:
-            state = self.ok(self.post("diagnose", {"provider": "cloud"}))
-        self.assertNotIn(self.tmp.name, json.dumps(run.call_args.args[1]))
-        self.assertEqual(state["trial"]["steps"]["diagnose"]["diagnosis"]["explanation"], "The name.")
-        log = self.ok(self.http.get(f"{self.op}/history"))
-        self.assertEqual((log[0]["message"], log[0]["author"]), ("Trial 1: diagnosed", "ai:cloud"))
-        self.post("debrief", {})   # another trial commit: the document is as it was, so the proposal still fits
-        pid = state["proposal"]["id"]
-        done = self.ok(self.http.post(f"{self.op}/ai/proposals/{pid}/apply"))
-        self.assertEqual(done["doc"]["identity"]["name"], "Renamed")
-        self.assertIsNone(self.state()["proposal"])
-
-    def test_the_findings_stand_when_the_ai_fails(self):
-        self.refused(self.post("diagnose", {"provider": "nobody"}), 404)
-        with mock.patch.object(diagnose, "run", side_effect=providers.ProviderError("cannot reach cloud")):
-            step = self.ok(self.post("diagnose", {"provider": "cloud"}))["trial"]["steps"]["diagnose"]
-        self.assertIn("cannot reach cloud", step["error"])
-        self.assertTrue(step["findings"])
-        self.assertEqual(self.ok(self.http.get(f"{self.op}/history"))[0]["author"], history.HAND)
 
 
 @unittest.skipIf(stock.setup_problem(), "no stock data configured")

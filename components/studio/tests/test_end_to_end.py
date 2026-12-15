@@ -1,17 +1,23 @@
-"""The studio's parts together: the real server, document, compiler, history and AI layer, over HTTP."""
-import json
+"""The studio's parts together: the real server, document, compiler, history and proposals, over HTTP."""
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import stub_ai
-
 from modkit.core import paths
 from modkit.studio import stock, workspace
 from modkit.studio.server import create_app
 from page_client import page
+
+
+SUMMARY = "An enemy tank platoon attacks from the north-east after four minutes."
+PATCH = [
+    {"op": "add", "path": "/points/-", "value": {"id": "NORTH_EAST", "at": [560, 300], "label": "North-east"}},
+    {"op": "add", "path": "/flow/beats/-", "value": {
+        "id": "wave1", "kind": "wave", "at_s": 240, "label": "Wave 1",
+        "params": {"units": [{"unit": "T72B1_SOV", "count": 2}], "spawn": "NORTH_EAST", "route": ["HOLD"]}}},
+]
 
 
 class RealStudio(unittest.TestCase):
@@ -67,26 +73,16 @@ class EditAndBuildTest(RealStudio):
         self.assertEqual(len(list((mod / "Scenarios").glob("*.dat"))), 3)
 
 
-class AiTest(RealStudio):
-    """A chat through the real provider adapter and tool loop, with only the model itself scripted."""
-
-    def setUp(self):
-        super().setUp()
-        self.stub = stub_ai.StubAi()
-        self.addCleanup(self.stub.close)
-        self.ok(self.http.put("/api/ai/providers", json=[
-            {"id": "stub", "kind": "openai", "model": "scripted", "base_url": self.stub.url, "api_key": "K"}]))
+class ProposalTest(RealStudio):
+    """A proposal as an AI connected over MCP sends it: checked against the real document, shown, then applied."""
 
     def ask(self):
-        said = {"provider": "stub", "messages": [{"role": "user", "content": "Attack from the north-east."}]}
-        return self.ok(self.http.post(f"{self.op}/ai/chat", json=said))["proposal"]
+        said = {"patch": PATCH, "summary": SUMMARY, "author": "ai:stub"}
+        return self.ok(self.http.post(f"{self.op}/ai/proposals", json=said))
 
     def test_a_proposal_is_checked_shown_and_applied(self):
         proposal = self.ask()
-        self.assertEqual((proposal["patch"], proposal["summary"]), (stub_ai.PATCH, stub_ai.SUMMARY))
-        # The model called run_checks first, and got back the real checks of the patched document.
-        results = [m for m in self.stub.seen[1]["messages"] if m["role"] == "tool"]
-        self.assertEqual(json.loads(results[0]["content"]), proposal["checks"])
+        self.assertEqual((proposal["patch"], proposal["summary"]), (PATCH, SUMMARY))
         self.assertGreater(len(proposal["checks"]), 5)
         self.assertEqual([c for c in proposal["checks"] if not c["ok"] and c["id"] != "setup"], [])
         self.assertEqual(self.ok(self.http.get(self.op)), self.made)
@@ -95,7 +91,7 @@ class AiTest(RealStudio):
         self.assertEqual([b["id"] for b in done["doc"]["flow"]["beats"]], ["wave1"])
         newest = self.ok(self.http.get(f"{self.op}/history"))[0]
         self.assertEqual((newest["sha"], newest["message"], newest["author"]),
-                         (done["head"], stub_ai.SUMMARY, "ai:stub"))
+                         (done["head"], SUMMARY, "ai:stub"))
 
     def test_a_proposal_for_an_earlier_version_is_refused(self):
         proposal = self.ask()
