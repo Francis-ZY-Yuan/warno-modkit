@@ -11,6 +11,7 @@ from unittest import mock
 from modkit.core import paths
 from modkit.ops import storyboard
 from modkit.ops.operation import page as design_page, doc as opdoc
+from modkit.ops.operation import folder as operation_folder
 from modkit.studio import workflow, workspace
 from modkit.studio.server import create_app
 from page_client import page
@@ -219,15 +220,15 @@ class TrialAndShipTest(unittest.TestCase):
         self.assertFalse(there()["item"])
 
     def test_the_workshop_id_a_build_gets(self):
-        self.assertEqual(workflow.workshop_id(self.folder), 0)
+        self.assertEqual(operation_folder.workshop_id(self.folder), 0)
         shop = self.folder / "workshop"
         shop.mkdir()
         (shop / "item.toml").write_text("id = 7\n", encoding="utf-8")                # missing fields: 0
-        self.assertEqual(workflow.workshop_id(self.folder), 0)
+        self.assertEqual(operation_folder.workshop_id(self.folder), 0)
         (shop / "item.toml").write_text(
             f'id = 3838528915\nmod_name = "{self.doc.identity.mod_folder}"\ntitle = "Hold On"\n'
             'description = "page.bbcode"\npreview = "main.jpg"\ngallery = []\nvars = []\n', encoding="utf-8")
-        self.assertEqual(workflow.workshop_id(self.folder), 3838528915)
+        self.assertEqual(operation_folder.workshop_id(self.folder), 3838528915)
 
     def test_a_broken_item_names_no_local_path(self):
         (self.folder / "workshop" / "item.toml").mkdir(parents=True)       # reads as an OSError

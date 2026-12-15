@@ -125,15 +125,6 @@ def _build(loop: dict) -> State:
     return "started", f"{name} is installed: play it and report"
 
 
-def workshop_id(folder: Path) -> int:
-    """The Steam Workshop ID in ``workshop/item.toml`` in the Operation's ``folder``, which a build writes to Config.ini
-    (``modkit.ops.operation.compile.build``); 0, as before a first upload, when the file is absent or does not read."""
-    try:
-        return workshop.load_item(folder / ITEM).id
-    except (OSError, ValueError):
-        return 0
-
-
 def ship_needs(doc: Any, folder: Path, played: State) -> list[dict]:
     """What ``warno-ship`` asks for before an upload, read from ``workshop/item.toml`` in the Operation's ``folder``."""
     out: list[dict] = []

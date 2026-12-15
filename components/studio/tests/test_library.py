@@ -102,7 +102,8 @@ class LibraryTest(unittest.TestCase):
         self.assertGreater(len(library.record("[[dialog-reask-loop]]")["text"]), 200)
         for bad in (lambda: library.record("nope"), lambda: library.read("nope.md"), lambda: library.read("ops/gates.py", "nope"),
                     lambda: library.read("ops/graph.py", from_line=99999), lambda: library.search(" "),
-                    lambda: library.read("skill/warno-gates/SKILL.md", "x"), lambda: library.read("README.md")):
+                    lambda: library.read("skill/warno-gates/SKILL.md", "x"), lambda: library.read("README.md"),
+                    lambda: library.read(".." + "/README.md"), lambda: library.read("skill/" + ".." + "/" + ".." + "/README.md")):
             self.assertRaises(library.LibraryError, bad)
 
 

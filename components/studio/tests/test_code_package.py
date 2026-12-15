@@ -1,7 +1,7 @@
 """Tests for modkit.studio.code_package, modkit.studio.code_build and what the server, the pipeline and the MCP server do
 with an Operation written as code. The packages here are invented; ``modkit.ops.build`` is real only in the last test,
-which needs stock data: Twin Strike's storyboard opened in the studio, its own package put beside it, and the build the
-same as the one its own build script makes."""
+which needs stock data: a copy of the Twin Strike example opened in the studio, and its build the same as the one its
+own build script makes."""
 import json
 import os
 import re

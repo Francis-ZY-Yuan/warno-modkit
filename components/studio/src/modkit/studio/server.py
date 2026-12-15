@@ -32,8 +32,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from modkit.core import paths
 from modkit.ops.operation.doc import pointer
+from modkit.ops.operation import folder as operation_folder
 from modkit.studio import (
-    DEFAULT_PORT, access, agent_status, code_package, comments, history, new_ops, places, proposals, workflow, workspace,
+    DEFAULT_PORT, access, agent_status, code_package, comments, history, new_ops, places, proposals, workspace,
 )
 from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
 from modkit.studio.pipeline import Pipeline
@@ -331,7 +332,7 @@ def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None,
         out_dir = paths.build_root() / "studio" / op_id
         studio.ready.wait()
         try:
-            done = studio.compiler.build(doc, out_dir, workflow.workshop_id(workspace.op_dir(op_id)))
+            done = studio.compiler.build(doc, out_dir, operation_folder.workshop_id(workspace.op_dir(op_id)))
         except Exception as exc:   # a document that does not build is an answer, not a server fault
             return {"ok": False, "out_dir": str(out_dir), "log": [f"{type(exc).__name__}: {exc}"]}
         if done.ok:

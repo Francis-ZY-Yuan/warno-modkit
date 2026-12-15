@@ -41,7 +41,8 @@ from modkit.core import crashdump, gamebuild, install, knowledge, mods, paths
 from modkit.ops.operation import built
 from modkit.ops.operation.design import ADVICE
 from modkit.ops.operation.playsheet import play_sheet, sheet_markdown
-from modkit.studio import code_box, code_package, history, workflow, workspace
+from modkit.ops.operation import folder as operation_folder
+from modkit.studio import code_box, code_package, history, workspace
 
 STEPS = ("build", "install", "debrief", "diagnose")
 INSTALL_TIMEOUT_S = 300
@@ -577,7 +578,7 @@ class Pipeline:
             if passed:
                 try:
                     done = code_package.run(code["snapshot"], code["digest"], doc, self._out(op_id)) if code else \
-                        studio.compiler.build(doc, self._out(op_id), workflow.workshop_id(workspace.op_dir(op_id)))
+                        studio.compiler.build(doc, self._out(op_id), operation_folder.workshop_id(workspace.op_dir(op_id)))
                     passed, results, stamp = done.ok, list(done.rows), getattr(done, "game_build", None)
                     printed = [line.rstrip() for line in done.log if line.strip()][-PRINTED_MAX:]
                 except Exception as exc:   # a document that does not build is an answer, not a server fault
