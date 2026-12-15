@@ -328,6 +328,8 @@ read from your install; its Chinese keeps the units' English names and translate
 
 These stay in English: what the gates of `warno-core` and `warno-ops` print, errors of Python, git and Windows, your AI's
 words, the knowledge records, and what you wrote yourself. An entry of the history keeps the language it was made in.
+The Ship step's checks of the Workshop item are translated: the studio sends each by its id in
+`modkit.core.workshop.PROBLEMS`, and the page shows `workshop.<id>` of `server.<language>.json`.
 
 To add a language, say French:
 

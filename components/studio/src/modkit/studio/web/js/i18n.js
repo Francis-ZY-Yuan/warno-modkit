@@ -121,5 +121,13 @@ export function told(text) {
   return known.get(key);
 }
 
+// A message the server sends by its id and values rather than as text, such as a problem of the Workshop item
+// (`modkit.core.workshop.PROBLEMS`, as `workshop.<id>`), in the page's language; null for an id the catalogue lacks.
+// Its values are names and paths, given as they were sent.
+export function toldBy(id, values = {}) {
+  const text = books.get(now).server[id] ?? books.get('en').server[id];
+  return text?.split(PLACE).map((part, i) => (i % 2 ? String(values[part] ?? '') : part)).join('') ?? null;
+}
+
 await read('en');
 try { await use(preferred()); } catch (error) { console.error(error); await use('en'); }

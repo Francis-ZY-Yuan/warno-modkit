@@ -731,6 +731,7 @@
   "seen.unknown": "Not answered",
   "seen.wrong": "Wrong",
   "seen.yes": "Yes",
+  "semicolon": "; ",
   "sentence.n": "{what}, number {number}",
   "sheet.beat": "What happens, in order",
   "sheet.deployment": "Deployment",

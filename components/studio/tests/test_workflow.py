@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 
-from modkit.core import paths
+from modkit.core import paths, workshop
 from modkit.ops import storyboard
 from modkit.ops.operation import page as design_page, doc as opdoc
 from modkit.ops.operation import folder as operation_folder
@@ -248,6 +248,14 @@ class TrialAndShipTest(unittest.TestCase):
         self.assertIn("gallery: shot.jpg not found", needs["page"]["detail"])
         self.assertIn("preview: main.bmp is not one of", needs["preview"]["detail"])
         self.assertEqual(needs["note"]["detail"], "Written for the next upload")
+        # The same problems by their ids, for the page to translate; a row whose detail is not made of them has none.
+        self.assertEqual(needs["item"]["problems"], [{"id": "title-long", "values": {"length": 200, "limit": 128}}])
+        self.assertEqual([p["id"] for p in needs["page"]["problems"]], ["gallery-not-found", "description-not-in-vars"])
+        self.assertNotIn("problems", needs["note"])
+        for n in needs.values():
+            if "problems" in n:
+                self.assertEqual("; ".join(workshop.PROBLEMS[p["id"]].format(**p["values"]) for p in n["problems"]),
+                                 n["detail"])
 
     def test_a_broken_item_names_no_local_path(self):
         (self.folder / "workshop" / "item.toml").mkdir(parents=True)       # reads as an OSError

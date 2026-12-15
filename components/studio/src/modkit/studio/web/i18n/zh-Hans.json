@@ -692,6 +692,7 @@
   "seen.unknown": "未回答",
   "seen.wrong": "不对",
   "seen.yes": "是",
+  "semicolon": "；",
   "sentence.n": "{what}，第 {number} 条",
   "sheet.beat": "依次发生的事",
   "sheet.deployment": "部署",

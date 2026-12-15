@@ -11,10 +11,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 import modkit.ops.operation
+from modkit.core import workshop
 from mock_api import WEB
 
 I18N = WEB / "i18n"
 OPERATION = Path(next(iter(modkit.ops.operation.__path__)))   # the document and its checks, whose messages the server sends
+WORKSHOP = Path(workshop.__file__)   # the Workshop item's checks, whose problems the ship step sends by id
 SCRIPTS = sorted((WEB / "js").glob("*.js"))
 LANGUAGES = sorted(p.stem for p in I18N.glob("*.json") if not p.name.startswith("server."))
 PLACE = re.compile(r"\{(\w+)\}")
@@ -242,9 +244,10 @@ import fs from 'node:fs';
 const [web, messages] = process.argv.slice(1);
 globalThis.document = { documentElement: {} };
 globalThis.fetch = async url => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(`${web}/${url}`, 'utf-8')) });
-const { setLanguage, told } = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(`${web}/js/i18n.js`, 'utf-8'))}`);
+const { setLanguage, told, toldBy } = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(`${web}/js/i18n.js`, 'utf-8'))}`);
 await setLanguage('zh-Hans');
-console.log(JSON.stringify(JSON.parse(messages).map(told)));
+const { said, problems } = JSON.parse(messages);
+console.log(JSON.stringify([said.map(told), problems.map(([id, values]) => toldBy(id, values))]));
 """
 
 
@@ -260,7 +263,7 @@ class TestServerMessages(unittest.TestCase):
 
     def test_every_message_is_one_the_server_writes(self):
         said = []
-        for path in sorted([*WEB.parent.glob("*.py"), *OPERATION.glob("*.py")]):
+        for path in sorted([*WEB.parent.glob("*.py"), *OPERATION.glob("*.py"), WORKSHOP]):
             tree = ast.parse(path.read_text("utf-8"))
             docs = {id(node.body[0].value) for node in ast.walk(tree)
                     if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) and node.body
@@ -270,6 +273,12 @@ class TestServerMessages(unittest.TestCase):
         source = "\n".join(said).lower()
         changed = [key for key, text in catalogue("server.en").items() if any(part.lower() not in source for part in fragments(text))]
         self.assertEqual(changed, COMPOSED, "the server no longer says this in these words: change server.*.json with it")
+
+    def test_every_workshop_problem_is_there_by_its_id(self):
+        """The ship step sends the Workshop item's problems by id (``workshop.PROBLEMS``): each is ``workshop.<id>``."""
+        english = catalogue("server.en")
+        self.assertEqual({key: text for key, text in english.items() if key.startswith("workshop.")},
+                         {f"workshop.{id_}": text for id_, text in workshop.PROBLEMS.items()})
 
     @unittest.skipUnless(shutil.which("node"), "needs Node.js")
     def test_the_page_reads_them(self):
@@ -287,9 +296,20 @@ class TestServerMessages(unittest.TestCase):
             "Hold on. It ends when: it is dark. If you do nothing: it ends.": "Hold on.结束条件：it is dark.如果你什么都不做：it ends.",
             "something no one translated: at all": "something no one translated: at all",
         }
-        done = subprocess.run(["node", "--input-type=module", "-e", NODE, WEB.as_posix(), json.dumps(list(cases))],
+        # The Workshop item's problems, by their ids; an id the catalogue lacks gives null, and the row reads as sent.
+        problems = [
+            ("workshop.title-long", {"length": 200, "limit": 128}, "title：200 个字符，超过 Steam 的上限 128"),
+            ("workshop.description-not-in-vars", {"placeholder": "{{repo}}"}, "description：{{repo}} 不在 vars 中"),
+            ("workshop.changes-no-note", {"release": "next", "language": "zh", "placeholder": "{{changes_zh}}"},
+             "changes：[next] 没有 note_zh，而 {{changes_zh}} 要显示它"),
+            ("workshop.no-such-problem", {}, None),
+        ]
+        sent = {"said": list(cases), "problems": [[id_, values] for id_, values, _ in problems]}
+        done = subprocess.run(["node", "--input-type=module", "-e", NODE, WEB.as_posix(), json.dumps(sent)],
                               capture_output=True, encoding="utf-8", check=True, timeout=60)
-        self.assertEqual(dict(zip(cases, json.loads(done.stdout), strict=True)), cases)
+        said, by_id = json.loads(done.stdout)
+        self.assertEqual(dict(zip(cases, said, strict=True)), cases)
+        self.assertEqual(by_id, [zh for _, _, zh in problems])
 
 
 if __name__ == "__main__":

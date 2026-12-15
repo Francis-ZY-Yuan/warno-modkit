@@ -126,17 +126,20 @@ def _build(loop: dict) -> State:
     return "started", f"{name} is installed: play it and report"
 
 
-# The row of ``ship_needs`` each field of ``workshop.validate``'s problems is about; any other is the page's.
+# The row of ``ship_needs`` each field of ``workshop.problems`` is about; any other is the page's.
 _SHIP_ROWS = {"id": "item", "title": "item", "preview": "preview", "changes": "note"}
 
 
 def ship_needs(doc: Any, folder: Path, played: State) -> list[dict]:
     """What ``warno-ship`` asks for before an upload, read from ``workshop/item.toml`` in the Operation's ``folder``
-    and checked as ``modkit.core.workshop.validate`` checks it."""
+    and checked as ``modkit.core.workshop.validate`` checks it. A row whose detail is those checks' lines also has them
+    as ``problems``, each ``{id, values}`` (``workshop.PROBLEMS``), which the page translates."""
     out: list[dict] = []
 
-    def add(id_: str, label: str, present: object, detail: str) -> None:
+    def add(id_: str, label: str, present: object, detail: str, found: list | None = None) -> None:
         out.append({"id": id_, "label": label, "present": bool(present), "detail": detail})
+        if found:
+            out[-1]["problems"] = [{"id": p.id, "values": p.values} for p in found]
     add("played", "A build played to its end", played[0] == "ready", played[1])
     item, why = None, ""
     try:
@@ -152,30 +155,32 @@ def ship_needs(doc: Any, folder: Path, played: State) -> list[dict]:
         return out
     # The kit's own checks of the item (title length, description size, preview, placeholders, gallery), each on the
     # row of what it is about. An ID of 0 is no problem before the first upload: that upload gives it one.
-    problems: dict[str, list[str]] = {}
-    for line in workshop.validate(item):
-        field = line.partition(": ")[0]
-        if field == "id" and item.id == 0:
+    problems: dict[str, list[workshop.Problem]] = {}
+    for found in workshop.problems(item):
+        if found.id == "id-not-workshop" and item.id == 0:
             continue
-        problems.setdefault(_SHIP_ROWS.get(field, "page"), []).append(trials.plain(line))
+        problems.setdefault(_SHIP_ROWS.get(found.field, "page"), []).append(
+            workshop.Problem(found.id, trials.plain(found.values)))
 
     def told(id_: str, said: str) -> str:
-        return "; ".join(problems[id_]) if id_ in problems else said
+        return "; ".join(p.message for p in problems[id_]) if id_ in problems else said
+    found = None
     if item.mod_name != doc.identity.mod_folder:
         why = f"mod_name is {item.mod_name}; the mod's folder is {doc.identity.mod_folder}"
     elif not item.title.strip():
         why = "It has no title"
     else:
-        why = "; ".join(problems.get("item", []))
+        why, found = told("item", ""), problems.get("item")
     add("item", "The Workshop item", not why, why or (
-        f"Item {item.id}" if item.id > 0 else "No ID yet: the first upload gives it one"))
+        f"Item {item.id}" if item.id > 0 else "No ID yet: the first upload gives it one"), found)
     add("page", "The item's page", item.template.strip() and "page" not in problems, told("page", (
-        "The description is written" if item.template.strip() else "The description file is missing or empty")))
+        "The description is written" if item.template.strip() else "The description file is missing or empty")),
+        problems.get("page"))
     add("preview", "The main image", item.preview.is_file() and "preview" not in problems,
-        told("preview", "There" if item.preview.is_file() else "The file is missing"))
+        told("preview", "There" if item.preview.is_file() else "The file is missing"), problems.get("preview"))
     coming = any(r.update is None for r in item.releases)
     add("note", "The change note", coming and "note" not in problems, told("note", "Written for the next upload" if coming
-        else "Write the next upload's note as [next] in the changes file"))
+        else "Write the next upload's note as [next] in the changes file"), problems.get("note"))
     return out
 
 

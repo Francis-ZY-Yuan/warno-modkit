@@ -239,61 +239,108 @@ def _rel(item: Item, p: Path) -> str:
         return p.as_posix()
 
 
-def validate(item: Item) -> list[str]:
-    """The problems found offline, one line each; ``[]`` when there are none."""
+# What ``validate`` finds, by a stable id: the line it writes, a field and ": " first. The values fill the {names}; a
+# placeholder the line quotes, such as {{name}}, comes as a value, so a translation keeps the same {names}.
+PROBLEMS = {
+    "id-not-workshop": "id: {id} is not a Workshop item ID",
+    "title-empty": "title: empty",
+    "title-long": "title: {length} characters, over Steam's {limit}",
+    "description-not-found": "description: {file} not found",
+    "description-large": "description: {size} bytes, over Steam's {limit}",
+    "preview-not-found": "preview: {file} not found",
+    "preview-kind": "preview: {file} is not one of {kinds}",
+    "preview-large": "preview: {size} bytes, over Steam's {limit}",
+    "gallery-not-found": "gallery: {file} not found",
+    "description-not-placeholder": "description: {text} is not a placeholder (write {example})",
+    "description-not-in-vars": "description: {placeholder} is not in vars",
+    "vars-built-in": "vars: {name} is built in (the changelog, from the changes file), not a var",
+    "vars-unused": "vars: {name} is not used in the description",
+    "changes-shown-low": "changes_shown: {shown}, write 1 or more (the newest releases the changelog shows)",
+    "changes-shown-no-changelog": "changes_shown: the description shows no changelog ({changes} or {per_language})",
+    "description-no-changes-file": "description: {placeholder} renders the change notes, but {file} names no changes "
+                                   "file",
+    "changes-not-found": "changes: {file} not found",
+    "changes-no-note": "changes: [{release}] has no note_{language}, which {placeholder} shows",
+}
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One problem ``validate`` finds: ``id`` a key of ``PROBLEMS`` and ``values`` its {names}."""
+    id: str
+    values: dict
+
+    @property
+    def field(self) -> str:
+        """The item.toml field it is about, as its line starts."""
+        return PROBLEMS[self.id].partition(": ")[0]
+
+    @property
+    def message(self) -> str:
+        return PROBLEMS[self.id].format(**self.values)
+
+
+def problems(item: Item) -> list[Problem]:
+    """The problems found offline, in ``validate``'s order; ``[]`` when there are none."""
     out = []
+
+    def found(id_: str, **values: object) -> None:
+        out.append(Problem(id_, values))
     if item.id <= 0:
-        out.append(f"id: {item.id} is not a Workshop item ID")
+        found("id-not-workshop", id=item.id)
     if not item.title:
-        out.append("title: empty")
+        found("title-empty")
     elif len(item.title) > MAX_TITLE:
-        out.append(f"title: {len(item.title)} characters, over Steam's {MAX_TITLE}")
+        found("title-long", length=len(item.title), limit=MAX_TITLE)
     if not item.description.is_file():
-        out.append(f"description: {_rel(item, item.description)} not found")
+        found("description-not-found", file=_rel(item, item.description))
     elif description_size(item.template) > MAX_DESCRIPTION:
-        out.append(f"description: {description_size(item.template)} bytes, over Steam's {MAX_DESCRIPTION}")
+        found("description-large", size=description_size(item.template), limit=MAX_DESCRIPTION)
     if not item.preview.is_file():
-        out.append(f"preview: {_rel(item, item.preview)} not found")
+        found("preview-not-found", file=_rel(item, item.preview))
     else:
         if item.preview.suffix.lower() not in PREVIEW_SUFFIXES:
-            out.append(f"preview: {_rel(item, item.preview)} is not one of {', '.join(PREVIEW_SUFFIXES)}")
+            found("preview-kind", file=_rel(item, item.preview), kinds=", ".join(PREVIEW_SUFFIXES))
         size = item.preview.stat().st_size
         if size > MAX_PREVIEW_BYTES:
-            out.append(f"preview: {size} bytes, over Steam's {MAX_PREVIEW_BYTES}")
+            found("preview-large", size=size, limit=MAX_PREVIEW_BYTES)
     for g in item.gallery:
         if not g.is_file():
-            out.append(f"gallery: {_rel(item, g)} not found")
+            found("gallery-not-found", file=_rel(item, g))
     used = PLACEHOLDER.findall(item.template)
     builtin = sorted({n for n in used if CHANGES_PLACEHOLDER.fullmatch(n)})
     for bad in BRACES.findall(item.template):
         if not PLACEHOLDER.fullmatch(bad):
-            out.append(f"description: {bad} is not a placeholder (write {{{{name}}}})")
+            found("description-not-placeholder", text=bad, example="{{name}}")
     for name in sorted(set(used) - set(item.vars) - set(builtin)):
-        out.append(f"description: {{{{{name}}}}} is not in vars")
+        found("description-not-in-vars", placeholder=f"{{{{{name}}}}}")
     for name in item.vars:
         if CHANGES_PLACEHOLDER.fullmatch(name):
-            out.append(f"vars: {name!r} is built in (the changelog, from the changes file), not a var")
+            found("vars-built-in", name=repr(name))
         elif name not in used:
-            out.append(f"vars: {name!r} is not used in the description")
+            found("vars-unused", name=repr(name))
     if item.changes_shown is not None:
         if item.changes_shown < 1:
-            out.append(f"changes_shown: {item.changes_shown}, write 1 or more (the newest releases the changelog "
-                       f"shows)")
+            found("changes-shown-low", shown=item.changes_shown)
         if not builtin:
-            out.append("changes_shown: the description shows no changelog ({{changes}} or {{changes_<lang>}})")
+            found("changes-shown-no-changelog", changes="{{changes}}", per_language="{{changes_<lang>}}")
     if item.changes is None:
         for name in builtin:
-            out.append(f"description: {{{{{name}}}}} renders the change notes, but {item.path.name} names no "
-                       f"changes file")
+            found("description-no-changes-file", placeholder=f"{{{{{name}}}}}", file=item.path.name)
     elif not item.changes.is_file():
-        out.append(f"changes: {_rel(item, item.changes)} not found")
+        found("changes-not-found", file=_rel(item, item.changes))
     for name in builtin:
         lang = CHANGES_PLACEHOLDER.fullmatch(name).group(1)
         for r in item.releases:
             if lang is not None and r.text(lang) is None:
-                out.append(f"changes: [{NEXT if r.update is None else r.update}] has no note_{lang}, which "
-                           f"{{{{{name}}}}} shows")
+                found("changes-no-note", release=NEXT if r.update is None else r.update, language=lang,
+                      placeholder=f"{{{{{name}}}}}")
     return out
+
+
+def validate(item: Item) -> list[str]:
+    """The problems found offline, one line each; ``[]`` when there are none. ``problems`` gives each by its id."""
+    return [p.message for p in problems(item)]
 
 
 def local_vars() -> dict[str, str]:
