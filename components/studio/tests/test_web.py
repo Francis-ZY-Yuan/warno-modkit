@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from modkit.core import trad
 from modkit.ops import storyboard
-from modkit.ops.operation import design, page as design_page, doc as opdoc, playsheet
+from modkit.ops.operation import design, page as design_page, doc as opdoc, playsheet, trials
 from modkit.studio import pipeline, routes_marks, stock
 from modkit.studio.server import create_app
 
@@ -231,13 +231,13 @@ class TestBuildTab(unittest.TestCase):
         served = {(method.upper(), re.sub(r"\{\w+\}", "{}", path)) for path, item in create_app().openapi()["paths"].items()
                   for method in item}
         calls = re.findall(r"call\('(\w+)', `\$\{op\(id\)\}(/pipeline[^`]*)`", self.api)
-        self.assertEqual(len(calls), 6)
+        self.assertEqual(len(calls), 8)
         for method, path in calls:
-            self.assertIn((method, "/api/ops/{}" + re.sub(r"\$\{\w+\}", "{}", path)), served)
+            self.assertIn((method, "/api/ops/{}" + re.sub(r"\$\{\w+\}", "{}", path.partition("?")[0])), served)
 
     def test_it_has_words_for_every_outcome_and_group(self):
         def outcome(menu="yes", loaded="yes", end="yes", error=""):
-            return pipeline.outcome({"reached_menu": menu, "loaded": loaded, "played_to_end": end, "error_text": error,
+            return trials.outcome({"reached_menu": menu, "loaded": loaded, "played_to_end": end, "error_text": error,
                                      "lines": []})
         outcomes = {outcome(), outcome(menu="no"), outcome(loaded="no"), outcome(end="no"), outcome(end="unknown"),
                     outcome(error="x")}
@@ -321,6 +321,15 @@ class TestMock(unittest.TestCase):
         for method, path, bare in calls:
             path = "/ops/{}" if bare else re.sub(r"\$\{[^}]*\}", "{}", path.split("?")[0])
             self.assertIn((method, f"/api{path}"), served)
+
+    def test_a_reported_trial_drafts_a_record(self):
+        http, url = TestClient(mock_api.create_mock()), "/api/ops/demo-ridge/pipeline"   # its own: a trial stays
+        self.assertEqual(http.get(f"{url}/record-draft").status_code, 404)
+        http.post(f"{url}/build")
+        http.post(f"{url}/debrief", json={"loaded": "no", "error_text": "Fatal error"})
+        draft = http.get(f"{url}/record-draft").json()
+        self.assertIn("symptom: Fatal error\n", draft["text"])
+        self.assertEqual(http.post(f"{url}/record", json={"n": 1, "text": draft["text"]}).json()["id"], draft["id"])
 
     def test_a_trial_goes_round(self):
         url = "/api/ops/demo-ridge/pipeline"

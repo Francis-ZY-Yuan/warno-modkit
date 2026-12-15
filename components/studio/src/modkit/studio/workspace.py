@@ -4,6 +4,10 @@ its own (``history``).
 The root is ``MODKIT_STUDIO_HOME`` when set, else ``studio`` beside the build folder. It is never inside a checkout of
 this toolkit, whose tree is public: when the build folder is in one, the default is ``warno-studio`` beside the
 checkout, and a ``MODKIT_STUDIO_HOME`` inside one is refused.
+
+The modder's own knowledge records are in ``<root>/knowledge/`` (``modkit.core.knowledge``'s project folder): the trial
+records they keep from their plays (``save_record``). The Studio's record search reads them beside the installed
+components' public records (``corpus``, ``search``).
 """
 from __future__ import annotations
 
@@ -13,17 +17,21 @@ import os
 import re
 import shutil
 import stat
+import threading
 import time
 import unicodedata
 from pathlib import Path
 
-from modkit.core import paths
+from modkit.core import knowledge, paths
+from modkit.core.knowledge import corpus as kcorpus, frontmatter, schema
+from modkit.ops.operation import trials
 from modkit.studio import history
 
 ENV_HOME = "MODKIT_STUDIO_HOME"
 DOC_NAME = "operation.json"
 DELETED = ".deleted"   # not an Operation id, so never listed
 CHECKOUT_MARK = "modkit.repo.toml"   # the file at the top of every checkout of a modkit repository
+KNOWLEDGE = trials.RECORDS   # the modder's own records, beside the Operations: never an Operation's id
 _OP_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _RESERVED = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]")   # names Windows gives no folder
 
@@ -87,7 +95,7 @@ def list_ops() -> list[dict]:
 def _slug(name: str) -> str:
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")[:40].strip("-")
-    return f"op-{slug}" if _RESERVED.fullmatch(slug) else slug or "operation"
+    return f"op-{slug}" if _RESERVED.fullmatch(slug) or slug == KNOWLEDGE else slug or "operation"
 
 
 def _claim(name: str) -> Path:
@@ -176,3 +184,65 @@ def create_from(name: str, files: dict[str, bytes], message: str) -> str:
         _remove(folder)
         raise
     return folder.name
+
+
+# --------------------------------------------------------------------------- the modder's own records
+
+class RecordError(ValueError):
+    """A record that is not kept: it does not read, or (``RecordTaken``) its ID is taken."""
+
+
+class RecordTaken(RecordError):
+    """There is a record of that ID already."""
+
+
+_kept: dict = {}
+_keeping = threading.Lock()
+
+
+def corpus() -> kcorpus.Corpus:
+    """The records the Studio searches: the installed components' public ones (``knowledge.installed_corpus``) and the
+    modder's own, in the workspace's ``knowledge/`` (a project folder, ``kcorpus.discover(project=...)``). Read again
+    when one of the modder's files changes."""
+    folder = root()
+    own = folder / KNOWLEDGE
+    if not own.is_dir():
+        return knowledge.installed_corpus()
+    files = tuple(sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in own.rglob("*.md")))
+    with _keeping:
+        if _kept.get("key") != (folder, files):
+            roots = [r for r in kcorpus.discover(project=folder) if r.is_project or r.visibility == "public"]
+            _kept.update(key=(folder, files), corpus=kcorpus.load(roots))
+        return _kept["corpus"]
+
+
+def search(q: str, limit: int = 8) -> list[dict]:
+    """``knowledge.search`` over ``corpus()``: the modder's findings are found with the kit's."""
+    return knowledge.search(q, limit, corpus())
+
+
+def save_record(text: str) -> Path:
+    """Keep a trial record (``modkit.ops.operation.trials.record_draft``, as the modder mended it) in the workspace's
+    ``knowledge/trials/<id>.md``; returns that path. ``RecordError`` when it does not read as a trial record, when its
+    ID is taken, or when the file is there already: nothing is replaced."""
+    try:
+        meta, body = frontmatter.parse(text)
+        record = schema.Trial.read(meta, body, schema.Where(kcorpus.PROJECT, "private", "", ""))
+    except ValueError as exc:      # FrontMatterError, SchemaError
+        raise RecordError(f"the record does not read: {exc}") from None
+    folder = root()
+    if _checkout_of(folder):
+        raise WorkspaceError("the workspace is inside a checkout of this toolkit; no record is written there")
+    own = folder / KNOWLEDGE
+    if (own / DOC_NAME).exists() or any(p.is_symlink() or p.is_junction() for p in (own, own / "trials")):
+        raise RecordError(f"{KNOWLEDGE} in the workspace is not a folder of records")
+    if corpus().record(record.id) is not None:
+        raise RecordTaken(f"there is a record {record.id} already: give this one another id")
+    path = own / "trials" / f"{record.id}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(path, "x", encoding="utf-8", newline="\n") as out:
+            out.write(text.replace("\r\n", "\n").rstrip("\n") + "\n")
+    except FileExistsError:
+        raise RecordTaken(f"there is a record {record.id} already: give this one another id") from None
+    return path

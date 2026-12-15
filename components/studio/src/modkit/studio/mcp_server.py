@@ -25,8 +25,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
-from modkit.core import knowledge
-from modkit.studio import DEFAULT_PORT, HOST, agent_text, confine, library
+from modkit.studio import DEFAULT_PORT, HOST, agent_text, confine, library, workspace
 
 # The studio's web server, its keys and the map's drawing are imported where a tool needs them, not here: this starts
 # with the host and must answer it soon (``access`` and ``agent_status`` bring the web framework, ``mapview`` the maps).
@@ -272,7 +271,7 @@ def create_server(http: httpx.Client) -> MCPServer:
 
     @server.tool(annotations=READS, description=ABOUT["search_knowledge"])
     def search_knowledge(q: str) -> list[dict[str, Any]]:
-        return knowledge.search(q)
+        return workspace.search(q)
 
     def shelf[T](call: Callable[..., T], *args: Any) -> T:
         try:
@@ -554,6 +553,13 @@ def create_server(http: httpx.Client) -> MCPServer:
     def get_diagnostics(op: Op) -> dict[str, Any]:
         trial = newest_with(op, "diagnose")
         return {"trial": trial and trial["n"], "diagnostics": trial and trial["steps"]["diagnose"]}
+
+    @server.tool(annotations=READS, description="A draft knowledge record of a debriefed play, in warno-record-finding's "
+                 "format: of the current trial, or of trial n. Only the modder keeps it, from the Debrief "
+                 "panel; you may suggest what to change in it.")
+    def get_record_draft(op: Op, n: Annotated[int | None, Field(
+            description="The trial's number; the current one when left out.")] = None) -> dict[str, Any]:
+        return api.call("GET", path(op, "/pipeline/record-draft"), params={} if n is None else {"n": n})
 
     return server
 

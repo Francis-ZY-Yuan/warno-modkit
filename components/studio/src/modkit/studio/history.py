@@ -26,10 +26,11 @@ import tempfile
 import threading
 from pathlib import Path
 
+from modkit.ops.operation.trials import FOLDER as TRIALS  # what was played stays known, whichever version is restored
+
 IDENTITY = ("WARNO Studio", "studio@localhost")
 TRAILER = "Studio-Author"
 HAND = "hand"
-TRIALS = "trials"   # the folder of an Operation's trials: what was played stays known, whichever version is restored
 # Every file but the compiled ones Python leaves beside an Operation's code when the modder runs it themselves.
 _FILES = (".", ":(exclude,glob)**/__pycache__/**")
 _AUTHOR = re.compile(r"hand|ai:[^\x00-\x1f\x7f]+")

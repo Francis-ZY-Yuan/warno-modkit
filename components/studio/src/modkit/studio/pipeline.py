@@ -13,7 +13,12 @@ Contract 4 of the studio's design; ``routes_pipeline`` serves them.
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
 * ``diagnose``: what can be read after a bad load or play, as findings, and the knowledge records that match
-  (``modkit.core.knowledge.search``). An AI connected over MCP reads them and proposes like any other change.
+  (``workspace.search``: the kit's and the modder's own). An AI connected over MCP reads them and proposes like any
+  other change.
+
+The report and the trial files are ``modkit.ops.operation.trials``'s. After a report, ``record_draft`` gives the trial's
+knowledge record (``warno-record-finding``) for the modder to mend, and ``keep_record`` saves it with their own findings
+in the workspace (``workspace.save_record``).
 
 Nothing here starts the game. What a trial stores is read by an AI and may be shared with the folder, so local paths are
 replaced by names (``scrub``), and of a crash dump only the game's own error text is kept, shortened.
@@ -33,15 +38,14 @@ from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-
-from modkit.core import crashdump, gamebuild, install, knowledge, mods, paths
-from modkit.ops.operation import built
+from modkit.core import crashdump, gamebuild, install, mods, paths
+from modkit.ops.operation import built, trials
 from modkit.ops.operation.design import ADVICE
 from modkit.ops.operation.playsheet import play_sheet, sheet_markdown
 from modkit.ops.operation import folder as operation_folder
+from modkit.ops.operation.trials import Debrief, outcome
 from modkit.studio import code_box, code_package, history, workspace
 
 STEPS = ("build", "install", "debrief", "diagnose")
@@ -63,46 +67,6 @@ class PipelineError(RuntimeError):
 
 def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-# --------------------------------------------------------------------------- the modder's report
-
-class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-Words = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
-Answer = Literal["yes", "no", "unknown"]
-
-
-class LineReport(_Model):
-    id: str
-    seen: Literal["seen", "not_seen", "wrong", "not_watched"]
-    note: Words = ""
-
-
-class Debrief(_Model):
-    """What the modder saw. "unknown" and "not_watched" are answers: a blank is data, a guess is noise."""
-    reached_menu: Answer = "unknown"
-    loaded: Answer = "unknown"
-    played_to_end: Answer = "unknown"
-    lines: list[LineReport] = Field(default=[], max_length=500)
-    error_text: Words = ""           # of any error box, copied word for word
-    text: Words = ""
-
-
-def outcome(debrief: dict) -> str:
-    """One word for a report: "menu" (never reached the menu), "load" (did not load), "stopped" (loaded, not played to
-    the end), "trouble" (played, with an error or a line missing or wrong), "clean", or "unclear"."""
-    if debrief["reached_menu"] == "no":
-        return "menu"
-    if debrief["loaded"] == "no":
-        return "load"
-    if debrief["played_to_end"] == "no":
-        return "stopped"
-    if debrief["error_text"] or any(line["seen"] in ("not_seen", "wrong") for line in debrief["lines"]):
-        return "trouble"
-    return "clean" if debrief["played_to_end"] == "yes" else "unclear"
 
 
 # --------------------------------------------------------------------------- what may be stored
@@ -138,8 +102,7 @@ def scrubber() -> Callable[[Any], Any]:
             return value
         for pattern, name in places:
             value = pattern.sub(lambda _m, n=name: n, value)
-        value = re.sub(r"\b[A-Za-z]:[\\/][^\s'\"<>|*?]*", "<path>", value)
-        return re.sub(r"\b0x[0-9A-Fa-f]{5,}\b", "<address>", value)
+        return trials.plain(value)
     return scrub
 
 
@@ -381,12 +344,11 @@ class Pipeline:
     # The files
 
     def numbers(self, op_id: str) -> list[int]:
-        folder = workspace.op_dir(op_id) / history.TRIALS
-        return sorted(int(p.stem) for p in folder.glob("*.json") if re.fullmatch(r"[1-9][0-9]*", p.stem))
+        return trials.numbers(workspace.op_dir(op_id))
 
     def trial(self, op_id: str, n: int) -> dict:
         try:
-            return json.loads((workspace.op_dir(op_id) / history.TRIALS / f"{n}.json").read_text(encoding="utf-8"))
+            return trials.read(workspace.op_dir(op_id), n)
         except FileNotFoundError:
             raise PipelineError(f"no trial {n}", 404) from None
         except ValueError:
@@ -417,13 +379,7 @@ class Pipeline:
     def _write(self, op_id: str, trial: dict, message: str, author: str = history.HAND) -> None:
         """Save and commit the trial."""
         with self.studio.locks[op_id]:
-            folder = workspace.op_dir(op_id)
-            path = folder / history.TRIALS / f"{trial['n']}.json"
-            path.parent.mkdir(exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(scrubber()(trial), ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
-                           newline="\n")
-            os.replace(tmp, path)
+            trials.write(workspace.op_dir(op_id), scrubber()(trial))
             self._commit(op_id, f"Trial {trial['n']}: {message}", author)
 
     def _out(self, op_id: str) -> Path:
@@ -456,7 +412,7 @@ class Pipeline:
             code = code_package.state(op_id, folder, self.studio.load(op_id)[0].implementation)
             if trial and code and trial.get("code"):
                 changed = changed or trial["code"] != code["digest"]
-            trials = [self._row(self.trial(op_id, n)) for n in reversed(self.numbers(op_id))]
+            rows = [self._row(self.trial(op_id, n)) for n in reversed(self.numbers(op_id))]
         with self._guard:
             running = self._running.get(op_id)
         done = trial["steps"] if trial else dict.fromkeys(STEPS)
@@ -471,7 +427,7 @@ class Pipeline:
         return {"head": head, "running": running, "changed": changed, "code": code,
                 "forces": forces and {**forces, "current": built and not changed}, "steps": steps, "trial": trial,
                 "installed_at": str(install.mod_root() / placed["folder"]) if placed and placed["status"] == "ok"
-                else None, "trials": trials}
+                else None, "trials": rows}
 
     def forces(self, op_id: str) -> dict | None:
         """Who fights in the last good build (``modkit.ops.operation.built``), with ``n``, the trial, and ``current``: whether that
@@ -508,6 +464,27 @@ class Pipeline:
         return {"n": trial["n"], "head": trial["head"], "game_build": trial["game_build"],
                 "verified": trial["verified"], "outcome": (trial["steps"]["debrief"] or {}).get("outcome"),
                 "at": step["at"], "findings": step["findings"], "records": step["records"]}
+
+    def record_draft(self, op_id: str, n: int | None = None) -> dict:
+        """The trial's knowledge record as ``trials.record_draft`` writes it: ``{n, id, text, folder}``, ``folder`` where
+        a kept record goes, from the workspace."""
+        trial = self._pick(op_id, n)
+        if trial is None or not trial["steps"]["debrief"]:
+            raise PipelineError("no report yet: a record is drafted from the modder's report of the play", 404)
+        text = scrubber()(trials.record_draft(trial, self.studio.load(op_id)[0], op_id))
+        return {"n": trial["n"], "id": trials.record_id(trial, op_id), "text": text,
+                "folder": f"{workspace.KNOWLEDGE}/trials"}
+
+    def keep_record(self, text: str) -> dict:
+        """Save a record the modder accepted (``workspace.save_record``): ``{id, path}``, the path from the workspace."""
+        try:
+            path = workspace.save_record(text)
+        except workspace.RecordError as exc:
+            raise PipelineError(str(exc), 409 if isinstance(exc, workspace.RecordTaken) else 422) from None
+        except (workspace.WorkspaceError, OSError) as exc:
+            raise PipelineError(f"the record was not saved: {exc}" if isinstance(exc, workspace.WorkspaceError)
+                                else f"the record was not saved ({type(exc).__name__})") from None
+        return {"id": path.stem, "path": path.relative_to(workspace.root()).as_posix()}
 
     def called(self, unit_id: str) -> str:
         """What the game calls a unit; its id when the stock files cannot say."""
@@ -650,6 +627,6 @@ class Pipeline:
             trial = self._built(op_id)
             findings = collect(trial, self._mod(op_id, trial["sheet"]["mod_folder"]))
             trial["steps"]["diagnose"] = {"status": "ok", "at": now(), "findings": findings,
-                                          "records": matching_records(findings, knowledge.search)}
+                                          "records": matching_records(findings, workspace.search)}
             self._write(op_id, trial, "diagnosed")
         return self.state(op_id)

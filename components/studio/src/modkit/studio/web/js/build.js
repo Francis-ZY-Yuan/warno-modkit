@@ -5,7 +5,7 @@ import { state, select, update } from './store.js';
 import { clock, locate } from './doc.js';
 import { copy } from './agent.js';
 import { readable } from './units.js';
-import { STEPS, build, bounds, toAgree, collect, draft, install, nextStep, saveReport, status, used, view, viewed, write } from './pipeline.js';
+import { STEPS, build, bounds, toAgree, collect, draft, draftRecord, install, keepRecord, nextStep, recordOf, saveReport, status, used, view, viewed, write } from './pipeline.js';
 import { has, moment, pieces, t, told } from './i18n.js';
 
 // In words: trial.<step> and trial.<step>.doing, outcome.<outcome>, sheet.<group>, seen.<answer>, asked.<question>, verdict.<ok>.
@@ -136,11 +136,26 @@ function reportRead(trial, saved) {
     saved.text && [h('h5', {}, t('report.else')), h('p', { class: 'asis' }, saved.text)]];
 }
 
+// What the play showed, as a knowledge record (warno-record-finding): the server drafts it, the modder mends and keeps it.
+function recordPart(trial) {
+  const record = recordOf(trial);
+  const head = h('h3', {}, t('record.title'));
+  if (!record?.text) {
+    return h('div', { class: 'record' }, head, h('p', { class: 'dim' }, t('record.says')),
+      record?.trouble && h('p', { class: 'bad' }, record.trouble), button(t('record.draft'), () => draftRecord(trial), '', { 'data-key': 'record-draft' }));
+  }
+  if (record.path) return h('div', { class: 'record' }, head, h('p', { class: 'ok' }, t('record.saved', { path: record.path })));
+  return h('div', { class: 'record' }, head, h('p', { class: 'dim' }, t('record.edit', { folder: record.folder })),
+    h('textarea', { class: 'record-text', value: record.text, rows: 16, maxlength: 20000, spellcheck: 'false', 'aria-label': t('record.title'),
+      'data-key': 'record-text', oninput: e => { record.text = e.target.value; } }),
+    record.trouble && h('p', { class: 'bad' }, record.trouble), button(t('record.save'), () => keepRecord(trial), '', { 'data-key': 'record-save' }));
+}
+
 function debriefPanel(trial, { old }) {
   const saved = trial.steps.debrief;
   if (old && !saved) return { body: h('p', { class: 'dim' }, t('report.none')) };
   const result = saved && h('p', { class: OUTCOMES[saved.outcome] }, t('report.made', { outcome: t(`outcome.${saved.outcome}`), when: when(saved.at) }));
-  if (old) return { body: [result, reportRead(trial, saved)] };
+  if (old) return { body: [result, reportRead(trial, saved), recordPart(trial)] };
   const report = draft(trial);
   const noted = new Map(report.lines.map(l => [l.id, l]));
   return {
@@ -156,7 +171,8 @@ function debriefPanel(trial, { old }) {
           words('input', trial, part, 'note', `note-${line.id}`, { placeholder: t('report.note'), 'aria-label': t('edit.value', { what: t('report.note'), value: told(line.title) }) }));
       })),
       h('label', { class: 'free' }, t('report.errorText'), words('textarea', trial, report, 'error_text', 'error-text')),
-      h('label', { class: 'free' }, t('report.noticed'), words('textarea', trial, report, 'text', 'report-text'))] };
+      h('label', { class: 'free' }, t('report.noticed'), words('textarea', trial, report, 'text', 'report-text')),
+      saved && recordPart(trial)] };
 }
 
 // Filled by itself, here and on the Implementation page: news of the agent must not redraw a report being written.

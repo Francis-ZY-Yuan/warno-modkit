@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.ops.operation import design, page as design_page, playsheet, symbols
+from modkit.ops.operation import design, page as design_page, playsheet, symbols, trials
 from modkit.ops.operation.doc import OpDoc
 from modkit.studio import pipeline, places, stock, workflow
 
@@ -419,12 +419,12 @@ def create_mock() -> FastAPI:
                                other_files=[], active=[folder])
 
     @app.post("/api/ops/{op_id}/pipeline/debrief")
-    def debrief(op_id: str, body: pipeline.Debrief):
+    def debrief(op_id: str, body: trials.Debrief):
         if not started(op_id):
             return error("build the mod first", 409)
         report = body.model_dump()
         ops[op_id].trials[-1]["steps"]["diagnose"] = None
-        return ops[op_id].step("debrief", "reported", outcome=pipeline.outcome(report), **report)
+        return ops[op_id].step("debrief", "reported", outcome=trials.outcome(report), **report)
 
     @app.post("/api/ops/{op_id}/pipeline/diagnose")
     def diagnose(op_id: str):
@@ -432,6 +432,26 @@ def create_mock() -> FastAPI:
             return error("build the mod first", 409)
         finding = {"id": "mock", "ok": None, "message": "The mock server looks at nothing.", "records": [], "where": None}
         return ops[op_id].step("diagnose", "diagnosed", findings=[finding], records=[])
+
+    def reported(op_id: str, n: int | None) -> dict | None:
+        found = [t for t in ops[op_id].trials if n is None or t["n"] == n]
+        return found[-1] if found and found[-1]["steps"]["debrief"] else None
+
+    @app.get("/api/ops/{op_id}/pipeline/record-draft")
+    def record_draft(op_id: str, n: int | None = None):
+        trial = reported(op_id, n)
+        if trial is None:
+            return error("no report yet: a record is drafted from the modder's report of the play", 404)
+        return {"n": trial["n"], "id": trials.record_id(trial, op_id), "folder": "knowledge/trials",
+                "text": trials.record_draft(trial, OpDoc.model_validate(ops[op_id].doc), op_id)}
+
+    @app.post("/api/ops/{op_id}/pipeline/record")
+    def keep_record(op_id: str, body: dict = Body()):
+        trial = reported(op_id, body.get("n"))
+        if trial is None:
+            return error("no report yet: a record is drafted from the modder's report of the play", 404)
+        record_id = trials.record_id(trial, op_id)
+        return {"id": record_id, "path": f"knowledge/trials/{record_id}.md"}    # the mock keeps nothing
 
     @app.post("/api/ops/{op_id}/authoring-page/ticket")
     def authoring_ticket(op_id: str):

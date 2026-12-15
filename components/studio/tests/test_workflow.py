@@ -230,6 +230,25 @@ class TrialAndShipTest(unittest.TestCase):
             'description = "page.bbcode"\npreview = "main.jpg"\ngallery = []\nvars = []\n', encoding="utf-8")
         self.assertEqual(operation_folder.workshop_id(self.folder), 3838528915)
 
+    def test_shipping_checks_the_item_as_the_kit_does(self):
+        shop = self.folder / "workshop"
+        shop.mkdir()
+        (shop / "page.bbcode").write_text("A page {{missing}}", encoding="utf-8")
+        (shop / "main.bmp").write_bytes(b"bmp")
+        (shop / "changes.toml").write_text('[next]\nnote = "First"\n', encoding="utf-8")
+        (shop / "item.toml").write_text(
+            f'id = 0\nmod_name = "{self.doc.identity.mod_folder}"\ntitle = "{"T" * 200}"\ndescription = "page.bbcode"\n'
+            'preview = "main.bmp"\ngallery = ["shot.jpg"]\nvars = []\nchanges = "changes.toml"\n', encoding="utf-8")
+        needs = {n["id"]: n for n in self.two(loop(build={"status": "ok"}, debrief={"outcome": "clean"}))[1]["needs"]}
+        self.assertEqual({k: n["present"] for k, n in needs.items()},
+                         {"played": True, "item": False, "page": False, "preview": False, "note": True})
+        self.assertTrue(needs["item"]["detail"].startswith("title: 200 characters"), needs["item"]["detail"])
+        self.assertNotIn("id:", needs["item"]["detail"])    # no ID before the first upload is no problem
+        self.assertIn("{{missing}} is not in vars", needs["page"]["detail"])
+        self.assertIn("gallery: shot.jpg not found", needs["page"]["detail"])
+        self.assertIn("preview: main.bmp is not one of", needs["preview"]["detail"])
+        self.assertEqual(needs["note"]["detail"], "Written for the next upload")
+
     def test_a_broken_item_names_no_local_path(self):
         (self.folder / "workshop" / "item.toml").mkdir(parents=True)       # reads as an OSError
         need = next(n for n in self.two(loop())[1]["needs"] if n["id"] == "item")

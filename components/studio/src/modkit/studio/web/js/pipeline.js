@@ -95,6 +95,31 @@ export async function build() {
 export const install = () => step('install', api.installTrial);
 export const collect = () => step('diagnose', api.diagnoseTrial);
 
+// ---- a knowledge record of a reported play: drafted by the server, mended by the modder, kept in the Studio's folder
+
+const records = new Map();   // `${opId}.${n}` -> { id, text, folder, path?, trouble? }
+const recordKey = trial => `${state.opId}.${trial.n}`;
+export const recordOf = trial => records.get(recordKey(trial));
+export async function draftRecord(trial) {
+  const key = recordKey(trial);
+  try {
+    records.set(key, await api.recordDraft(state.opId, trial.n));
+  } catch (error) {
+    records.set(key, { trouble: told(error.message) });
+  }
+  update();
+}
+export async function keepRecord(trial) {
+  const record = recordOf(trial);
+  if (!record?.text) return;
+  try {
+    Object.assign(record, { path: (await api.saveRecord(state.opId, trial.n, record.text)).path, trouble: null });
+  } catch (error) {
+    record.trouble = told(error.message);
+  }
+  update();
+}
+
 export async function saveReport() {
   const { trial } = state.loop;
   const key = keyOf(trial);

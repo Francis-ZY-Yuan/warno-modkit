@@ -20,8 +20,8 @@ ABOUT = {
     "get_operation": "The current operation document, in full.",
     "list_maps": "The stock maps an Operation can use, with their size and playable area in minimap pixels.",
     "search_units": "Find the units of the game whose name contains the text. Use the ids it returns.",
-    "search_knowledge": "Search the kit's records of what is proven, failed or untested in the game. Returns each "
-                        "record's id, status and summary; cite a record as [[id]].",
+    "search_knowledge": "Search the kit's records of what is proven, failed or untested in the game, and the trial "
+                        "records the modder kept. Returns each record's id, status and summary; cite a record as [[id]].",
     "run_checks": "The checks the document would have with this patch applied. Changes nothing.",
 }
 

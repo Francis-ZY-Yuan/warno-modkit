@@ -14,7 +14,7 @@ from unittest import mock
 from modkit.core import gamebuild, install, paths
 from modkit.ops.models import result
 from modkit.ops.operation import compile as compiler
-from modkit.studio import history, pipeline, stock, workspace
+from modkit.studio import access, history, library, pipeline, stock, workspace
 from modkit.studio.server import create_app
 from page_client import page
 
@@ -320,6 +320,39 @@ class DiagnoseTest(Loop):
         self.assertNotIn("SomeType", self.on_disk())
         with mock.patch.object(pipeline.crashdump, "Minidump", side_effect=pipeline.crashdump.DumpError("bad")):
             self.assertIn("does not read", self.findings(self.ok(self.post("diagnose", {})))["crash"]["message"])
+
+
+class RecordTest(Loop):
+    """A reported play drafts a knowledge record; the modder's page keeps it in the workspace's knowledge folder."""
+
+    def test_no_report_no_draft(self):
+        self.post("build")
+        self.refused(self.http.get(f"{self.op}/pipeline/record-draft"), 404)
+        self.refused(self.http.post(f"{self.op}/pipeline/record", json={"text": "---"}), 404)
+
+    def test_a_record_is_drafted_and_kept(self):
+        self.post("build")
+        self.post("debrief", {"reached_menu": "yes", "loaded": "no", "error_text": "Fatal error: no deck found"})
+        draft = self.ok(self.http.get(f"{self.op}/pipeline/record-draft?n=1"))
+        self.assertEqual((draft["n"], draft["folder"]), (1, "knowledge/trials"))
+        self.assertTrue(draft["id"].endswith(f"-{self.made['id']}-trial1"), draft["id"])
+        self.assertIn("symptom: Fatal error: no deck found\n", draft["text"])
+        self.assertNotIn(self.tmp.name, draft["text"])
+        self.refused(self.http.get(f"{self.op}/pipeline/record-draft?n=9"), 404)
+
+        agent = page(self.http.app, access.AGENT)
+        self.assertEqual(self.ok(agent.get(f"{self.op}/pipeline/record-draft"))["text"], draft["text"])
+        self.assertEqual(agent.post(f"{self.op}/pipeline/record", json={"text": draft["text"], "n": 1}).status_code, 403)
+
+        text = draft["text"].replace("result: The Operation did not load", "result: No deck: the gate missed it")
+        kept = self.ok(self.http.post(f"{self.op}/pipeline/record", json={"text": text, "n": 1}))
+        self.assertEqual(kept, {"id": draft["id"], "path": f"knowledge/trials/{draft['id']}.md"})
+        self.assertEqual((workspace.root() / kept["path"]).read_text(encoding="utf-8"), text)
+        self.assertIn(draft["id"], [r["id"] for r in workspace.search("the gate missed it")])
+        self.assertEqual(library.record(draft["id"])["kind"], "trial")
+        self.refused(self.http.post(f"{self.op}/pipeline/record", json={"text": text}), 409)
+        self.refused(self.http.post(f"{self.op}/pipeline/record", json={"text": "---\nid: x\n---\n"}), 422)
+        self.assertEqual((workspace.root() / kept["path"]).read_text(encoding="utf-8"), text)
 
 
 @unittest.skipIf(stock.setup_problem(), "no stock data configured")

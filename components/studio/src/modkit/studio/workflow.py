@@ -13,6 +13,7 @@ from typing import Any
 
 from modkit.core import workshop
 from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation import trials
 from modkit.ops.operation.built import in_a_line
 from modkit.studio import code_package, places
 
@@ -125,8 +126,13 @@ def _build(loop: dict) -> State:
     return "started", f"{name} is installed: play it and report"
 
 
+# The row of ``ship_needs`` each field of ``workshop.validate``'s problems is about; any other is the page's.
+_SHIP_ROWS = {"id": "item", "title": "item", "preview": "preview", "changes": "note"}
+
+
 def ship_needs(doc: Any, folder: Path, played: State) -> list[dict]:
-    """What ``warno-ship`` asks for before an upload, read from ``workshop/item.toml`` in the Operation's ``folder``."""
+    """What ``warno-ship`` asks for before an upload, read from ``workshop/item.toml`` in the Operation's ``folder``
+    and checked as ``modkit.core.workshop.validate`` checks it."""
     out: list[dict] = []
 
     def add(id_: str, label: str, present: object, detail: str) -> None:
@@ -144,18 +150,32 @@ def ship_needs(doc: Any, folder: Path, played: State) -> list[dict]:
         for id_, label in (("page", "The item's page"), ("preview", "The main image"), ("note", "The change note")):
             add(id_, label, False, f"Needs {ITEM} first")
         return out
+    # The kit's own checks of the item (title length, description size, preview, placeholders, gallery), each on the
+    # row of what it is about. An ID of 0 is no problem before the first upload: that upload gives it one.
+    problems: dict[str, list[str]] = {}
+    for line in workshop.validate(item):
+        field = line.partition(": ")[0]
+        if field == "id" and item.id == 0:
+            continue
+        problems.setdefault(_SHIP_ROWS.get(field, "page"), []).append(trials.plain(line))
+
+    def told(id_: str, said: str) -> str:
+        return "; ".join(problems[id_]) if id_ in problems else said
     if item.mod_name != doc.identity.mod_folder:
         why = f"mod_name is {item.mod_name}; the mod's folder is {doc.identity.mod_folder}"
     elif not item.title.strip():
         why = "It has no title"
+    else:
+        why = "; ".join(problems.get("item", []))
     add("item", "The Workshop item", not why, why or (
         f"Item {item.id}" if item.id > 0 else "No ID yet: the first upload gives it one"))
-    add("page", "The item's page", item.template.strip(), "The description is written" if item.template.strip()
-        else "The description file is missing or empty")
-    add("preview", "The main image", item.preview.is_file(), "There" if item.preview.is_file() else "The file is missing")
+    add("page", "The item's page", item.template.strip() and "page" not in problems, told("page", (
+        "The description is written" if item.template.strip() else "The description file is missing or empty")))
+    add("preview", "The main image", item.preview.is_file() and "preview" not in problems,
+        told("preview", "There" if item.preview.is_file() else "The file is missing"))
     coming = any(r.update is None for r in item.releases)
-    add("note", "The change note", coming, "Written for the next upload" if coming
-        else "Write the next upload's note as [next] in the changes file")
+    add("note", "The change note", coming and "note" not in problems, told("note", "Written for the next upload" if coming
+        else "Write the next upload's note as [next] in the changes file"))
     return out
 
 

@@ -5,14 +5,20 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from modkit.studio import access
-from modkit.studio.pipeline import Debrief, Pipeline, PipelineError
+from modkit.ops.operation.trials import Debrief
+from modkit.studio.pipeline import Pipeline, PipelineError
 
 
 class Build(BaseModel):
     run_code: str | None = None   # the modder agrees to run the Operation's code: the state's code.digest they were shown
+
+
+class Record(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)   # a trial record, as the modder mended the draft
+    n: int | None = None                                 # the trial it records; by default the current one
 
 
 def _answer[T](call: Callable[..., T], *args: Any) -> T:
@@ -64,5 +70,15 @@ def router(loop: Pipeline) -> APIRouter:
     @routes.post("/diagnose")
     def diagnose(op_id: str):
         return _answer(loop.diagnose, op_id)
+
+    # A play's knowledge record: the agent's key reads the draft; only the page keeps one (``access.AGENT_MAY``).
+    @routes.get("/record-draft")
+    def record_draft(op_id: str, n: int | None = None):
+        return _answer(loop.record_draft, op_id, n)
+
+    @routes.post("/record")
+    def record(op_id: str, body: Record):
+        _answer(loop.record_draft, op_id, body.n)   # the Operation is there, and the trial has a report
+        return _answer(loop.keep_record, body.text)
 
     return routes

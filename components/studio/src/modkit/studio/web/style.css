@@ -470,6 +470,7 @@ code{font:12px/1.55 ui-monospace,Consolas,monospace;user-select:all}
 .unitid{font-size:11px;opacity:.75;overflow-wrap:anywhere} .asked small .unitid{display:inline}
 .free{display:grid;gap:4px;margin:0 0 14px;color:var(--ink-dim)}
 .free textarea{height:74px;resize:vertical;color:var(--ink);font-family:var(--text)}
+.record-text{display:block;width:100%;margin:0 0 10px;resize:vertical;font:12px/1.55 ui-monospace,Consolas,monospace}
 .trials{max-width:1000px;margin-top:var(--gap-5)}
 
 /* ---- over everything */

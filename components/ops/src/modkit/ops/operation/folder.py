@@ -13,6 +13,9 @@ The folder holds ``operation.json`` (``modkit.ops.operation.doc``), for an Opera
 * ``page [--out DIR]``: the authoring page (``page.authoring_page``), written to DIR (by default the build folder's)
   as ``<folder name>.html``.
 * ``sheet``: the play sheet (``playsheet.sheet_markdown``) on stdout.
+* ``record [N]``: a draft knowledge record of trial N's report (``trials.record_draft``) on stdout, in
+  warno-record-finding's format; by default of the latest trial with a report. Trials are the Studio's, in
+  ``trials/<N>.json``.
 
 ``load`` and ``make`` are also how the Studio's confined build (``modkit.studio.code_build``) reads a package.
 """
@@ -131,15 +134,32 @@ def _sheet(doc, folder: Path, args) -> int:
     return 0
 
 
-COMMANDS = {"check": _check, "build": _build, "page": _page, "sheet": _sheet}
+def _record(doc, folder: Path, args) -> int:
+    from modkit.ops.operation import trials
+    n = args.n
+    if n is None:
+        told = [k for k in reversed(trials.numbers(folder)) if (trials.read(folder, k).get("steps") or {}).get("debrief")]
+        if not told:
+            return ops_build._failed(f"no trial in {trials.FOLDER}/ has a report yet")
+        n = told[0]
+    try:
+        trial = trials.read(folder, n)
+    except FileNotFoundError:
+        return ops_build._failed(f"there is no trial {n} in {trials.FOLDER}/")
+    print(trials.record_draft(trial, doc, folder.name), end="")
+    return 0
+
+
+COMMANDS = {"check": _check, "build": _build, "page": _page, "sheet": _sheet, "record": _record}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ops_build._utf8_streams()
     ap = argparse.ArgumentParser(prog="python -m modkit.ops.operation",
-                                 description="Check, build, page or sheet an Operation folder.")
+                                 description="Check, build, page, sheet or record an Operation folder.")
     ap.add_argument("command", choices=sorted(COMMANDS))
     ap.add_argument("folder", help=f"the Operation's folder, which holds {DOC}")
+    ap.add_argument("n", nargs="?", type=int, help="record: the trial (default: the latest with a report)")
     ap.add_argument("--out", help="build and page: the folder to write in (default: in the build folder)")
     ap.add_argument("--trial", type=int, default=1, help="sheet: the trial number it heads (default 1)")
     args = ap.parse_args(argv)
