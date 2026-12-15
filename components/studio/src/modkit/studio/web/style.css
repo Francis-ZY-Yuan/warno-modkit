@@ -96,6 +96,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #start>div{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--gap-4) 40px;align-items:start}
 #start h2{font-size:var(--size-xxl)}
 #start .notice{grid-column:1/-1;margin:0;max-width:none}
+.lists{display:grid;gap:var(--gap-4)}
 .notice{border-left:3px solid var(--caution);background:var(--panel);padding:10px 14px}
 .oplist{display:grid;gap:10px}
 .oplist>div{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:var(--round);padding-right:8px}

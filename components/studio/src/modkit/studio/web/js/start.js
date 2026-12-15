@@ -94,7 +94,8 @@ export function drawStart(el) {
   }
   refresh(el, h('div', {},
     state.status && !state.status.configured && h('p', { class: 'notice' }, told(state.status.message) || t('start.noGame')),
-    h('section', {}, h('h2', {}, t('operations')), proposed(),
+    // The Operations and the examples share the wide column; the ways to a new one keep the narrow one.
+    h('div', { class: 'lists' }, h('section', {}, h('h2', {}, t('operations')), proposed(),
     state.ops.length
       ? h('div', { class: 'oplist' }, state.ops.map(o => h('div', {},
         h('button', { type: 'button', class: 'open', onclick: openOp(o.id) }, sheet(docs.get(o.id)?.map.stock, 'thumb'),
@@ -106,7 +107,7 @@ export function drawStart(el) {
     state.examples?.length > 0 && h('section', { class: 'examples' }, h('h2', {}, t('start.examples')), h('p', { class: 'dim' }, t('start.examples.help')),
       h('div', { class: 'oplist' }, state.examples.map(e => h('div', { 'data-key': `example-${e.id}` },
         h('div', { class: 'open' }, sheet(e.map, 'thumb'), h('strong', {}, e.name), h('small', {}, e.summary)),
-        button(t('start.copy'), event => copied(event, e), '', { 'data-key': `copy-${e.id}`, 'aria-label': t('start.copy.label', { name: e.name }) }))))),
+        button(t('start.copy'), event => copied(event, e), '', { 'data-key': `copy-${e.id}`, 'aria-label': t('start.copy.label', { name: e.name }) })))))),
     h('div', { class: 'ways' }, h('form', { class: 'newop paper', onsubmit: create }, sheet(map.value, 'sheet'), h('h3', {}, t('start.new')),
       h('label', {}, t('name'), title), h('label', {}, t('map'), map),
       h('button', { name: 'create', class: 'go', disabled: !state.maps.length }, t('start.create'))),

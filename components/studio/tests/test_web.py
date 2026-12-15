@@ -65,6 +65,21 @@ class TestMapAndForces(unittest.TestCase):
         self.assertRegex(self.js["map"], r"put\(doc\.map, 'cut', box, 'map'\)")
         self.assertIn("top === 'map' && a === 'cut'", self.js["doc"])   # its failed check leads to it
 
+    def test_the_examples_are_listed_with_the_operations(self):
+        # The start screen is a grid of two columns, the lists and the narrow one of the ways to a new Operation: the
+        # examples go in the lists' column, or they push the new Operation's form under the lists.
+        start = self.js["start"]
+        opened = start.index("h('div', { class: 'lists' }") + len("h(")
+        depth, end = 1, opened
+        while depth:
+            depth += {"(": 1, ")": -1}.get(start[end], 0)
+            end += 1
+        lists = start[opened:end]
+        self.assertIn("t('operations')", lists)
+        self.assertIn("class: 'examples'", lists)
+        self.assertNotIn("class: 'ways'", lists)
+        self.assertIn("class: 'ways'", start[end:])
+
     def test_every_handle_has_its_cursor(self):
         grips = re.findall(r"'(\w+)'", re.search(r"GRIPS = \[(.+?)\]", self.js["boxes"]).group(1))
         self.assertEqual(set(grips), {"n", "e", "s", "w", "nw", "ne", "se", "sw"})
