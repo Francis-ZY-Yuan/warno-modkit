@@ -19,7 +19,7 @@ every gate. Operations made in the Studio have been built and gated, never playe
 | ![Before a build runs an Operation's own code, the studio lists the file and asks](/docs/screenshots/studio-build-consent.jpg) | ![History: every change, by hand or by the AI, each restorable](/docs/screenshots/studio-history.jpg) |
 | A build asks before it runs new code; a failed build says why | History: every change is a commit, restorable |
 
-The pictures show an invented demo Operation. [The guide](guide.md) has a picture of each step.
+The pictures show an invented demo Operation, and some a copy of the example Twin Strike. [The guide](guide.md) has a picture of each step.
 
 ## Start
 
@@ -74,13 +74,18 @@ each with how far it is and why, and the skills that say how it is done. Nothing
 
 | | |
 | --- | --- |
-| ![The start screen: an Operation with its map's thumbnail, and New Operation](/docs/screenshots/studio-start.jpg) | ![Map and zones: the design over the game's map picture](/docs/screenshots/studio-map.jpg) |
-| The start screen | Map and zones, over the map picture read from your install |
+| ![The start screen: your Operations with their maps' thumbnails, the worked examples under Examples, and New Operation](/docs/screenshots/studio-start.jpg) | ![Map and zones: the design over the game's map picture](/docs/screenshots/studio-map.jpg) |
+| The start screen, with the examples to open a copy of | Map and zones, over the map picture read from your install |
 | ![Forces and deck: starting units with their pictures and names](/docs/screenshots/studio-forces.jpg) | ![The unit chooser, searched by name and filtered by side, nation and kind](/docs/screenshots/studio-unit-chooser.jpg) |
 | Forces and deck, with the units' own pictures and names | The unit chooser |
 
 *Map imagery, unit pictures and names from WARNO, (c) Eugen Systems, shown only to illustrate the tool; not affiliated
 with or endorsed by Eugen Systems.*
+
+![The Brief step of a copy of Twin Strike; the line under the steps names this step's skills](/docs/screenshots/studio-step-skills.jpg)
+
+*Under the steps, the line for the open one: how far it is, and the skills that say how it is done (here the Brief's,
+`warno-new-operation` and `warno-stock-precedent`).*
 
 | Step | By hand there |
 | --- | --- |
@@ -201,6 +206,10 @@ What the agent reads goes to the service behind it.
    `warno-record-finding`'s, in a terminal.
 5. **Diagnose** collects what can be read after a bad load or play, with the knowledge records that match. Ask your
    agent to diagnose the trial; its fix arrives as a proposal.
+
+![The debrief of a trial: A knowledge record of this play, its draft open to mend before Save the record](/docs/screenshots/studio-debrief-record.jpg)
+
+*A knowledge record of this play, drafted from a debrief, to mend and save (an example draft: no game was played for it).*
 
 The studio reads a build's outcome as data: rows `{id, ok, message}`, one beside each line the build prints, which
 `modkit.ops.build` and the check beside your other mods (`modkit.ops.coinstall`) give in a terminal too. Every step is in the History, and every trial stays readable, in the

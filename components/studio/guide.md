@@ -88,7 +88,8 @@ flowchart LR
     X -. debrief, diagnose, fix .-> I
 ```
 
-Nothing forces the order. Each step's tab shows how far it is and why; "done" below is the state the page shows as
+Nothing forces the order. Each step's tab shows how far it is and why, and the line under the steps names the skills
+of the open one ([picture](/docs/screenshots/studio-step-skills.jpg)); "done" below is the state the page shows as
 **ready**. The AI tools that read (`get_operation`, `get_checks`, `run_checks`, `history`, `list_proposals`) serve every
 step and are not repeated.
 
@@ -212,6 +213,10 @@ it, and the question says so.
 ![Step 7: before building, the Studio lists the Operation's code file and asks; under it, a trial whose build failed and why](/docs/screenshots/studio-build-consent.jpg)
 
 *The question before a build runs new code, and a failed trial build: the failing gate names what to do.*
+
+![Step 7, the debrief: A knowledge record of this play, with its draft open to mend before Save the record](/docs/screenshots/studio-debrief-record.jpg)
+
+*After a debrief: the draft record of the trial, to mend and save (an example draft: no game was played for it).*
 
 ### 8. Ship
 
