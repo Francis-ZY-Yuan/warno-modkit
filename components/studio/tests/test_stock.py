@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modkit.core import gamebuild, paths
+from modkit.core import edat, gamebuild, paths
 from modkit.ops import LIST_DICS
 from modkit.ops.maps import GEISA, TWIN_CITIES
 from modkit.ops.operation import doc as opdoc, symbols
@@ -161,6 +161,39 @@ class WithStock(unittest.TestCase):
         self.assertTrue(all(abs(a - b) < 0.5 for a, b in zip(near, (0, 146, 216, 524))), near)
         with self.assertRaises(KeyError):
             stock.cuts("Atlantis")
+
+
+class NewestArchive(unittest.TestCase):
+    """A unit picture's atlas file is read from the archive of the newest revision, the innermost all-digit folder of
+    its path (edat.revision_of, as setup reads the install); two archives of one revision are refused."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        stock._archives.cache_clear()
+        self.addCleanup(stock._archives.cache_clear)
+
+    def dat(self, rel: str, *inner: str) -> str:
+        path = os.path.join(self.tmp.name, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        edat.write_edat(path, [(name, rel.encode()) for name in inner])
+        return path
+
+    def test_the_newest_revision_wins(self):
+        page, other = "PC/Atlas/UnitIcons-NATO/a.tgv", "PC/Atlas/UnitIcons-PACT/b.tgv"
+        self.dat("100/ZZ_9.dat", page, other)
+        newest = self.dat("100/200/ZZ_1.dat", page)
+        self.dat("100/200/Other/ZZ_2.dat", "PC/Elsewhere/c.tgv")
+        found = stock._archives(self.tmp.name)
+        self.assertEqual(set(found), {page, other})
+        self.assertEqual(found[page][0], newest)
+        self.assertEqual(edat.read_entry(*found[other]), b"100/ZZ_9.dat")
+
+    def test_one_revision_twice_is_refused(self):
+        self.dat("100/ZZ_1.dat", "PC/Atlas/UnitIcons-NATO/a.tgv")
+        self.dat("100/ZZ_2.dat", "PC/Atlas/UnitIcons-NATO/a.tgv")
+        with self.assertRaisesRegex(ValueError, "revision 100 has it in both"):
+            stock._archives(self.tmp.name)
 
 
 class Symbols(unittest.TestCase):

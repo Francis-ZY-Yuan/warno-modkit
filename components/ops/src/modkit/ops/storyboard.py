@@ -9,7 +9,7 @@ a Minimap/Satellite switch, and the spec's tables and order of battle below. ``D
 ``storyboard/<name>`` in the build folder (``modkit.core.paths.build_root``): ``<name>`` is the spec's stem, or the
 op's folder for an op's ``examples/<op>/docs/storyboard.json``. It prints a line per file, then the Artifact publish
 line. Any failure prints one ``FAILED:`` line and exits 1. ``--check-units`` also holds every order-of-battle unit
-key to the game's unit database (``modkit.ops.gates.unit_database``). The pictures are the game's own: the page is a
+key to the game's unit database (``modkit.ops.units.unit_database``). The pictures are the game's own: the page is a
 private review page, never committed (the warno-op-storyboard skill).
 
 The spec (``version`` 1) is read into ``Spec`` (``Spec.read``), its pydantic model, before anything else is read:
@@ -62,7 +62,7 @@ from modkit.core import paths, tgv
 from modkit.core.models import Box, Point
 from modkit.ops.build import FAILURES, _utf8_streams
 from modkit.ops.files import SETUP_FIX, read_file
-from modkit.ops.gates import UNIT_PREFIX, unit_database
+from modkit.ops.units import UNIT_PREFIX, unit_database
 from modkit.ops.maps import WORLD_PER_MINIMAP_PX, picture_path
 from modkit.ops.models import Zone
 from modkit.ops.profile import extracted
@@ -490,7 +490,7 @@ def _message(error: ErrorDetails) -> str:
 
 def unknown_units(spec: Spec, known: set[str]) -> list[tuple[str, str]]:
     """(JSON path, key) of every order-of-battle unit key (a unit's third item; keys may be joined by '·') whose
-    descriptor is not in `known` (modkit.ops.gates.unit_database: every unit the game's unit database exports)."""
+    descriptor is not in `known` (modkit.ops.units.unit_database: every unit the game's unit database exports)."""
     out = []
     for i, s in enumerate(spec.sections):
         for j, side in enumerate(s.oob):

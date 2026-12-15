@@ -68,6 +68,10 @@ from modkit.ops.models import ForceRow, MenuEntry, Zone
 from modkit.ops.rekey import DBG, DEF_EXTS, DICO_RESOURCE, TAG, TAG_CLASS, TXN, DumpRow, def_entry, def_path
 from modkit.ops.script import BRICK_DEFAULT, BRICK_FORCE_HIDE, PROD_MENU_SWITCH
 from modkit.ops.strings import StringError, check_glyphs, check_parity, check_titles, stock_chars
+from modkit.ops.units import (
+    COMMANDER_MODULE, UNIT_ARCHIVE, UNIT_DATABASE, UNIT_PREFIX, commander_units, database_text, top_blocks, unit_archive,
+    unit_database,
+)
 from modkit.ops.zones import (
     area_bbox, as_f32, camera_paths_graph, heading, ia_grid, ia_grid_subset, ia_zone_graph, path_cache_graph,
     playable_zone_graph, point_in_polygon, polygon_centroid, read_ia_grid, read_playable_polygon, read_zone_areas,
@@ -2828,25 +2832,8 @@ def check_stock_classes(entries: Iterable[tuple[str, bytes]], stock: StockClasse
 
 # --------------------------------------------------------------------------- the unit database
 
-UNIT_PREFIX = "$/GFX/Unit/"
-# The mod SDK's unit database, in the game install: its unit and its building descriptors (FOBs share the namespace).
-# Build 210942's SDK renamed the units' file to TacticalUnits.ndf (3,341 units; 201602's Gfx/UniteDescriptor.ndf held
-# 1,052), the file the modding manual names for unit descriptors.
-UNIT_ARCHIVE = "Mods/ModData/base.zip"
-UNIT_DATABASE = ("GameData/Generated/Gameplay/TacticalUnits.ndf",
-                 "GameData/Generated/Gameplay/Gfx/BuildingDescriptors.ndf")
-
-
-def unit_database(archive: str | None = None, *, minimum: int = 1001) -> set[str]:
-    """The `$/GFX/Unit/Descriptor_Unit_*` names the unit database exports (UNIT_DATABASE in `archive`, by default the
-    game's UNIT_ARCHIVE): every unit a script or a LevelDesign may name. Fewer than `minimum` means the files were not
-    read right (stock has thousands)."""
-    archive = archive or os.path.join(str(paths.game_dir()), *UNIT_ARCHIVE.split("/"))
-    with zipfile.ZipFile(archive) as z:
-        text = "".join(z.read(name).decode("utf-8", "replace") for name in UNIT_DATABASE)
-    known = {UNIT_PREFIX + m for m in re.findall(r"export (Descriptor_Unit_\w+) is TEntityDescriptor", text)}
-    check(len(known) >= minimum, f"{archive}: only {len(known)} unit descriptors found, want at least {minimum}")
-    return known
+# The database, its archive and its readers are modkit.ops.units' (unit_database, commander_units): one reader for
+# the gates and the Studio.
 
 
 def check_units(items: Iterable[Item], known: set[str]) -> int:
@@ -2879,45 +2866,6 @@ WEAPON_DATABASE = "GameData/Generated/Gameplay/Gfx/WeaponDescriptor.ndf"
 AMMO_DATABASE = ("GameData/Generated/Gameplay/Gfx/Ammunition.ndf",
                  "GameData/Generated/Gameplay/Gfx/AmmunitionMissiles.ndf")
 DECK_DATABASE = ("GameData/Generated/Gameplay/Decks/Decks.ndf", "GameData/Generated/Gameplay/Decks/DeckPacks.ndf")
-_HEAD = re.compile(r"(?m)^(?:export )?(\w+) is \w+")
-
-
-def unit_archive(archive: str | None = None) -> str:
-    """`archive`, or the game's UNIT_ARCHIVE (raises paths.NotConfigured without a game folder)."""
-    return archive or os.path.join(str(paths.game_dir()), *UNIT_ARCHIVE.split("/"))
-
-
-@functools.cache
-def database_text(archive: str, inner: str) -> str:
-    """The text of the file `inner` of the database archive `archive`."""
-    with zipfile.ZipFile(archive) as z:
-        return z.read(inner).decode("utf-8", "replace")
-
-
-def top_blocks(text: str) -> Iterable[tuple[str, str]]:
-    """(name, text) of each top-level `<name> is <class>` object of an NDF text, exported or not."""
-    heads = list(_HEAD.finditer(text))
-    for head, after in zip(heads, [*heads[1:], None]):
-        yield head.group(1), text[head.start():after.start() if after else len(text)]
-
-
-COMMANDER_MODULE = "TCommanderModuleDescriptor"
-
-
-def commander_units(archive: str | None = None) -> frozenset[str]:
-    """{unit path}: the units of the unit database (UNIT_DATABASE[0] in `archive`, by default the game's) that carry
-    the commander module (a COMMANDER_MODULE among their modules), the units the game's zone capture counts
-    [[zone-capture-command-units]]. Build 211352: 357 of its units, among them helicopters the "Commandant" search tag
-    leaves out (that tag marks 337), so the module, not the tag, is the test."""
-    return _commander_units(unit_archive(archive))
-
-
-@functools.cache
-def _commander_units(archive: str) -> frozenset[str]:
-    out = frozenset(UNIT_PREFIX + name for name, body in top_blocks(database_text(archive, UNIT_DATABASE[0]))
-                    if name.startswith("Descriptor_Unit_") and COMMANDER_MODULE in body)
-    check(bool(out), f"{archive}: no unit carries {COMMANDER_MODULE}; the unit database was not read right")
-    return out
 
 
 def shoot_on_position_bands(archive: str | None = None) -> dict[str, tuple[float, float]]:

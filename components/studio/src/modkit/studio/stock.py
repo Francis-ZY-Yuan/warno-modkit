@@ -20,6 +20,7 @@ from modkit.core import edat, gamebuild, paths, tgv, trad
 from modkit.core.gates import CheckError
 from modkit.core.models import Box
 from modkit.ops import LIST_DICS, gates
+from modkit.ops import units as unitdb
 from modkit.ops.graph import decode
 from modkit.ops.maps import Cut, StockMap
 from modkit.ops.profile import extracted
@@ -30,8 +31,7 @@ from modkit.ops.operation.setup import setup_problem
 
 PICTURES = ("Preview", "Minimap")
 LANG = "US"   # the language of the units' names, as the game's dictionaries name it
-# In the unit archive:
-BUTTON_TEXTURES = "GameData/Generated/UserInterface/Textures/ButtonTexturesUnites.ndf"
+# In the unit archive (modkit.ops.units.UNIT_ARCHIVE):
 DIVISIONS = "GameData/Generated/Gameplay/Decks/Divisions.ndf"
 DIVISION_RULES = "GameData/Generated/Gameplay/Decks/DivisionRules.ndf"
 COUNTRIES = "GameData/Generated/UserInterface/UISpecificCountriesInfos.ndf"
@@ -149,16 +149,9 @@ def _png(path: str, _mtime: int) -> bytes:
             return fh.read()
 
 
-@functools.lru_cache(maxsize=1)
-def _unit_ids(archive: str, _mtime: int) -> tuple[str, ...]:
-    prefix = f"{gates.UNIT_PREFIX}Descriptor_Unit_"
-    return tuple(sorted(unit.removeprefix(prefix) for unit in gates.unit_database(archive)))
-
-
 def unit_ids() -> tuple[str, ...]:
     """Every unit of the game's unit database, by the id a document names it with, sorted."""
-    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
-    return _unit_ids(archive, os.stat(archive).st_mtime_ns)
+    return unitdb.unit_ids()
 
 
 class Unit(NamedTuple):
@@ -171,40 +164,23 @@ class Unit(NamedTuple):
     nation: str          # its MotherCountry, "US"
     category: str        # an id of CATEGORIES, "" for a Factory that is not there
     cost: int | None     # its price in command points
-    command: bool        # it has the commander module: the zone capture counts it [[zone-capture-command-units]]
+    command: bool        # it has the commander module (modkit.ops.units.is_commander)
     carries: bool        # it has the transporter module: it carries troops
 
 
 @functools.lru_cache(maxsize=1)
 def _units(archive: str, _mtime: int) -> dict[str, Unit]:
-    """Every unit of the unit database `archive`, by id."""
-    def field(pattern: str, text: str) -> str:
-        found = re.search(pattern, text)
-        return found[1] if found else ""
-
-    with zipfile.ZipFile(archive) as z:
-        texts = [z.read(name).decode("utf-8", "replace") for name in gates.UNIT_DATABASE]
-        bank = z.read(BUTTON_TEXTURES).decode("utf-8", "replace")
-    pictures = dict(re.findall(r'\("(\w+)", MAP \[\( ~/ComponentState/Normal, TUIResourceTexture\( FileName = "([^"]+)"',
-                               bank))
+    """Every unit of the unit database `archive`, by id (modkit.ops.units.unit_facts), as the app shows it."""
     out = {}
-    for unit, body in re.findall(r"^export Descriptor_Unit_(\w+) is TEntityDescriptor\b(.*?)(?=^export |\Z)",
-                                 "\n".join(texts), re.M | re.S):
-        kind, symbol = symbols.KINDS.get(field(r"ETypeStrategicDetailedCount/(\w+)", body), symbols.BUILDING)
-        if field(r"UnitRole\s*=\s*'(\w+)'", body) == "uav":
-            kind, symbol = symbols.DRONE
-        out[unit] = Unit(field(r"TWargameCoalition/(\w+)", body), kind, symbol,
-                         field(r"NameToken\s*=\s*'(\w+)'", body),
-                         pictures.get(field(r"ButtonTexture\s*=\s*'(\w+)'", body), ""),
-                         field(r"MotherCountry\s*=\s*'(\w+)'", body),
-                         CATEGORIES.get(field(r"FactoryType\s*=\s*Factory/(\w+)", body), ("", ""))[0],
-                         int(cost) if (cost := field(r"Resource_CommandPoints,\s*(\d+)", body)) else None,
-                         gates.COMMANDER_MODULE in body, "TTransporterModuleDescriptor" in body)
+    for unit, facts in unitdb.unit_facts(archive).items():
+        kind, symbol = symbols.DRONE if facts.role == "uav" else symbols.KINDS.get(facts.strategic, symbols.BUILDING)
+        out[unit] = Unit(facts.side, kind, symbol, facts.name_token, facts.picture, facts.nation,
+                         CATEGORIES.get(facts.factory, ("", ""))[0], facts.cost, facts.command, facts.carries)
     return out
 
 
 def _archive() -> tuple[str, int]:
-    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
+    archive = unitdb.unit_archive()
     return archive, os.stat(archive).st_mtime_ns
 
 
@@ -230,9 +206,9 @@ def _divisions(archive: str, _mtime: int) -> tuple[dict[str, Division], dict[str
     database also holds the campaigns' divisions, which are not tagged DEFAULT and are left out."""
     with zipfile.ZipFile(archive) as z:
         heads, rules, countries = (z.read(n).decode("utf-8", "replace") for n in (DIVISIONS, DIVISION_RULES, COUNTRIES))
-    by_rule = dict(gates.top_blocks(rules))
+    by_rule = dict(unitdb.top_blocks(rules))
     found = []
-    for _, body in gates.top_blocks(heads):
+    for _, body in unitdb.top_blocks(heads):
         value = dict(re.findall(r"""^\s*(\w+)\s*=\s*['"]?([^'"\s]+)""", body, re.M))
         if not re.search(r"DivisionTags\s*=\s*\[[^\]]*'DEFAULT'", body):
             continue
@@ -407,13 +383,21 @@ class Part(NamedTuple):
 @functools.lru_cache(maxsize=1)
 def _archives(data: str) -> dict[str, tuple[str, edat.Entry]]:
     """Every file under ``PC/Atlas/UnitIcons-*`` in the archives of the install's `data` folder -> (the newest archive
-    that holds it, its entry)."""
-    found: dict[str, tuple[str, edat.Entry]] = {}
-    archives = Path(data).rglob("ZZ_*.dat")
-    for path in sorted(archives, key=lambda p: (int(p.parent.name) if p.parent.name.isdigit() else -1, p.name)):
-        found.update((e.path, (str(path), e)) for e in edat.read_index(str(path))
-                     if e.path.startswith("PC/Atlas/UnitIcons-"))
-    return found
+    that holds it, its entry): the archive of the newest revision (``edat.revision_of``, as setup reads the install).
+    ValueError when two archives of one revision hold it, which setup refuses too."""
+    found: dict[str, tuple[int, str, edat.Entry]] = {}
+    for path in sorted(Path(data).rglob("ZZ_*.dat")):
+        revision = edat.revision_of(path.relative_to(data).as_posix())
+        rank = int(revision) if revision else -1
+        for e in edat.read_index(str(path)):
+            if not e.path.startswith("PC/Atlas/UnitIcons-"):
+                continue
+            held = found.get(e.path)
+            if held is not None and held[0] == rank:
+                raise ValueError(f"{e.path}: revision {revision} has it in both {held[1]} and {path}: no way to pick")
+            if held is None or rank > held[0]:
+                found[e.path] = (rank, str(path), e)
+    return {inner: (archive, entry) for inner, (_, archive, entry) in found.items()}
 
 
 def _install_data() -> str:

@@ -597,6 +597,29 @@ _GLYPHS = {
 }
 LABEL_SCALE = 3                                 # canvas px per glyph dot
 MARK_COLOUR, RING_COLOUR = b"\xff\xe0\x00", b"\xff\xff\xff"
+LABEL_COLOUR, PLATE_COLOUR = b"\xff\xff\xff", b"\x00\x00\x00"
+
+
+def fill_rect(img: bytearray, width: int, height: int, x0: int, y0: int, x1: int, y1: int, colour: bytes) -> None:
+    """Paint the px x0 <= x < x1, y0 <= y < y1 of `img`, an RGB picture `width` x `height`, in `colour`; what falls off
+    the picture is left out."""
+    x0, x1 = max(x0, 0), min(x1, width)
+    if x1 > x0:
+        for y in range(max(y0, 0), min(y1, height)):
+            img[(y * width + x0) * 3:(y * width + x1) * 3] = colour * (x1 - x0)
+
+
+def draw_label(img: bytearray, width: int, height: int, x: int, y: int, text: str, colour: bytes = LABEL_COLOUR,
+               scale: int = LABEL_SCALE) -> None:
+    """`text`, upper-cased, in the 3x5 glyphs (`scale` px a dot, 4 dots a letter) with its top-left at (x, y), on a
+    black plate, in `img` (as fill_rect): the labels of the overlay and of the Studio's map view."""
+    fill_rect(img, width, height, x - scale, y - scale, x + len(text) * 4 * scale, y + 6 * scale, PLATE_COLOUR)
+    for i, ch in enumerate(text.upper()):
+        for r, row in enumerate(_GLYPHS.get(ch, "").split("/")):
+            for c, dot in enumerate(row):
+                if dot == "#":
+                    fill_rect(img, width, height, x + (i * 4 + c) * scale, y + r * scale,
+                              x + (i * 4 + c + 1) * scale, y + (r + 1) * scale, colour)
 
 
 def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[str, Point],
@@ -614,25 +637,10 @@ def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[s
         if 0 <= xi < w and 0 <= yi < h:
             img[(yi * w + xi) * 3:(yi * w + xi) * 3 + 3] = col
 
-    def rect(x0: int, y0: int, x1: int, y1: int, col: bytes) -> None:
-        for yy in range(max(y0, 0), min(y1, h)):
-            for xx in range(max(x0, 0), min(x1, w)):
-                img[(yy * w + xx) * 3:(yy * w + xx) * 3 + 3] = col
-
     def line(a: Point, b: Point, col: bytes) -> None:
         n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1]))) + 1
         for s in range(n + 1):
             put(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n, col)
-
-    def label(x: int, y: int, text: str) -> None:
-        """White text with its top-left at (x, y), on a black plate."""
-        rect(x - LABEL_SCALE, y - LABEL_SCALE, x + len(text) * 4 * LABEL_SCALE, y + 6 * LABEL_SCALE, b"\x00\x00\x00")
-        for i, ch in enumerate(text.upper()):
-            for r, row in enumerate(_GLYPHS.get(ch, "").split("/")):
-                for c, dot in enumerate(row):
-                    if dot == "#":
-                        rect(x + (i * 4 + c) * LABEL_SCALE, y + r * LABEL_SCALE,
-                             x + (i * 4 + c + 1) * LABEL_SCALE, y + (r + 1) * LABEL_SCALE, b"\xff\xff\xff")
 
     n_rings = 0
     for ring in rings:
@@ -645,10 +653,10 @@ def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[s
         cx, cy = mx * k, my * k
         line((cx - arm, cy), (cx + arm, cy), MARK_COLOUR)
         line((cx, cy - arm), (cx, cy + arm), MARK_COLOUR)
-        rect(int(cx) - 1, int(cy) - 1, int(cx) + 2, int(cy) + 2, MARK_COLOUR)
+        fill_rect(img, w, h, int(cx) - 1, int(cy) - 1, int(cx) + 2, int(cy) + 2, MARK_COLOUR)
         tw = len(name) * 4 * LABEL_SCALE
         tx = int(cx) + arm + 2                  # the name sits right of the mark, or left of it at the right edge
-        label(tx if tx + tw < w else int(cx) - arm - 2 - tw, int(cy) - 2 * LABEL_SCALE, name)
+        draw_label(img, w, h, tx if tx + tw < w else int(cx) - arm - 2 - tw, int(cy) - 2 * LABEL_SCALE, name)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tgv.write_png(path, w, h, bytes(img), channels=3)
     return f"{os.path.basename(path)} ({w}x{h}): {len(marks)} marks, {n_rings} rings on the Preview"

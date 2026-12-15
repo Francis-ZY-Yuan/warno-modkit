@@ -9,13 +9,14 @@ import tempfile
 from collections.abc import Mapping, Sequence
 
 from modkit.core import tgv
-from modkit.ops.maps import _GLYPHS
+from modkit.ops.maps import draw_label, fill_rect
 
 SIDE_MAX = 1400         # pixels of the longer side: a model is given a larger picture scaled down
 GRID_STEPS = (10, 20, 50, 100, 200)
 LINES_MAX = 11
 BRIGHTER = bytes(min(255, round(255 * (v / 255) ** 0.6)) for v in range(256))   # the satellite picture is dark
-GRID, PLATE, TEXT = b"\xb0\xb0\xb0", b"\x00\x00\x00", b"\xff\xff\xff"
+GRID, TEXT = b"\xb0\xb0\xb0", b"\xff\xff\xff"
+LABEL_SCALE = 2         # view px per glyph dot
 PLAYER, ENEMY, POINT, DRAFT = b"\x40\xa0\xff", b"\xff\x50\x40", b"\xff\xe0\x00", b"\xff\x40\xff"
 
 Px = Sequence[float]
@@ -60,20 +61,12 @@ def view(picture: bytes, size: tuple[int, int], box: Sequence[float] | None = No
     img = bytearray(bytes(img).translate(BRIGHTER))
 
     def rect(ax: int, ay: int, bx_: int, by: int, colour: bytes) -> None:
-        ax, bx_ = max(ax, 0), min(bx_, vw)
-        for y in range(max(ay, 0), min(by, vh)):
-            if bx_ > ax:
-                img[(y * vw + ax) * 3:(y * vw + bx_) * 3] = colour * (bx_ - ax)
+        fill_rect(img, vw, vh, ax, ay, bx_, by, colour)
 
     def label(x: int, y: int, text: str, colour: bytes = TEXT) -> None:
-        x = max(2, min(x, vw - len(text) * 8 - 2))
-        y = max(2, min(y, vh - 12))
-        rect(x - 2, y - 2, x + len(text) * 8, y + 12, PLATE)
-        for i, ch in enumerate(text.upper()):
-            for r, dots in enumerate(_GLYPHS.get(ch, "").split("/")):
-                for c, dot in enumerate(dots):
-                    if dot == "#":
-                        rect(x + (i * 4 + c) * 2, y + r * 2, x + (i * 4 + c + 1) * 2, y + (r + 1) * 2, colour)
+        x = max(LABEL_SCALE, min(x, vw - len(text) * 4 * LABEL_SCALE - LABEL_SCALE))
+        y = max(LABEL_SCALE, min(y, vh - 6 * LABEL_SCALE))
+        draw_label(img, vw, vh, x, y, text, colour, LABEL_SCALE)
 
     def line(a: Px, b: Px, colour: bytes) -> None:
         ax, ay, bx_, by = ((v - o) * k for v, o in zip((*a, *b), (x0, y0, x0, y0), strict=True))
