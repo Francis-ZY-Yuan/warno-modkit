@@ -129,9 +129,9 @@ def delete(op_id: str) -> Path:
 
 
 def create(name: str, map_id: str, opdoc=None) -> str:
-    """A new Operation with its first commit; returns its id. ``opdoc`` stands in for ``modkit.studio.opdoc``."""
+    """A new Operation with its first commit; returns its id. ``opdoc`` stands in for ``modkit.ops.operation.doc``."""
     if opdoc is None:
-        from modkit.studio import opdoc
+        from modkit.ops.operation import doc as opdoc
     doc = opdoc.new(name, map_id)   # before the folder, so that a refused name or map leaves nothing behind
     folder = _claim(name)
     try:

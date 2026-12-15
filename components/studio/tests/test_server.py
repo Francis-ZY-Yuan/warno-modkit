@@ -37,7 +37,7 @@ def apply_patch(doc, patch):
     return doc
 
 
-def check(doc):
+def check(doc, **_):
     if doc["identity"]["name"] == "Crash":
         raise RuntimeError("boom")
     return [types.SimpleNamespace(id="name", ok=True, message=doc["identity"]["name"], where="/identity/name")]
@@ -64,7 +64,8 @@ COMPILE = types.SimpleNamespace(
 STOCK = types.SimpleNamespace(
     status=lambda: {"configured": True, "game_build": "1", "verified": False, "message": ""},
     maps=lambda: [{"id": "SomeMap", "size": [1, 1], "playable": []}], map_picture=picture,
-    units=lambda q="", limit=50, lang="US", **wanted: [{"id": q, "label": str(limit)}])
+    units=lambda q="", limit=50, lang="US", **wanted: [{"id": q, "label": str(limit)}],
+    unit_ids=lambda: (), nearest_cut=lambda map_id, box: None)
 
 
 class ServerCase(unittest.TestCase):

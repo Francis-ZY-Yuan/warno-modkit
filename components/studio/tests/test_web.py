@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from modkit.core import trad
 from modkit.ops import storyboard
-from modkit.studio import design, design_page, opdoc, pipeline, playsheet, routes_marks, stock
+from modkit.ops.operation import design, page as design_page, doc as opdoc, playsheet
+from modkit.studio import pipeline, routes_marks, stock
 from modkit.studio.server import create_app
 
 WORDS = json.loads((mock_api.WEB / "i18n" / "en.json").read_text("utf-8"))

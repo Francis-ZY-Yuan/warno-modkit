@@ -27,9 +27,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from modkit.core import gamebuild, paths
+from modkit.ops.operation.compile import DICTIONARIES, BuildResult, package_problem
 from modkit.studio import code_box, code_check, confine, history, workspace
 from modkit.ops import strings
-from modkit.studio.compile import DICTIONARIES, BuildResult, package_problem
 
 CODE = "code"
 CACHE = "__pycache__"

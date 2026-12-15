@@ -42,7 +42,7 @@ class TestQuestions(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.http = page(create_app(compile=types.SimpleNamespace(
-            check=lambda doc: [], check_document=lambda doc: [], check_design=lambda doc: [])))
+            check=lambda doc, **_: [], check_document=lambda doc: [], check_design=lambda doc: [])))
         self.op = self.http.post("/api/ops", json={"name": "Doors", "map": "Geisa"}).json()["id"]
         self.url = f"/api/ops/{self.op}"
 

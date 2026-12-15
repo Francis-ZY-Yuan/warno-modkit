@@ -21,7 +21,7 @@ class TestNewOperations(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {workspace.ENV_HOME: str(Path(tmp.name).resolve() / "ops")})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc: [])))
+        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc, **_: [])))
         self.server = mcp_server.create_server(self.http)
 
     def call(self, tool, **args):

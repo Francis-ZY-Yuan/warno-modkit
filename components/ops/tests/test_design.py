@@ -1,4 +1,4 @@
-"""Tests for the design layer of a document (modkit.studio.design) and its authoring page (modkit.studio.design_page)."""
+"""Tests for the design layer of a document (modkit.ops.operation.design) and its authoring page (modkit.ops.operation.page)."""
 import copy
 import json
 import unittest
@@ -6,9 +6,9 @@ from pathlib import Path
 
 from modkit.core import paths
 from modkit.ops import storyboard
-from modkit.studio import compile as studio_compile
-from modkit.studio import design_page, opdoc
-from modkit.studio.design import ADVICE
+from modkit.ops.operation import compile as compiler
+from modkit.ops.operation import page as design_page, doc as opdoc
+from modkit.ops.operation.design import ADVICE
 
 TWIN_STRIKE = Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "docs" / "storyboard.json"
 
@@ -21,7 +21,7 @@ def add(doc, **fields):
 
 
 def advice(doc):
-    return {(c.id, c.where) for c in studio_compile.check_design(doc) if not c.ok}
+    return {(c.id, c.where) for c in compiler.check_design(doc) if not c.ok}
 
 
 class DocumentTest(unittest.TestCase):
@@ -92,16 +92,16 @@ class AdviceTest(unittest.TestCase):
     def test_advice_is_no_fault_of_the_document(self):
         doc = add(self.doc, phases=[{"id": "1"}])
         self.assertTrue(advice(doc))
-        self.assertTrue(all(c.ok for c in studio_compile.check_document(doc)))
+        self.assertTrue(all(c.ok for c in compiler.check_document(doc)))
 
     def test_an_operation_written_as_code_is_not_held_to_the_recipe(self):
         doc = add(self.doc, implementation={"kind": "code", "package": "mission"}, flow={}, forces={})
-        self.assertEqual([c.id for c in studio_compile.check_document(doc) if not c.ok], [])
+        self.assertEqual([c.id for c in compiler.check_document(doc) if not c.ok], [])
         doc.implementation.package = ""
-        self.assertEqual([c.id for c in studio_compile.check_document(doc) if not c.ok], ["implementation"])
-        done = studio_compile.build(doc, "unused")
+        self.assertEqual([c.id for c in compiler.check_document(doc) if not c.ok], ["implementation"])
+        done = compiler.build(doc, "unused")
         self.assertFalse(done.ok)
-        self.assertIn(studio_compile.CODE_ELSEWHERE, done.log[0])
+        self.assertIn(compiler.CODE_ELSEWHERE, done.log[0])
 
 
 class StoryboardTest(unittest.TestCase):

@@ -7,7 +7,7 @@ Contract 4 of the studio's design; ``routes_pipeline`` serves them.
 
 * ``build``: the checks, then ``compile.build``, or for an Operation written as code ``code_package.run``, which runs the
   Operation's own program and so needs the modder's word for that program as it is. The play sheet is made from the document at the same moment,
-  and who fights is read from the built files (``modkit.studio.built``).
+  and who fights is read from the built files (``modkit.ops.operation.built``).
 * ``install``: the co-install check (``modkit.ops.coinstall``) and then the share installer (``modkit.core.install``),
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
@@ -37,9 +37,10 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from modkit.core import crashdump, gamebuild, install, knowledge, mods, paths
-from modkit.studio import built, code_box, code_package, history, workspace
-from modkit.studio.design import ADVICE
-from modkit.studio.playsheet import play_sheet, sheet_markdown
+from modkit.ops.operation import built
+from modkit.ops.operation.design import ADVICE
+from modkit.ops.operation.playsheet import play_sheet, sheet_markdown
+from modkit.studio import code_box, code_package, history, workspace
 
 STEPS = ("build", "install", "debrief", "diagnose")
 INSTALL_TIMEOUT_S = 300
@@ -481,7 +482,7 @@ class Pipeline:
                 else None, "trials": trials}
 
     def forces(self, op_id: str) -> dict | None:
-        """Who fights in the last good build (``modkit.studio.built``), with ``n``, the trial, and ``current``: whether that
+        """Who fights in the last good build (``modkit.ops.operation.built``), with ``n``, the trial, and ``current``: whether that
         is the Operation as it is now."""
         return self.state(op_id)["forces"]
 

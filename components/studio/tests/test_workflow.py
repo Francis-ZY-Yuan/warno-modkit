@@ -10,7 +10,8 @@ from unittest import mock
 
 from modkit.core import paths
 from modkit.ops import storyboard
-from modkit.studio import design_page, opdoc, workflow, workspace
+from modkit.ops.operation import page as design_page, doc as opdoc
+from modkit.studio import workflow, workspace
 from modkit.studio.server import create_app
 from page_client import page
 

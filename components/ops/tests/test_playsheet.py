@@ -1,8 +1,8 @@
-"""Tests for modkit.studio.playsheet: the lines a document gives, their order, and the page."""
+"""Tests for modkit.ops.operation.playsheet: the lines a document gives, their order, and the page."""
 import unittest
 
-from modkit.studio import opdoc
-from modkit.studio.playsheet import play_sheet, sheet_markdown
+from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation.playsheet import play_sheet, sheet_markdown
 
 TRIAL = {"n": 3, "game_build": "999", "verified": False}
 

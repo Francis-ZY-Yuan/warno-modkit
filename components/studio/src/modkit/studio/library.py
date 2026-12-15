@@ -24,7 +24,6 @@ HIDDEN = {"_POINTS", "GEISA_POINTS", "GEISA_BOXES", "GEISA_SOVIET_ROWS"}
 _OPS = Path(next(iter(modkit.ops.__path__)))
 _CORE = Path(core_gates.__file__).parent
 _COMPONENT = _OPS.parents[2]        # components/ops
-_STUDIO = Path(__file__).parent
 _SKILL = _COMPONENT / "skills" / "warno-new-operation"
 _TWIN, _SMALL = _COMPONENT / "examples" / "twin-strike", _COMPONENT / "examples" / "probes" / "probes"
 
@@ -35,7 +34,7 @@ SHELVES: dict[str, tuple[Path, str]] = {
     "guide/op-anatomy.md": (_SKILL / "references" / "op-anatomy.md", "what a build takes in, writes and checks"),
     "guide/script-recipes.md": (_SKILL / "references" / "script-recipes.md",
                                 "each thing a mission does, the block that builds it and the record that proves it"),
-    "guide/document.md": (_STUDIO / "opdoc.py", "the operation document: the recipe, its beats and their parameters"),
+    "guide/document.md": (_OPS / "operation" / "doc.py", "the operation document: the recipe, its beats and their parameters"),
     **{f"ops/{n}.py": (_OPS / f"{n}.py", what) for n, what in (
         ("mission", "composed pieces: the script frame, waves, lanes, dialogs asked again, zone races, endings"),
         ("shapes", "beats, conditions, orders, hints, objectives, cards, zones, and Minimap, which places items"),

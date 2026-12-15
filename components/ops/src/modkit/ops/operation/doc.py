@@ -1,7 +1,7 @@
 """The operation document (``operation.json``, format 1): its model, its file and its patches.
 
 The model holds the document's shape only, so a half-finished document loads, saves and shows in the app; what is
-still wrong with it is ``modkit.studio.compile.check``'s to say. Positions are minimap pixels of the stock map, as
+still wrong with it is ``modkit.ops.operation.compile.check``'s to say. Positions are minimap pixels of the stock map, as
 ``modkit.ops.maps`` uses.
 
 **The recipe** (``flow.recipe``, its ``flow.params``). ``RECIPES`` maps each name to its parameter model:
@@ -32,7 +32,7 @@ whichever page they sit on. A deck needs a player ``deploy`` zone, and no deck m
 * ``hint`` (``HintParams``): shows the Scripting/Localization token ``text`` as a notice.
 
 **The design** (``brief``, ``phases``, ``start_phase``, ``objectives``, ``endings``, ``difficulty``, ``economy``,
-``styles``, ``marks``, ``page``, ``implementation``) is ``modkit.studio.design``'s. With ``implementation.kind`` "code"
+``styles``, ``marks``, ``page``, ``implementation``) is ``modkit.ops.operation.design``'s. With ``implementation.kind`` "code"
 the recipe is not used: ``package`` names a Python package in ``code/`` beside the document (``code_package``), and
 ``content`` a key of its ``CONTENTS`` ("": the only one).
 
@@ -53,7 +53,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from modkit.ops import maps
-from modkit.studio.design import (
+from modkit.ops.operation.design import (
     STYLES, Brief, DifficultyDef, Economy, EndingDef, Implementation, MarkDef, ObjectiveDef, Page, PhaseDef, Styles,
 )
 
@@ -149,7 +149,7 @@ class Flow(_Model):
 
 
 class OpDoc(_Model):
-    """The operation document: the design (``modkit.studio.design``) and what implements it."""
+    """The operation document: the design (``modkit.ops.operation.design``) and what implements it."""
     format: Literal[1] = 1
     identity: Identity
     map: MapRef
@@ -160,7 +160,7 @@ class OpDoc(_Model):
     arrivals: list[Arrival] = []
     flow: Flow = Flow()
     texts: dict[str, dict[str, dict[str, str]]] = {}
-    # The design: modkit.studio.design
+    # The design: modkit.ops.operation.design
     brief: Brief = Brief()
     phases: list[PhaseDef] = []
     start_phase: str = ""            # empty: the first

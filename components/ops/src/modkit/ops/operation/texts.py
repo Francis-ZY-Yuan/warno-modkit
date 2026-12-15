@@ -16,7 +16,7 @@ from modkit.core import paths
 from modkit.core.glossary import stock_dictionaries
 from modkit.core.models import LANGS, StringTable
 from modkit.ops import strings
-from modkit.studio.stock import setup_problem
+from modkit.ops.operation.setup import setup_problem
 
 
 @functools.cache

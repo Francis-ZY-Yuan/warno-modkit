@@ -31,9 +31,9 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from modkit.core import paths
+from modkit.ops.operation.doc import pointer
 from modkit.studio import access, agent_status, code_package, comments, history, new_ops, places, proposals, workspace
 from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
-from modkit.studio.opdoc import pointer
 from modkit.studio.pipeline import Pipeline
 from modkit.studio.routes_stock import routes as stock_routes
 
@@ -119,7 +119,7 @@ class Studio:
 
     def check(self, doc: Any) -> list:
         self.ready.wait()   # running beside the warm-up would do its work twice
-        return self.compiler.check(doc)
+        return self.compiler.check(doc, unit_ids=self.stock.unit_ids, nearest_cut=self.stock.nearest_cut)
 
     def checks(self, doc: Any) -> list[dict]:
         """The document's checks. A check that crashes is a failed check: the change it follows is already saved."""
@@ -222,8 +222,9 @@ class Studio:
 def create_app(*, opdoc: Any = None, compile: Any = None, stock: Any = None,
                web_dir: Path | None = None, port: int = DEFAULT_PORT) -> FastAPI:
     """The application, for the port it is served on; its keys are ``app.state.keys`` (``access.Keys``). Each other
-    argument stands in for the ``modkit.studio`` module of its name."""
-    studio = Studio(Lazy("modkit.studio.opdoc", opdoc), Lazy("modkit.studio.compile", compile),
+    argument stands in for the module of its name (``modkit.ops.operation.doc`` and ``.compile``,
+    ``modkit.studio.stock``)."""
+    studio = Studio(Lazy("modkit.ops.operation.doc", opdoc), Lazy("modkit.ops.operation.compile", compile),
                     Lazy("modkit.studio.stock", stock))
     app = FastAPI(title="WARNO Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.studio = studio

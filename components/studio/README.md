@@ -244,7 +244,7 @@ press Apply.
 
 ## The document
 
-`modkit.studio.opdoc` defines it, the parameters of each recipe and each beat kind included.
+`modkit.ops.operation.doc` defines it, the parameters of each recipe and each beat kind included.
 
 | Part | Compiles to |
 | --- | --- |
@@ -258,7 +258,8 @@ press Apply.
 | `texts` | the dictionaries, US text required |
 
 ```python
-from modkit.studio import compile, opdoc
+from modkit.ops.operation import compile
+from modkit.ops.operation import doc as opdoc
 
 doc = opdoc.new("Hold the Neck", "Geisa")
 for c in compile.check(doc):

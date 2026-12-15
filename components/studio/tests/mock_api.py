@@ -18,8 +18,9 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from modkit.studio import design, design_page, pipeline, places, playsheet, stock, symbols, workflow
-from modkit.studio.opdoc import OpDoc
+from modkit.ops.operation import design, page as design_page, playsheet, symbols
+from modkit.ops.operation.doc import OpDoc
+from modkit.studio import pipeline, places, stock, workflow
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "modkit" / "studio" / "web"
 LEFT, TOP, RIGHT, BOTTOM = 60, 90, 708, 930

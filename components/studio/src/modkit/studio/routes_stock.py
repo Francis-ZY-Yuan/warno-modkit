@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from modkit.studio import symbols
+from modkit.ops.operation import symbols
 
 DAY = "max-age=86400"
 

@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from modkit.ops import storyboard
-from modkit.studio import design_page
+from modkit.ops.operation import page as design_page
 
 
 def router(studio: Any) -> APIRouter:

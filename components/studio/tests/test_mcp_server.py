@@ -17,7 +17,8 @@ from mcp import Client
 from mcp.types import Implementation
 
 from modkit.core.knowledge import schema
-from modkit.studio import access, agent_text, confine, history, mcp_server, opdoc, stock, workspace
+from modkit.ops.operation import doc as opdoc
+from modkit.studio import access, agent_text, confine, history, mcp_server, stock, workspace
 from modkit.studio.server import create_app
 from page_client import page
 
@@ -254,7 +255,7 @@ class RealStudio(McpCase):
         self.op = self.http.post("/api/ops", json={"name": "Hold the Neck", "map": "Geisa"}).json()["id"]
         self.url = f"/api/ops/{self.op}"
 
-    def check(self, doc):
+    def check(self, doc, **_):
         self.during_checks()
         return [types.SimpleNamespace(id="name", ok=doc.identity.name != "Bad", message="name", where=None)]
 

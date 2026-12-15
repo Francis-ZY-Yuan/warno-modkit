@@ -16,7 +16,8 @@ from fastapi.testclient import TestClient
 from modkit.core import gamebuild, paths
 from modkit.ops import LIST_DICS
 from modkit.ops.maps import GEISA, TWIN_CITIES
-from modkit.studio import opdoc, routes_stock, stock, symbols
+from modkit.ops.operation import doc as opdoc, symbols
+from modkit.studio import routes_stock, stock
 
 PICTURE = paths.skip_unless_extracted(*GEISA.picture("Minimap").split("/"))
 DETAILS = paths.skip_unless_extracted(*GEISA.details.split("/"))

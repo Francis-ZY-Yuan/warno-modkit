@@ -1,11 +1,11 @@
-"""Tests for modkit.studio.text_check: gate 1's rules for texts, over a proposal's files and over the document."""
+"""Tests for modkit.ops.operation.texts: gate 1's rules for texts, over a proposal's files and over the document."""
 import unittest
 from unittest import mock
 
 from modkit.core import paths
 from modkit.ops import gates, strings
-from modkit.studio import compile as compiler
-from modkit.studio import opdoc, text_check
+from modkit.ops.operation import compile as compiler
+from modkit.ops.operation import doc as opdoc, texts as text_check
 
 NAMES = compiler.DICTIONARIES
 

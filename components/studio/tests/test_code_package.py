@@ -15,8 +15,9 @@ from unittest import mock
 
 from modkit.core import gamebuild, paths
 from modkit.core.gates import CheckError
-from modkit.studio import code_box, code_build, code_package, history, mcp_server, opdoc, pipeline, stock, workspace
-from modkit.studio.playsheet import play_sheet
+from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation.playsheet import play_sheet
+from modkit.studio import code_box, code_build, code_package, history, mcp_server, pipeline, stock, workspace
 from modkit.studio.server import create_app
 from test_mcp_server import McpCase
 from page_client import page

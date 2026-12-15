@@ -17,11 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from modkit.ops import storyboard
-from modkit.studio import built, opdoc
-from modkit.studio.design import (
+from modkit.ops.operation import built, doc as opdoc
+from modkit.ops.operation.design import (
     STYLES, EndingDef, Implementation, MarkDef, ObjectiveDef, Page, PhaseDef, started, unfinished,
 )
-from modkit.studio.opdoc import OpDoc, ZoneDef
+from modkit.ops.operation.doc import OpDoc, ZoneDef
 
 ALLIANCES = {"player": "0", "enemy": "1"}
 ENDS, DEADLINE = "**Ends when:** ", "**Deadline:** "       # the two fields a storyboard's phase has no key for

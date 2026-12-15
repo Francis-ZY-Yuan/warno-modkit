@@ -49,12 +49,12 @@ from modkit.ops.shapes import (
     objective, player_deck, setdeck_block, with_deck,
 )
 from modkit.ops.zones import point_in_polygon, polygon_centroid
-from modkit.studio import design, design_page, text_check
-from modkit.studio.opdoc import (
+from modkit.ops.operation import design, page as design_page, texts as text_check
+from modkit.ops.operation.doc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
     DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
 )
-from modkit.studio.stock import nearest_cut, setup_problem, unit_ids
+from modkit.ops.operation.setup import setup_problem
 
 # --------------------------------------------------------------------------- what every studio Operation shares
 
@@ -627,7 +627,7 @@ def _is_token(token: str) -> bool:
 
 
 def _advise_texts(doc: OpDoc) -> list[Check]:
-    """What gate 1 would say of the document's texts (``text_check``), each at its token. Only advice with an Operation
+    """What gate 1 would say of the document's texts (``texts``), each at its token. Only advice with an Operation
     written as code, whose mod has the package's own texts."""
     out = []
     for name, tokens in doc.texts.items():
@@ -664,9 +664,20 @@ def _unit_rows(doc: OpDoc) -> Iterable[tuple[Card | WaveUnit, tuple[str | int, .
     return rows
 
 
-def _check_units(doc: OpDoc) -> list[Check]:
-    """Every unit the document names is in the game's unit database, and every transport of a deck card or a wave can
-    carry its unit, by the game's own rule for a deck's packs (``gates.deck_load_violations``)."""
+type NearestCut = Callable[[str, Sequence[float]], Sequence[float] | None]
+
+
+def stock_unit_ids() -> tuple[str, ...]:
+    """Every unit of the installed game's unit database, by the id a document names it with, sorted; read anew at each
+    call (the Studio passes its own reader, which keeps it)."""
+    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
+    prefix = f"{gates.UNIT_PREFIX}Descriptor_Unit_"
+    return tuple(sorted(unit.removeprefix(prefix) for unit in gates.unit_database(archive)))
+
+
+def _check_units(doc: OpDoc, unit_ids: Callable[[], Iterable[str]]) -> list[Check]:
+    """Every unit the document names is in the game's unit database (as ``unit_ids`` reads it), and every transport of a
+    deck card or a wave can carry its unit, by the game's own rule for a deck's packs (``gates.deck_load_violations``)."""
     known, out = set(unit_ids()), _Findings()
     for row, where in _unit_rows(doc):
         unknown = [field for field in ("unit", "transport")
@@ -682,8 +693,9 @@ def _check_units(doc: OpDoc) -> list[Check]:
             for c in ([bad for bad in out if bad.id == id_] or [Check(id_, True, passed)])]
 
 
-def _check_cut(doc: OpDoc, found: Sequence[Check]) -> list[Check]:
-    """Whether the map can be cut where the document cuts it; nothing for a whole map, or a cut already `found` wrong."""
+def _check_cut(doc: OpDoc, found: Sequence[Check], nearest_cut: NearestCut | None) -> list[Check]:
+    """Whether the map can be cut where the document cuts it; nothing for a whole map, or a cut already `found` wrong.
+    A wrong cut names the nearest allowed one when ``nearest_cut`` is given."""
     if doc.map.cut is None or any(not c.ok and c.id == "map" for c in found):
         return []
     on, where = _map(doc), pointer("map", "cut")
@@ -691,7 +703,7 @@ def _check_cut(doc: OpDoc, found: Sequence[Check]) -> list[Check]:
         areas, entries = on.ia_grid()
         gates.check_grid_subset(areas, entries, Cut(on, Box(*doc.map.cut)).box(areas), seam=on.grid_seam)
     except CheckError:
-        near = nearest_cut(doc.map.stock, doc.map.cut)
+        near = nearest_cut(doc.map.stock, doc.map.cut) if nearest_cut else None
         return [Check("cut", False, "the map cannot be cut there: a cut runs along the edges of the map's AI tiles, "
                       "and whole tiles fill it" + (f". The nearest that does is {near}" if near else ""), where)]
     except ops_build.FAILURES as exc:
@@ -699,27 +711,29 @@ def _check_cut(doc: OpDoc, found: Sequence[Check]) -> list[Check]:
     return [Check("cut", True, "the cut follows the map's AI tiles")]
 
 
-def check(doc: OpDoc) -> list[Check]:
+def check(doc: OpDoc, *, unit_ids: Callable[[], Iterable[str]] = stock_unit_ids,
+          nearest_cut: NearestCut | None = None) -> list[Check]:
     """Everything wrong with `doc`: its own checks and its units' (``unit-ids``, ``transports``), and once the document's
     own pass, the gates a build runs before it writes
     (``modkit.ops.build``: gates 1 to 5), each as one ``Check``. One gate's failure does not stop the next. Without
     stock data the gates are one failing ``setup`` check. ``game-build`` says when the installed build is one the
     toolkit was not verified on; it passes, as the build driver's warning does. The design's checks come last; a
-    build does not wait for them."""
-    return [*_check_build(doc), *check_design(doc)]
+    build does not wait for them. ``unit_ids`` reads the units of the game (by default ``stock_unit_ids``);
+    ``nearest_cut(map, box)`` gives the allowed cut nearest a wrong one, which is then named (by default none is)."""
+    return [*_check_build(doc, unit_ids, nearest_cut), *check_design(doc)]
 
 
-def _check_build(doc: OpDoc) -> list[Check]:
+def _check_build(doc: OpDoc, unit_ids: Callable[[], Iterable[str]], nearest_cut: NearestCut | None) -> list[Check]:
     out = check_document(doc)
     if problem := setup_problem():
         return [*out, Check("setup", False, problem)]
-    out += _check_cut(doc, out)
+    out += _check_cut(doc, out, nearest_cut)
     if doc.implementation.kind == "code":     # its gates need the package, which only a build may run
         out.append(Check("game-build", True, gamebuild.build_warning() or "no warning for the installed game build"))
         return out
     sound = all(c.ok for c in out)
     try:
-        out += _check_units(doc)
+        out += _check_units(doc, unit_ids)
     except ops_build.FAILURES as exc:
         out.append(Check("unit-ids", False, str(exc)))
     if not sound:

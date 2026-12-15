@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from modkit.core import workshop
-from modkit.studio import code_package, opdoc, places
-from modkit.studio.built import in_a_line
+from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation.built import in_a_line
+from modkit.studio import code_package, places
 
 ITEM = "workshop/item.toml"       # in the Operation's folder, as warno-ship keeps it
 _OUTCOMES = {"menu": "the game did not reach its menu", "load": "it did not load", "stopped": "it stopped before its end",

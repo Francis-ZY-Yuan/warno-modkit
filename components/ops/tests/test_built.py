@@ -1,4 +1,4 @@
-"""Tests for modkit.studio.built: the forces of a mod, from a script and a level made here and from a real build."""
+"""Tests for modkit.ops.operation.built: the forces of a mod, from a script and a level made here and from a real build."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from modkit.ops.bricks import unit_path
 from modkit.ops.graph import Imp, Node, Str, build_graph, encode, i32, u32
 from modkit.ops.leveldesign import LdItem, leveldesign_graph
-from modkit.studio import built
+from modkit.ops.operation import built
 
 
 def script():

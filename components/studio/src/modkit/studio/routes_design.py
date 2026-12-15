@@ -8,7 +8,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from modkit.studio import design_page, workflow, workspace
+from modkit.ops.operation import page as design_page
+from modkit.studio import workflow, workspace
 from modkit.studio.pipeline import Pipeline
 
 # The page's text is the modder's and an agent's: it may load and run nothing but what is in it.

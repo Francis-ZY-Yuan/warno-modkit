@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modkit.studio import opdoc
-from modkit.studio.opdoc import PatchError
+from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation.doc import PatchError
 
 
 class File(unittest.TestCase):

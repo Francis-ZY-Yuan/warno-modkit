@@ -12,7 +12,7 @@ from unittest import mock
 
 
 from modkit.core import gamebuild, install, paths
-from modkit.studio import compile as compiler
+from modkit.ops.operation import compile as compiler
 from modkit.studio import history, pipeline, stock, workspace
 from modkit.studio.server import create_app
 from page_client import page
@@ -55,7 +55,7 @@ class Loop(unittest.TestCase):
         self.coinstalled = (True, [{"ok": True, "message": "1 mod shares nothing"}])
         self.checks = [compiler.Check("name", True, "fine")]
         self.pack = b"pack"
-        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
+        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc, **_: self.checks,
                                                                         build=self.compile)))
         made = self.ok(self.http.post("/api/ops", json={"name": "Hold On", "map": "Geisa"}))
         self.made, self.op = made, f"/api/ops/{made['id']}"
@@ -137,7 +137,7 @@ class LoopTest(Loop):
         def build(doc, out_dir):
             self.compile(doc, out_dir)
             return types.SimpleNamespace(ok=True, log=[], game_build="212")
-        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc: [], build=build)
+        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc, **_: [], build=build)
         self.assertEqual(self.ok(self.post("build"))["trial"]["game_build"], "212")
 
     def test_a_good_build_marks_the_document(self):
@@ -148,7 +148,7 @@ class LoopTest(Loop):
             for patch in during:
                 self.edit(*patch)
             return types.SimpleNamespace(ok=passed, log=[], game_build="212")
-        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc: [], build=build)
+        self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc, **_: [], build=build)
 
         def marked():
             return self.ok(self.http.get(self.op))["doc"].get("game_build")
@@ -191,7 +191,7 @@ class LoopTest(Loop):
 
     def test_one_step_at_a_time(self):
         seen = []
-        def check(doc):
+        def check(doc, **_):
             seen.append((self.state(), self.post("build").status_code))
             return []
         self.http.app.state.studio.compiler = types.SimpleNamespace(check=check, build=self.compile)

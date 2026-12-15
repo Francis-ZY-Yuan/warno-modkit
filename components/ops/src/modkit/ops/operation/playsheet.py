@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from modkit.studio.opdoc import DIALOG_DICT, LOC_DICT, MENU_DICT, pointer
+from modkit.ops.operation.doc import DIALOG_DICT, LOC_DICT, MENU_DICT, pointer
 
 GROUPS = {"load": "Does it load", "deployment": "Deployment", "start": "At the start", "objective": "The objective",
           "beat": "What happens, in order", "ending": "How it ends"}

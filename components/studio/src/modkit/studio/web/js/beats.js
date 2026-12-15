@@ -1,4 +1,4 @@
-// The recipe by hand: what the mission is set to, and its beats (opdoc: HoldParams, WaveParams, HintParams). The same
+// The recipe by hand: what the mission is set to, and its beats (modkit.ops.operation.doc: HoldParams, WaveParams, HintParams). The same
 // panels stand on the Implementation page and in the inspector. A text a setting names is written right here, and goes
 // into the Operation's dictionaries under its token.
 import { h, button, choice, field, row, toast } from './dom.js';

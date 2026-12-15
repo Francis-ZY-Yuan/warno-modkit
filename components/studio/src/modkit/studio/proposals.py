@@ -15,8 +15,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from modkit.studio import code_package, history, text_check, workspace
-from modkit.studio.opdoc import DICTIONARIES
+from modkit.ops.operation import texts as text_check
+from modkit.ops.operation.doc import DICTIONARIES
+from modkit.studio import code_package, history, workspace
 
 
 class Trial(BaseModel):

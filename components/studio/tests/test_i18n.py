@@ -7,11 +7,14 @@ import re
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 from typing import NamedTuple
 
+import modkit.ops.operation
 from mock_api import WEB
 
 I18N = WEB / "i18n"
+OPERATION = Path(next(iter(modkit.ops.operation.__path__)))   # the document and its checks, whose messages the server sends
 SCRIPTS = sorted((WEB / "js").glob("*.js"))
 LANGUAGES = sorted(p.stem for p in I18N.glob("*.json") if not p.name.startswith("server."))
 PLACE = re.compile(r"\{(\w+)\}")
@@ -257,7 +260,7 @@ class TestServerMessages(unittest.TestCase):
 
     def test_every_message_is_one_the_server_writes(self):
         said = []
-        for path in sorted(WEB.parent.glob("*.py")):
+        for path in sorted([*WEB.parent.glob("*.py"), *OPERATION.glob("*.py")]):
             tree = ast.parse(path.read_text("utf-8"))
             docs = {id(node.body[0].value) for node in ast.walk(tree)
                     if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) and node.body

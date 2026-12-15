@@ -19,8 +19,9 @@ from modkit.ops.graph import decode, walk
 from modkit.ops.profile import SURVIVORS
 from modkit.ops.script import DEPLOY_INITIAL_PHASE
 from modkit.ops.strings import load as load_strings
-from modkit.studio import compile as studio_compile
-from modkit.studio import opdoc, stock
+from modkit.ops.operation import compile as studio_compile
+from modkit.ops.operation import doc as opdoc
+from modkit.studio import stock
 
 SCRIPT_DATA = paths.skip_unless_extracted("kreide_op", "challenge_Survivors_Definition")
 GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
@@ -258,7 +259,8 @@ class Builds(unittest.TestCase):
                 middle = ("replace", "/points/0/at", [(x0 + x1) / 2, (y0 + y1) / 2])
                 self.assertPasses(document(("replace", "/map/cut", box), middle, map_id=map_id))
                 (found,) = [c for c in studio_compile.check(document(
-                    ("replace", "/map/cut", [x0 + 2, y0, x1, y1]), middle, map_id=map_id)) if c.id == "cut"]
+                    ("replace", "/map/cut", [x0 + 2, y0, x1, y1]), middle, map_id=map_id),
+                    unit_ids=stock.unit_ids, nearest_cut=stock.nearest_cut) if c.id == "cut"]
                 self.assertEqual((found.ok, found.where), (False, "/map/cut"))
                 self.assertIn(str(box), found.message)
 

@@ -1,4 +1,4 @@
-// What the last good build holds, read from the mod's own files by the studio (built.py): shown, never edited.
+// What the last good build holds, read from the mod's own files by the studio (modkit.ops.operation.built): shown, never edited.
 import { h } from './dom.js';
 import { state } from './store.js';
 import { about, card, unitOf, nameOf } from './units.js';

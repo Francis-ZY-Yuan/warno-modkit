@@ -3,7 +3,7 @@
 It follows the route Operation Twin Strike was made by: the brief, the phases, the objectives and endings, and the plan
 drawn on the map (``marks``). Contract 5 of the studio's design describes every field. All of it is optional, and what is
 wrong or missing is advice (``faults``): it never stops a save or a build. The mark kinds, style names and colours are
-``modkit.ops.storyboard``'s, whose page ``modkit.studio.design_page`` makes from a document.
+``modkit.ops.storyboard``'s, whose page ``modkit.ops.operation.page`` makes from a document.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from modkit.ops import storyboard
-from modkit.studio import symbols
+from modkit.ops.operation import symbols
 
 Number = Annotated[int | float, Field(allow_inf_nan=False)]
 Px = tuple[Number, Number]
@@ -96,7 +96,7 @@ class MarkDef(_Model):
     count: int = 1
     dashed: bool = False
     unit: str | None = None          # a unit placed on the map: a units mark with unit and side
-    symbol: str | None = None        # without a unit: the kind of unit, a key of modkit.studio.symbols.ICONS
+    symbol: str | None = None        # without a unit: the kind of unit, a key of modkit.ops.operation.symbols.ICONS
     side: Side | None = None
 
 

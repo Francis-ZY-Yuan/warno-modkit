@@ -8,7 +8,7 @@ import types
 from unittest import mock
 
 
-from modkit.studio import compile as compiler
+from modkit.ops.operation import compile as compiler
 from modkit.studio import pipeline, workspace
 from modkit.studio.server import create_app
 from test_code_package import junction
@@ -82,7 +82,7 @@ class InstallOriginTest(Loop):
 
     def test_a_build_from_before_the_studio_started(self):
         self.ok(self.post("build"))
-        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc: self.checks,
+        self.http = page(create_app(compile=types.SimpleNamespace(check=lambda doc, **_: self.checks,
                                                                         build=self.compile)))
         self.assertIn("build again", self.refused_install())
         self.ok(self.post("build"))

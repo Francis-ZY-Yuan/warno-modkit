@@ -24,8 +24,9 @@ from modkit.ops.graph import decode
 from modkit.ops.maps import Cut, StockMap
 from modkit.ops.profile import extracted
 from modkit.ops.zones import area_bbox
-from modkit.studio import symbols
-from modkit.studio.opdoc import stock_maps
+from modkit.ops.operation import symbols
+from modkit.ops.operation.doc import stock_maps
+from modkit.ops.operation.setup import setup_problem
 
 PICTURES = ("Preview", "Minimap")
 LANG = "US"   # the language of the units' names, as the game's dictionaries name it
@@ -40,17 +41,6 @@ CATEGORIES = {"Logistic": ("logistics", "Logistics"), "Recons": ("recon", "Recon
               "Tanks": ("tanks", "Tanks"), "Art": ("artillery", "Artillery"), "DCA": ("anti_air", "Anti-air"),
               "Helis": ("helicopters", "Helicopters"), "Planes": ("aircraft", "Aircraft")}
 NO_DIVISION = "none"   # the `division` filter for the units that no division fields
-
-
-def setup_problem() -> str | None:
-    """Why the gates and the pictures cannot be read here, or None when the extraction and the install are there."""
-    try:
-        for root, what in ((paths.extracted_root(), "stock extraction"), (paths.game_dir(), "WARNO game")):
-            if not root.is_dir():
-                return f"The {what} folder that is configured does not exist. Run the warno-setup skill."
-    except paths.NotConfigured as exc:
-        return str(exc)
-    return None
 
 
 def status() -> dict:
