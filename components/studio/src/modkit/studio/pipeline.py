@@ -7,7 +7,8 @@ Contract 4 of the studio's design; ``routes_pipeline`` serves them.
 
 * ``build``: the checks, then ``compile.build``, or for an Operation written as code ``code_package.run``, which runs the
   Operation's own program and so needs the modder's word for that program as it is. The play sheet is made from the document at the same moment,
-  and who fights is read from the built files (``modkit.ops.operation.built``).
+  and who fights is read from the built files (``modkit.ops.operation.built``). Its ``log`` is the build's results as
+  data (``log_rows``), never read out of what it printed; ``printed`` keeps that, the Operation's own output included.
 * ``install``: the co-install check (``modkit.ops.coinstall``) and then the share installer (``modkit.core.install``),
   run here on the modder's own computer. Only the build the trial recorded is installed.
 * ``debrief``: the modder's answers, line by line of the play sheet.
@@ -48,6 +49,7 @@ MOD_FOLDER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")    # as the document's own che
 DUMP_NAME, DUMP_FOLDERS = "crashdump.dmp", "CrashRpt_*"
 MESSAGES_MAX, MESSAGE_MAX = 3, 300    # what is kept of a crash dump
 RECORDS_MAX = 8
+PRINTED_MAX = 2000      # lines of what a build printed that a trial keeps, the last
 
 
 class PipelineError(RuntimeError):
@@ -142,36 +144,20 @@ def scrubber() -> Callable[[Any], Any]:
 
 # --------------------------------------------------------------------------- the build's log
 
-_GATE_LINE = re.compile(r"gate \d+ ([^:]+):\s*(.*)")
-_CODE_LINE = re.compile(r"(code/[^:]+):(\d+): .*")   # code_build names the place in the Operation's package so
-_PENDING_LINE = re.compile(r"REVIEW PENDING(?:, did not fire)?: ([^:]+): .*")
-
-
-def log_rows(lines: Iterable[str], checks: Iterable[dict] = ()) -> list[dict]:
-    """A build's log as ``{gate, ok, message, where}``. ``ok`` is null for a line that passes no judgement, such as a
-    file written or a failure under review; ``gate`` is null when the line names none. A failure that came through the
-    Operation's own code has ``gate`` "code", and its ``file`` and ``line`` too."""
+def log_rows(results: Iterable[dict], checks: Iterable[dict] = ()) -> list[dict]:
+    """A build's results (``modkit.ops.build``'s rows ``{id, ok, message}``, and for an Operation written as code
+    ``code_build``'s ``file`` and ``line`` of a failure that came through its package) as the trial's log,
+    ``{gate, ok, message, where}``. ``ok`` is null for a row that passes no judgement, such as a file written or a
+    failure under review; ``gate`` is null when the row names none. A failure that is one of the failing ``checks``
+    takes its id and its place in the document."""
     failing = [c for c in checks if not c["ok"]]
     rows = []
-    for line in filter(None, (raw.strip() for raw in lines)):
-        gate, ok, message, where = None, None, line, None
-        if m := _GATE_LINE.fullmatch(line):
-            gate, message = m[1], m[2]
-            ok = None if "REVIEW PENDING" in message else True
-        elif m := _PENDING_LINE.fullmatch(line):
-            gate = m[1]
-        elif line.startswith("GAME BUILD: "):
-            gate = "game-build"
-        elif line.startswith("FAILED: "):
-            ok, message = False, line.removeprefix("FAILED: ")
-            for c in failing:
-                if c["message"] and c["message"] in message:
-                    gate, message, where = c["id"], c["message"], c["where"]
-                    break
-        row = {"gate": gate, "ok": ok, "message": message, "where": where}
-        if ok is False and gate is None and (m := _CODE_LINE.fullmatch(message)):
-            row |= {"gate": "code", "file": m[1], "line": int(m[2])}
-        rows.append(row)
+    for got in results:
+        gate, ok, message, where = got["id"], got["ok"], got["message"], None
+        if ok is False and (c := next((c for c in failing if c["message"] and c["message"] in message), None)):
+            gate, message, where = c["id"], c["message"], c["where"]
+        rows.append({"gate": gate, "ok": ok, "message": message, "where": where}
+                    | {k: got[k] for k in ("file", "line") if k in got})
     return rows
 
 
@@ -188,18 +174,23 @@ def fingerprint(mod_dir: Path) -> str:
 
 
 def coinstall(mod_dir: Path | None) -> tuple[bool, list[dict]]:
-    """``modkit.ops.coinstall`` beside every active mod, as ``(passed, [{ok, message}])``; ``mod_dir`` joins them as if
-    it were installed. It runs in a process of its own: it reports on stdout, which is the whole server's."""
-    command = [sys.executable, "-m", "modkit.ops.coinstall", *(("--build", str(mod_dir)) if mod_dir else ())]
+    """``modkit.ops.coinstall`` beside every active mod, as ``(passed, [{id, ok, message}])``, its results but what each
+    mod holds; ``mod_dir`` joins them as if it were installed. It runs in a process of its own, which gives its results
+    as JSON on stdout (``--json``): it may print, and stdout is the whole server's."""
+    command = [sys.executable, "-m", "modkit.ops.coinstall", "--json", *(("--build", str(mod_dir)) if mod_dir else ())]
     done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=INSTALL_TIMEOUT_S,
                           env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     rows = []
-    for line in (done.stdout + b"\n" + done.stderr).decode("utf-8", "replace").splitlines():
-        kind, colon, message = line.partition(": ")
-        if colon and kind in ("FAILED", "WARNING", "ok"):
-            rows.append({"ok": {"FAILED": False, "ok": True}.get(kind), "message": message.strip()})
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("id") != "mod" and isinstance(row.get("message"), str) \
+                and row.get("ok") in (True, False, None):
+            rows.append({"id": row.get("id"), "ok": row["ok"], "message": row["message"]})
     if done.returncode and not any(r["ok"] is False for r in rows):
-        rows.append({"ok": False, "message": "the check beside the other mods stopped before its end"})
+        rows.append({"id": None, "ok": False, "message": "the check beside the other mods stopped before its end"})
     return done.returncode == 0, rows
 
 
@@ -581,20 +572,21 @@ class Pipeline:
                 checks = [c for c in checks if c["id"] != "implementation"] + [
                     {"id": "implementation", "ok": False, "message": code["problem"], "where": "/implementation/package"}]
             bad = [c for c in checks if not c["ok"] and not c["id"].startswith(ADVICE)]
-            passed, stamp, files, mark, forces = not bad, None, [], None, None
-            lines = [f"FAILED: {c['message']}" for c in bad]
+            passed, stamp, files, mark, forces, printed = not bad, None, [], None, None, []
+            results = [{"id": c["id"], "ok": False, "message": c["message"]} for c in bad]
             if passed:
                 try:
                     done = code_package.run(code["snapshot"], code["digest"], doc, self._out(op_id)) if code else \
                         studio.compiler.build(doc, self._out(op_id), workflow.workshop_id(workspace.op_dir(op_id)))
-                    passed, lines, stamp = done.ok, list(done.log), getattr(done, "game_build", None)
+                    passed, results, stamp = done.ok, list(done.rows), getattr(done, "game_build", None)
+                    printed = [line.rstrip() for line in done.log if line.strip()][-PRINTED_MAX:]
                 except Exception as exc:   # a document that does not build is an answer, not a server fault
-                    passed, lines = False, [f"FAILED: {type(exc).__name__}: {exc}"]
+                    passed, results = False, [{"id": None, "ok": False, "message": f"{type(exc).__name__}: {exc}"}]
             if passed:
                 try:
                     mod = self._mod(op_id, data["identity"]["mod_folder"])
                 except PipelineError as exc:
-                    passed, lines = False, [*lines, f"FAILED: {exc}"]
+                    passed, results = False, [*results, {"id": None, "ok": False, "message": str(exc)}]
             if passed:
                 forces = built.forces(mod, data["identity"]["scenario"])
                 files, mark = [rel for rel, _ in install.mod_files(mod)], fingerprint(mod)
@@ -613,7 +605,8 @@ class Pipeline:
                 "verified": game in gamebuild.VERIFIED_BUILDS, "sheet": play_sheet(data) if passed else None,
                 "code": code and code["digest"],
                 "steps": {"build": {"status": "ok" if passed else "failed", "at": now(), "checks": checks,
-                                    "log": log_rows(lines, checks), "files": files, "fingerprint": mark, "forces": forces},
+                                    "log": log_rows(results, checks), "printed": printed, "files": files,
+                                    "fingerprint": mark, "forces": forces},
                           "install": None, "debrief": None, "diagnose": None}},
                         "built" if passed else "the build failed")
         return self.state(op_id)

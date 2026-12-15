@@ -4,6 +4,7 @@ which needs stock data: Twin Strike's storyboard opened in the studio, its own p
 same as the one its own build script makes."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from unittest import mock
 
 from modkit.core import gamebuild, paths
 from modkit.core.gates import CheckError
-from modkit.ops.operation import doc as opdoc
+from modkit.ops.operation import doc as opdoc, folder
 from modkit.ops.operation.playsheet import play_sheet
 from modkit.studio import code_box, code_build, code_package, history, mcp_server, pipeline, stock, workspace
 from modkit.studio.server import create_app
@@ -253,8 +254,9 @@ class BuildTest(CodeCase):
         self.refused(self.build(run_code="0" * 64), 409)
         self.assertEqual(self.state()["trials"], [])
 
-        log = self.agreed()["trial"]["steps"]["build"]["log"]
-        self.assertIn(RAN, [row["message"] for row in log])
+        step = self.agreed()["trial"]["steps"]["build"]
+        self.assertIn(RAN, step["printed"])         # what the package printed is kept, beside the results
+        self.assertNotIn(RAN, [row["message"] for row in step["log"]])
         self.assertTrue(self.state()["code"]["approved"])
         self.good(self.build())                     # the same code: no second question
         self.put(op=OP + "# changed\n")
@@ -327,7 +329,8 @@ class BuildTest(CodeCase):
             mod = Path(out) / doc.identity.mod_folder
             mod.mkdir(parents=True, exist_ok=True)
             (mod / "Config.ini").write_text("[Properties]\n")
-            return code_package.BuildResult(True, str(out), ["gate 1 strings: fine"], "999")
+            return code_package.BuildResult(True, str(out), ["gate 1 strings: fine"], "999",
+                                            [{"id": "strings", "ok": True, "message": "fine"}])
         with mock.patch.object(code_package, "run", run):
             state = self.agreed()
         trial = state["trial"]
@@ -352,7 +355,7 @@ class CodeBuildTest(unittest.TestCase):
             path.write_text(text)
         with mock.patch.object(sys, "path", [tmp.name, *sys.path]), mock.patch.object(sys, "dont_write_bytecode", True):
             try:
-                return code_build.load(name, content)
+                return folder.load(name, content)
             finally:
                 for module in [m for m in sys.modules if m.split(".")[0] == name]:
                     del sys.modules[module]
@@ -416,9 +419,11 @@ class StockTest(CodeCase):
             self.assertEqual(step["status"], "ok", step["log"])
             self.assertEqual(own.wait(1200), 0)
             printed = (self.tmp / "own.log").read_bytes().decode("utf-8")
-            expected = [r for r in pipeline.log_rows(printed.splitlines()) if r["ok"]]
+            lines = printed.splitlines()        # each gate's line, then each pack read back: the Studio's good rows
+            expected = [m[1] for line in lines if (m := re.fullmatch(r"gate \d+ [^:]+: (.*)", line))] + [
+                line.strip() for line in lines[lines.index("gate 6 packs read back:") + 1:] if line.startswith("  ")]
             self.assertGreater(len(expected), 10)
-            self.assertEqual([r for r in step["log"] if r["ok"]], expected)
+            self.assertEqual([r["message"] for r in step["log"] if r["ok"]], expected)
             mod = paths.build_root() / "studio" / self.id / "TwinStrike"
             self.assertEqual(pipeline.hashes(mod), pipeline.hashes(own_root / "op" / "TwinStrike"))
             self.assertEqual(state["trial"]["game_build"], gamebuild.installed_build())

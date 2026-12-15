@@ -11,6 +11,9 @@ A profile's and a content's settings: ``AssetRule`` (what a build does with a te
 ``ExtraShape`` (a GDScript shape a content admits, ``profile.Content.extra_shapes``) and ``MenuEntry`` (an Operations
 menu entry: a mod's, read by ``coinstall``, or a stock Operation's, ``gates.stock_operations``).
 
+A check's outcome as data: ``Result``, one row ``{id, ok, message}`` of a build's gates (``build.build``) or of the
+co-install check (``coinstall.results``), beside the line each prints.
+
 A map's zones: ``ZoneArea`` is one area of a DeploymentZone or CommandZone Details file as the file holds it
 (``zones.read_zone_areas``, ``zones.zone_areas_graph``, ``leveldesign.zone_area``), and ``Zone`` what a reader wants of
 it (``ZoneArea.zone``): its name, ring, points and side, which the gates read back (``gates.zone_polygons``,
@@ -24,7 +27,7 @@ is checked against its type when a row is made.
 from __future__ import annotations
 
 from dataclasses import field
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
@@ -125,6 +128,20 @@ class MenuEntry:
     scenario: str
     order: int | None
     guid: bytes | None
+
+
+class Result(TypedDict):
+    """One outcome of a check, as data: `id` names the gate or the kind of finding (None: a line that names none, such
+    as a file written), `ok` is True for a pass, False for a failure and None for a line that passes no judgement (a
+    note, a warning, a failure under review), and `message` is what the printed line says of it."""
+    id: str | None
+    ok: bool | None
+    message: str
+
+
+def result(id_: str | None, ok: bool | None, message: str) -> Result:
+    """A ``Result``."""
+    return {"id": id_, "ok": ok, "message": message}
 
 
 @dataclass(frozen=True, config=_ROW)

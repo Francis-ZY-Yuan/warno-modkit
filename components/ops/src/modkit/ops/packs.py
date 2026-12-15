@@ -45,8 +45,10 @@ def write_packs(items: list[Item], mod_root: str, scenario: str, packs: Iterable
     return out
 
 
-def verify_packs(items: list[Item], pack_paths: dict[str, str]) -> None:
-    """Read every written pack back: entry list, CRC32, payload hash, CNDF round trip."""
+def verify_packs(items: list[Item], pack_paths: dict[str, str]) -> list[str]:
+    """Read every written pack back: entry list, CRC32, payload hash, CNDF round trip. Prints a line for each pack,
+    indented, and returns them without the indent."""
+    out = []
     for pack, path in pack_paths.items():
         want = {it.path: it for it in items if it.pack == pack}
         entries = edat.read_index(path)
@@ -64,9 +66,11 @@ def verify_packs(items: list[Item], pack_paths: dict[str, str]) -> None:
                     check(ndfbin.encode_image(nb) == image, f"{path}: {e.path} does not round-trip")
                     roundtrips += 1
         total = sum(e.size for e in entries)
-        print(f"  {os.path.basename(path)}: {len(entries)} entries, {total:,} B payload, "
-              f"{os.path.getsize(path):,} B file; all CRC32 + SHA-256 match"
-              + (f"; {roundtrips} CNDF round-trip" if roundtrips else ""))
+        out.append(f"{os.path.basename(path)}: {len(entries)} entries, {total:,} B payload, "
+                   f"{os.path.getsize(path):,} B file; all CRC32 + SHA-256 match"
+                   + (f"; {roundtrips} CNDF round-trip" if roundtrips else ""))
+        print(f"  {out[-1]}")
+    return out
 
 
 def write_loose(items: list[Item], mod_root: str) -> list[str]:

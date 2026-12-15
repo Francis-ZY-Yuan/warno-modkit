@@ -44,6 +44,9 @@ MOD_FILES = {".ndf", ".ini", ".dat", ".tgv", ".csv", ".png", ".jpg", ".jpeg", ".
 # mod 5 files, 1.4 MB. The limits leave room for far larger maps' data.
 FILE_MAX, OUT_MAX, FILES_MAX = 64 << 20, 256 << 20, 1000
 TOLD_MAX = 8_000_000                                    # characters of log or result that are read
+ROWS_MAX = 10_000                                       # results a build tells, at most
+# A result row's keys and the kinds of value each may hold (``modkit.ops.build``'s rows, ``code_build``'s place).
+_ROW = {"id": (str, type(None)), "ok": (bool, type(None)), "message": (str,), "file": (str,), "line": (int,)}
 _LEFT_OUT = {"test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "site-packages"}
 
 
@@ -213,14 +216,27 @@ def read(path: Path) -> str:
         return ""
 
 
+def _row(row: object) -> bool:
+    return isinstance(row, dict) and {"id", "ok", "message"} <= row.keys() <= _ROW.keys() \
+        and all(isinstance(value, _ROW[key]) and not (key == "line" and isinstance(value, bool))
+                for key, value in row.items())
+
+
 def result(path: Path) -> dict | None:
+    """The build's outcome as ``code_build`` told it, ``{ok, log, rows}``, or None when it is not that shape."""
     try:
         told = json.loads(read(path))
     except (ValueError, RecursionError):
         return None
     good = isinstance(told, dict) and isinstance(told.get("ok"), bool) and isinstance(told.get("log"), list) \
-        and all(isinstance(line, str) for line in told["log"])
-    return {"ok": told["ok"], "log": told["log"]} if good else None
+        and all(isinstance(line, str) for line in told["log"]) and isinstance(told.get("rows"), list) \
+        and len(told["rows"]) <= ROWS_MAX and all(_row(row) for row in told["rows"])
+    return {"ok": told["ok"], "log": told["log"], "rows": told["rows"]} if good else None
+
+
+def _failed(message: str) -> dict:
+    """An outcome the box gives in the build's place: ``FAILED: message``."""
+    return {"ok": False, "log": [f"FAILED: {message}"], "rows": [{"id": None, "ok": False, "message": message}]}
 
 
 # --------------------------------------------------------------------------- the code, as agreed
@@ -283,13 +299,12 @@ def build(code: Mapping[str, bytes], job: dict[str, Any], out_dir: Path, timeout
             ended = confine.run(command, work, env, home() / f"{work.name}.log", timeout_s)
             lines, outcome = read(home() / f"{work.name}.log").splitlines(), result(told)
             if ended is None and (home() / f"{work.name}.log").stat().st_size > confine.LOG_MAX:
-                outcome = {"ok": False, "log": [f"FAILED: the build printed more than {confine.LOG_MAX >> 20} MB, "
-                                                "and was stopped"]}
+                outcome = _failed(f"the build printed more than {confine.LOG_MAX >> 20} MB, and was stopped")
             elif outcome and outcome["ok"]:
                 try:
                     _take(work / "out", out_dir, job["mod_name"])
                 except ValueError as exc:
-                    outcome = {"ok": False, "log": [f"FAILED: {exc}"]}
+                    outcome = _failed(str(exc))
             real = [(work / "out", out_dir)]
             for name, find in (("extracted", paths.extracted_root), ("data", paths.data_dir), ("game", paths.game_dir)):
                 if (kit / name).is_dir():
@@ -300,7 +315,8 @@ def build(code: Mapping[str, bytes], job: dict[str, Any], out_dir: Path, timeout
                     line = line.replace(str(copy), str(place)).replace(copy.as_posix(), place.as_posix())
                 return line
             return Outcome(ended is not None, [known(line) for line in lines],
-                           outcome and {"ok": outcome["ok"], "log": [known(line) for line in outcome["log"]]})
+                           outcome and {"ok": outcome["ok"], "log": [known(line) for line in outcome["log"]],
+                                        "rows": [row | {"message": known(row["message"])} for row in outcome["rows"]]})
         finally:
             (home() / f"{work.name}.log").unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)

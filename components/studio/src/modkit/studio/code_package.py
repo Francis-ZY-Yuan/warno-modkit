@@ -27,6 +27,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from modkit.core import gamebuild, paths
+from modkit.ops.models import result
 from modkit.ops.operation.compile import DICTIONARIES, BuildResult, package_problem
 from modkit.studio import code_box, code_check, confine, history, workspace
 from modkit.ops import strings
@@ -343,22 +344,26 @@ def run(code: Mapping[str, bytes], agreed: str, doc: Any, out_dir: Path) -> Buil
     """Build the Operation's package from ``code`` (a ``snapshot``, whose ``code_box.seal`` the modder ``agreed`` to)
     into ``out_dir`` in a process of its own, confined where that is possible (``code_box``). This runs the package, and
     nothing but those bytes of it. The log is what ``modkit.ops.build`` prints, then for a failure the ``FAILED:`` line
-    with the file and line of the package it came through."""
+    with the file and line of the package it came through; ``rows`` are the build's results as data, which the confined
+    process tells as ``code_box.result`` checks them."""
     made, identity = doc.implementation, doc.identity
+
+    def failed(message: str) -> BuildResult:
+        return BuildResult(False, str(out_dir), [f"FAILED: {message}"], rows=[result(None, False, message)])
     if bad := package_problem(made.package) or (
             None if f"{made.package}/__init__.py" in code else f"there is no package {CODE}/{made.package} to build"):
-        return BuildResult(False, str(out_dir), [f"FAILED: {bad}"])
+        return failed(bad)
     job = {"package": made.package, "content": made.content, "mod_name": identity.mod_folder, "scenario": identity.scenario}
     try:
         done = code_box.build(code, job, out_dir, BUILD_TIMEOUT_S, agreed) if confine.AVAILABLE else \
             _plain(code, job, out_dir, agreed)
     except code_box.NotAgreed as exc:
-        return BuildResult(False, str(out_dir), [f"FAILED: {exc}, so none of it was run: build again"])
+        return failed(f"{exc}, so none of it was run: build again")
     except OSError as exc:
-        return BuildResult(False, str(out_dir), [
-            f"FAILED: the build could not be confined, so the Operation's code was not run: {exc}"])
-    result = done.result or {"ok": False, "log": [
-        f"FAILED: the build was stopped after {BUILD_TIMEOUT_S // 60} minutes" if not done.in_time else
-        "FAILED: the package ended the build's process before the build was done"]}
-    return BuildResult(result["ok"], str(out_dir), [*done.lines, *result["log"]],
-                       gamebuild.installed_build() if result["ok"] else None)
+        return failed(f"the build could not be confined, so the Operation's code was not run: {exc}")
+    if (told := done.result) is None:
+        ended = f"the build was stopped after {BUILD_TIMEOUT_S // 60} minutes" if not done.in_time else \
+            "the package ended the build's process before the build was done"
+        return BuildResult(False, str(out_dir), [*done.lines, f"FAILED: {ended}"], rows=[result(None, False, ended)])
+    return BuildResult(told["ok"], str(out_dir), [*done.lines, *told["log"]],
+                       gamebuild.installed_build() if told["ok"] else None, told["rows"])

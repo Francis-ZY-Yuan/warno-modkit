@@ -40,7 +40,8 @@ from modkit.ops.graph import Node
 from modkit.ops.leveldesign import LdItem, derived_deck_identifier, derived_menu_order
 from modkit.ops.maps import CUT_SHAPE_SOURCES, Cut, StockMap, camera_look_gate
 from modkit.ops.mission import Lane, Leg, Wave, script_frame, wave
-from modkit.ops.models import AssetRule, ForceRow
+from modkit.ops import units as ops_units
+from modkit.ops.models import AssetRule, ForceRow, Result, result
 from modkit.ops.profile import (
     CLONE_SHAPE_SOURCES, DECK_LISTS, DECK_PAGE_DICT, DECK_PLATOON_DICT, NATO_PLAYER_CAMP_ROWS, NATO_PLAYER_DECK_SWAP,
     SURVIVORS, SURVIVORS_MENU_PICTURES, Content, ExtraGate, OpProfile, extracted, no_template_name,
@@ -100,11 +101,13 @@ class Check:
 
 @dataclass(frozen=True)
 class BuildResult:
-    """A build's outcome: where it wrote and its log, which names the failure of a failed one."""
+    """A build's outcome: where it wrote and its log, which names the failure of a failed one; ``rows``, the same as
+    data (``modkit.ops.build``'s results, ``{id, ok, message}``)."""
     ok: bool
     out_dir: str
     log: list[str]
     game_build: str | None = None    # the game build a good build is for
+    rows: list[Result] = dataclasses.field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- names
@@ -685,11 +688,9 @@ type NearestCut = Callable[[str, Sequence[float]], Sequence[float] | None]
 
 
 def stock_unit_ids() -> tuple[str, ...]:
-    """Every unit of the installed game's unit database, by the id a document names it with, sorted; read anew at each
-    call (the Studio passes its own reader, which keeps it)."""
-    archive = os.path.join(str(paths.game_dir()), *gates.UNIT_ARCHIVE.split("/"))
-    prefix = f"{gates.UNIT_PREFIX}Descriptor_Unit_"
-    return tuple(sorted(unit.removeprefix(prefix) for unit in gates.unit_database(archive)))
+    """Every unit of the installed game's unit database, by the id a document names it with, sorted
+    (``modkit.ops.units.unit_ids``)."""
+    return ops_units.unit_ids()
 
 
 def _check_units(doc: OpDoc, unit_ids: Callable[[], Iterable[str]]) -> list[Check]:
@@ -800,16 +801,16 @@ def build(doc: OpDoc, out_dir: str | os.PathLike[str], mod_id: int = 0) -> Build
     number in ``doc.game_build`` (and in the result): the caller saves the document."""
     out_dir = os.path.abspath(out_dir)
     if doc.implementation.kind == "code":
-        return BuildResult(False, out_dir, [f"FAILED: {CODE_ELSEWHERE}"])
+        return BuildResult(False, out_dir, [f"FAILED: {CODE_ELSEWHERE}"], rows=[result(None, False, CODE_ELSEWHERE)])
     bad = [c for c in check_document(doc) if not c.ok]
     if problem := setup_problem():
         bad.append(Check("setup", False, problem))
     if bad:
         return BuildResult(False, out_dir, [f"FAILED: {c.id}: {c.message}" + (f" ({c.where})" if c.where else "")
-                                            for c in bad])
-    log = io.StringIO()
+                                            for c in bad], rows=[result(c.id, False, c.message) for c in bad])
+    log, rows = io.StringIO(), []
     with _BUILDING, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-        code = ops_build.run(lambda: to_profile(doc, mod_id), lambda: to_content(doc), out_dir)
+        code = ops_build.run(lambda: to_profile(doc, mod_id), lambda: to_content(doc), out_dir, rows)
     if code == 0:
         doc.game_build = gamebuild.installed_build()
-    return BuildResult(code == 0, out_dir, log.getvalue().splitlines(), doc.game_build if code == 0 else None)
+    return BuildResult(code == 0, out_dir, log.getvalue().splitlines(), doc.game_build if code == 0 else None, rows)

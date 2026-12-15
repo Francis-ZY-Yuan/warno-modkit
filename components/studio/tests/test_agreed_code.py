@@ -37,7 +37,8 @@ class AgreedCodeTest(CodeCase):
 
         def box(code, job, out, timeout, mark=None):
             seen["code"], seen["agreed"] = dict(code), mark
-            return code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: stopped here"]})
+            return code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: stopped here"],
+                                                         "rows": [{"id": None, "ok": False, "message": "stopped here"}]})
         with mock.patch.object(studio, "checks", checks), mock.patch.object(code_box, "build", box), \
                 mock.patch.object(code_package, "_plain", box):
             state = self.good(self.build(run_code=agreed))

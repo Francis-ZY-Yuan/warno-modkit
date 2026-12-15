@@ -12,6 +12,7 @@ from unittest import mock
 
 
 from modkit.core import gamebuild, install, paths
+from modkit.ops.models import result
 from modkit.ops.operation import compile as compiler
 from modkit.studio import history, pipeline, stock, workspace
 from modkit.studio.server import create_app
@@ -68,9 +69,11 @@ class Loop(unittest.TestCase):
     def compile(self, doc, out_dir, mod_id=0):
         self.mod_id = mod_id
         write_mod(Path(out_dir) / doc.identity.mod_folder, pack=self.pack)
-        return compiler.BuildResult(True, str(out_dir), [
-            "GAME BUILD: installed 999", "gate 1 strings: 3 tokens", "gate 4 dump diff: REVIEW PENDING: x",
-            f"wrote {out_dir}"])
+        lines = ["GAME BUILD: installed 999", "gate 1 strings: 3 tokens", "gate 4 dump diff: REVIEW PENDING: x",
+                 f"wrote {out_dir}"]
+        return compiler.BuildResult(True, str(out_dir), lines, rows=[
+            result("game-build", None, lines[0]), result("strings", True, "3 tokens"),
+            result("dump-diff", None, "REVIEW PENDING: x"), result(None, None, lines[3])])
 
     def ok(self, answer):
         self.assertEqual(answer.status_code, 200, answer.text)
@@ -117,7 +120,8 @@ class LoopTest(Loop):
         self.assertEqual(trial["steps"]["build"]["files"], ["Config.ini", "Scenarios/a.dat"])
         rows = trial["steps"]["build"]["log"]
         self.assertEqual([(r["gate"], r["ok"]) for r in rows],
-                         [("game-build", None), ("strings", True), ("dump diff", None), (None, None)])
+                         [("game-build", None), ("strings", True), ("dump-diff", None), (None, None)])
+        self.assertIn("gate 1 strings: 3 tokens", trial["steps"]["build"]["printed"])
         self.assertNotIn(self.tmp.name, self.on_disk())
         self.assertIn("<build folder>", self.on_disk())
         log = self.ok(self.http.get(f"{self.op}/history"))
@@ -149,7 +153,7 @@ class LoopTest(Loop):
     def test_the_compilers_own_game_build_wins(self):
         def build(doc, out_dir, mod_id=0):
             self.compile(doc, out_dir)
-            return types.SimpleNamespace(ok=True, log=[], game_build="212")
+            return types.SimpleNamespace(ok=True, log=[], game_build="212", rows=[])
         self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc, **_: [], build=build)
         self.assertEqual(self.ok(self.post("build"))["trial"]["game_build"], "212")
 
@@ -160,7 +164,7 @@ class LoopTest(Loop):
             self.compile(doc, out_dir)
             for patch in during:
                 self.edit(*patch)
-            return types.SimpleNamespace(ok=passed, log=[], game_build="212")
+            return types.SimpleNamespace(ok=passed, log=[], game_build="212", rows=[])
         self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc, **_: [], build=build)
 
         def marked():

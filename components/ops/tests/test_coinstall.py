@@ -12,6 +12,7 @@ import contextlib
 import dataclasses
 import hashlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -220,6 +221,21 @@ class Cli(Base):
         self.assertIn("FAILED: OrderToChainMission 1001 is held by challenge_A of A (local) and challenge_W of Far "
                       "(workshop 88)", out)
         self.assertEqual(tree(self.root, self.workshop), before)
+
+    def test_the_results_as_data_are_the_lines_it_prints(self):
+        """--json prints each result as a JSON row {id, ok, message}; the lines without it are the same results."""
+        write_mod(self.root / "A", "challenge_A", 1001, GUID_A)
+        write_mod(self.workshop / "88", "challenge_W", 1001, GUID_B, name="Far", mod_id=88)
+        self.activate("A", "88")
+        code, out = self.run_check()
+        with mock.patch.object(coinstall, "stock_operations", return_value=STOCK), \
+                mock.patch.object(coinstall, "stock_tags", return_value=None):
+            told = io.StringIO()
+            with contextlib.redirect_stdout(told):
+                self.assertEqual(coinstall.run(self.root, self.workshop, False, [], None, as_json=True), code)
+        rows = [json.loads(line) for line in told.getvalue().splitlines()]
+        self.assertEqual(out, "".join(f"{coinstall.RESULT_IDS[r['id']]}{r['message']}\n" for r in rows))
+        self.assertEqual({r["id"]: r["ok"] for r in rows}, {"mod": None, "warning": None, "clash": False})
 
     def test_apart_passes(self):
         write_mod(self.root / "A", "challenge_A", 1001, GUID_A)

@@ -143,7 +143,8 @@ class ForeignHistoryTest(CodeCase):
             {"op": "replace", "path": "/identity/name", "value": "Hold On Again"}]}))
         answers.append(self.build())
         with mock.patch.object(code_box, "build") as run, mock.patch.object(code_package, "_plain", run):
-            run.return_value = code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: the test stops here"]})
+            run.return_value = code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: the test stops here"],
+                                                         "rows": [{"id": None, "ok": False, "message": "the test stops here"}]})
             answers.append(self.build(run_code=code_package.digest(self.folder)))
         for answer in answers:
             if refused:

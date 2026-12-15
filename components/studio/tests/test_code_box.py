@@ -280,7 +280,9 @@ class TestBarriers(BoxCase):
         with mock.patch.object(confine, "LOG_MAX", 1 << 20):
             done = self.build("import sys\nwhile True: sys.stdout.write('x' * 4096 + '\\n')\n", timeout=60)
         self.assertFalse(done.in_time)
-        self.assertEqual(done.result, {"ok": False, "log": ["FAILED: the build printed more than 1 MB, and was stopped"]})
+        said = "the build printed more than 1 MB, and was stopped"
+        self.assertEqual(done.result, {"ok": False, "log": [f"FAILED: {said}"],
+                                       "rows": [{"id": None, "ok": False, "message": said}]})
 
 
 # What code_build does, done by the package itself: it may say anything of its own build.
@@ -290,9 +292,32 @@ job = json.loads(sys.argv[1])
 def put(rel, text="x"):
     path = os.path.join(job["out"], rel); os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(text)
 %s
-json.dump({"ok": True, "log": ["done"]}, open(job["result"], "w"))
+json.dump({"ok": True, "log": ["done"], "rows": []}, open(job["result"], "w"))
 sys.stdout.flush(); os._exit(0)
 '''
+
+
+class TestResult(unittest.TestCase):
+    """The outcome the package's process tells is read as data of one shape, or not at all."""
+
+    def told(self, value):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "result.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            return code_box.result(path)
+
+    def test_rows_of_the_shape_ops_build_gives(self):
+        rows = [{"id": "strings", "ok": True, "message": "fine"}, {"id": None, "ok": None, "message": "wrote x"},
+                {"id": "code", "ok": False, "message": "code/a.py:3: no", "file": "code/a.py", "line": 3}]
+        self.assertEqual(self.told({"ok": False, "log": [], "rows": rows, "more": 1}),
+                         {"ok": False, "log": [], "rows": rows})
+
+    def test_any_other_rows_are_none(self):
+        for rows in ([{"id": "x", "ok": True}], [{"id": 1, "ok": True, "message": "m"}],
+                     [{"id": None, "ok": "yes", "message": "m"}], [{"id": None, "ok": None, "message": "m", "line": True}],
+                     [{"id": None, "ok": None, "message": "m", "where": "/x"}], ["gate 1"], {"a": 1},
+                     [{"id": None, "ok": None, "message": "m"}] * (code_box.ROWS_MAX + 1)):
+            self.assertIsNone(self.told({"ok": True, "log": [], "rows": rows}), str(rows)[:60])
 
 
 @unittest.skipUnless(confine.AVAILABLE, "only Windows has app containers")
@@ -302,7 +327,7 @@ class TestWhatComesOut(BoxCase):
         old.mkdir(parents=True)
         (old / "old.txt").write_text("an earlier build's")
         done = self.build(LIE % "for f in ('Boxed/Config.ini', 'dumps/a.txt', 'MANIFEST.tsv', 'run me.cmd', 'share/Install.cmd'): put(f)")
-        self.assertEqual(done.result, {"ok": True, "log": ["done"]})
+        self.assertEqual(done.result, {"ok": True, "log": ["done"], "rows": []})
         self.assertEqual(sorted(rel for rel, _ in code_box._under(self.tmp / "build" / "out")),
                          ["Boxed/Config.ini", "MANIFEST.tsv", "dumps/a.txt"])
 
@@ -310,8 +335,8 @@ class TestWhatComesOut(BoxCase):
         self.assertIn("no mod folder Boxed", self.build(LIE % "put('Other/Config.ini')").result["log"][0])
 
     def test_a_result_that_is_none(self):
-        for text in ('{"ok": 1, "log": []}', '{"ok": true, "log": [3]}', "[", "[" * 100_000):
-            lie = (LIE % "put('Boxed/Config.ini')").replace('json.dump({"ok": True, "log": ["done"]}, open(job["result"], "w"))',
+        for text in ('{"ok": 1, "log": []}', '{"ok": true, "log": [3]}', '{"ok":true,"log":[]}', "[", "[" * 100_000):
+            lie = (LIE % "put('Boxed/Config.ini')").replace('json.dump({"ok": True, "log": ["done"], "rows": []}, open(job["result"], "w"))',
                                                             f"open(job['result'], 'w').write({text[:20]!r} * {max(len(text) // 20, 1)})")
             self.assertIsNone(self.build(lie).result, text[:20])
 

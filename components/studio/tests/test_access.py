@@ -23,7 +23,8 @@ OWN = f"127.0.0.1:{DEFAULT_PORT}"
 
 def stopped(code, job, out, *_):
     """A build that runs nothing: what matters here is whether it is reached."""
-    return code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: the test stops here"]})
+    return code_box.Outcome(True, [], {"ok": False, "log": ["FAILED: the test stops here"],
+                                                         "rows": [{"id": None, "ok": False, "message": "the test stops here"}]})
 
 
 class AccessCase(CodeCase):

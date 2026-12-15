@@ -15,6 +15,18 @@ found stays hidden until the reviewed one is fixed. A pending entry that never f
 
 ``run`` builds and turns any failure into one ``FAILED:`` line and exit code 1, for any front end; ``cli`` is the
 shared command line, ``--content NAME --out DIR``, on top of it.
+
+**Results as data.** Given a list as ``rows``, ``build`` and ``run`` append to it a ``modkit.ops.models.Result``
+``{id, ok, message}`` beside each line they print, so that a front end reads the outcome without reading the log:
+
+* each gate line (``gate N <label>: <message>``) as its gate's id (``GATE_IDS``) with ``ok`` True, or None when a
+  reviewed failure fired since the gate line before it; each pack gate 6 read back as ``read-back``;
+* each ``REVIEW PENDING`` line, fired or not, as its gate's name with ``ok`` None and the line as its message;
+* the game-build warning as ``game-build``, the first line and each file written as notes (``id`` None, ``ok`` None);
+* a failure as ``ok`` False: the gate it came from (the name ``run_gate`` ran it under), or ``id`` None when it came
+  from no gate, with the message of its ``FAILED:`` line.
+
+The printed lines are the same with or without ``rows``.
 """
 from __future__ import annotations
 
@@ -25,10 +37,10 @@ import re
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, Sequence, TextIO
 
 from modkit.core import edat, gamebuild, ndfbin, ndfrules, paths, trad, txntag
-from modkit.core.gates import CheckError, check, run_gate, unfired
+from modkit.core.gates import SUSPENDED, CheckError, check, run_gate, unfired
 from modkit.core.glossary import stock_dictionaries
 from modkit.core.models import LANGS, Dropped, Fired
 from modkit.core.ndfbin import Value
@@ -39,6 +51,7 @@ from modkit.ops import items as ops_items
 from modkit.ops.files import read_file, rel_source
 from modkit.ops.graph import Node, build_graph, decode, encode, nodes_of, walk
 from modkit.ops.items import Item, payload, read_provenance
+from modkit.ops.models import Result, result
 from modkit.ops.leveldesign import (
     LD_FILE, LD_SHARED, ZONE_FILES, LdItem, derived_menu_order, leveldesign_graph, scenario_guid, zone_area,
 )
@@ -50,6 +63,9 @@ from modkit.ops.strings import StringError, payloads
 from modkit.ops.zones import zone_areas_graph
 
 PENDING = "review pending"
+# The id of each gate line's row, by the label the line prints: the gate 3 lines of a profile's extra gates are theirs.
+GATE_IDS = {"strings": "strings", "generated": "generated", "bindings": "bindings", "tiers": "tiers",
+            "mission": "mission", "dump diff": "dump-diff", "package": "package", "definition": "definition"}
 
 
 @dataclass
@@ -63,17 +79,44 @@ class Plan:
 
 class GateRun:
     """One build's gates under the profile's reviewed_pending: each runs through run_gate, and the pending entries
-    that fired are kept, so the build can log those that did not."""
+    that fired are kept, so the build can log those that did not. `rows` (a new list by default) gets the build's
+    results as data (see the module's docstring)."""
 
-    def __init__(self, profile: OpProfile):
+    def __init__(self, profile: OpProfile, rows: list[Result] | None = None):
         self.pending = profile.reviewed_pending
         self.fired: Fired = []
+        self.rows: list[Result] = [] if rows is None else rows
+        self._told = 0      # the reviews that had fired at the last gate line
 
     def __call__(self, name: str, fn: Callable, *args, pending=PENDING):
-        """run_gate(name, fn, *args); a reviewed failure gives `pending` (for the build log)."""
+        """run_gate(name, fn, *args); a reviewed failure gives `pending` (for the build log). Its REVIEW PENDING line,
+        or a failure it raises, is a row under `name`."""
         before = len(self.fired)
-        out = run_gate(name, fn, *args, pending=self.pending, fired=self.fired)
-        return pending if len(self.fired) > before else out
+        try:
+            out = run_gate(name, fn, *args, pending=self.pending, fired=self.fired)
+        except Exception as exc:
+            self.rows.append(result(name, False, str(exc)))
+            raise
+        if len(self.fired) > before:
+            self.rows.append(result(name, None, f"REVIEW PENDING: {name}: {self.fired[-1][1]} {SUSPENDED}"))
+            return pending
+        return out
+
+    def tell(self, line: str, id_: str | None = None, message: str | None = None, *, verdict: bool = False,
+             file: TextIO | None = None) -> None:
+        """Print `line` (to `file`, by default stdout) and keep it as a row `id_`, `message` (default the line): a
+        gate's verdict when `verdict` (ok True, or None when a review fired since the last verdict), else a note."""
+        print(line, file=file or sys.stdout)
+        ok = None
+        if verdict:
+            ok = True if len(self.fired) == self._told else None
+            self._told = len(self.fired)
+        self.rows.append(result(id_, ok, line if message is None else message))
+
+    def gate(self, number: int, label: str, message: str) -> None:
+        """The line ``gate <number> <label>: <message>``, a verdict of the gate GATE_IDS names for `label` (the
+        label itself for an extra gate's)."""
+        self.tell(f"gate {number} {label}: {message}", GATE_IDS.get(label, label), message, verdict=True)
 
     def unfired(self) -> Fired:
         """The pending entries that never fired in this run."""
@@ -419,42 +462,45 @@ def write(profile: OpProfile, content: Content, p: Plan, out_dir: str, run: Gate
         log.append(f"wrote {len(write_dumps(p.items, out_dir))} dumps in {os.path.join(out_dir, 'dumps')}")
     log += [f"wrote {output(content, out_dir)}" for output in profile.extra_outputs]
     print("gate 6 packs read back:")
-    g("read-back", verify_packs, p.items, pack_paths)
+    read = g("read-back", verify_packs, p.items, pack_paths)
+    for line in read if isinstance(read, list) else ():
+        g.rows.append(result("read-back", True, line))
     return log
 
 
 # --------------------------------------------------------------------------- the build
 
-def build(profile: OpProfile, content: Content, out_dir: str) -> list[Item]:
+def build(profile: OpProfile, content: Content, out_dir: str, rows: list[Result] | None = None) -> list[Item]:
     """Gates 1-5, then the mod folder under `out_dir`, then gate 6; then a line for each reviewed-pending entry that
-    did not fire. Returns the planned items."""
+    did not fire. Returns the planned items; `rows`, when given, gets a Result beside each line (the module's
+    docstring)."""
+    g, scenario = GateRun(profile, rows), content.scenario
     warning = gamebuild.build_warning()
     if warning:
-        print(warning, file=sys.stderr)  # the console only; never a file of the output
-    g, scenario = GateRun(profile), content.scenario
-    print(f"{content.name}: {scenario} (GUID {ndfbin.fmt_guid(scenario_guid(scenario, profile.guid_namespace))}, mod "
-          f"{content.mod_name}), {len(content.items)} LevelDesign items"
-          + ("" if content.script is not None else "; the template's script"))
-    print("gate 1 strings: " + str(g("strings", gates.check_strings, content.name, content.strings,
-                                     profile.dictionaries, content.menu_tokens, stock_dictionaries)))
+        g.tell(warning, "game-build", file=sys.stderr)  # the console only; never a file of the output
+    g.tell(f"{content.name}: {scenario} (GUID {ndfbin.fmt_guid(scenario_guid(scenario, profile.guid_namespace))}, "
+           f"mod {content.mod_name}), {len(content.items)} LevelDesign items"
+           + ("" if content.script is not None else "; the template's script"))
+    g.gate(1, "strings", str(g("strings", gates.check_strings, content.name, content.strings, profile.dictionaries,
+                               content.menu_tokens, stock_dictionaries)))
     p = plan(profile, content)
-    print(f"gate 2 generated: {check_generated(profile, content, p.items, g)}")
+    g.gate(2, "generated", check_generated(profile, content, p.items, g))
     script = check_script(profile, content, p, g)
-    print(f"gate 3 bindings: {script[0]}")
-    print(f"gate 3 tiers: {script[1]}")
-    print(f"gate 3 mission: {script[2]}")
-    for line in script[3:]:
-        print(f"gate 3 {line}")
-    print(f"gate 4 dump diff: {check_dump_rows(profile, content, p.items, g)}")
+    g.gate(3, "bindings", script[0])
+    g.gate(3, "tiers", script[1])
+    g.gate(3, "mission", script[2])
+    for gate, line in zip(profile.extra_gates, script[3:]):
+        g.gate(3, gate.name, line.removeprefix(f"{gate.name}: "))
+    g.gate(4, "dump diff", check_dump_rows(profile, content, p.items, g))
     package = g("package", gates.check_package, p.items, scenario)
-    print("gate 5 package: " + (PENDING if package == PENDING else
-                                f"all {package} entries lie under {scenario}; no Gameplay file"))
-    print(f"gate 5 definition: {check_definition(profile, content, p.items, g)}")
+    g.gate(5, "package", PENDING if package == PENDING else f"all {package} entries lie under {scenario}; no Gameplay "
+                                                           f"file")
+    g.gate(5, "definition", check_definition(profile, content, p.items, g))
     for line in write(profile, content, p, out_dir, g):
-        print(line)
+        g.tell(line)
     for name, message in g.unfired():
-        print(f"REVIEW PENDING, did not fire: {name}: {message} (the gate passes, or fails another way: close or "
-              f"update the review)")
+        g.tell(f"REVIEW PENDING, did not fire: {name}: {message} (the gate passes, or fails another way: close or "
+               f"update the review)", name)
     return p.items
 
 
@@ -471,15 +517,25 @@ def _utf8_streams() -> None:
             pass
 
 
-def run(profile_factory: Callable[[], OpProfile], content_factory: Callable[[], Content], out_dir: str) -> int:
-    """build(profile_factory(), content_factory(), out_dir) for any front end: 0 on success; a failed gate, a missing
-    source or an unconfigured extraction prints one 'FAILED: ...' line and gives 1, never a traceback."""
+def run(profile_factory: Callable[[], OpProfile], content_factory: Callable[[], Content], out_dir: str,
+        rows: list[Result] | None = None) -> int:
+    """build(profile_factory(), content_factory(), out_dir, rows) for any front end: 0 on success; a failed gate, a
+    missing source or an unconfigured extraction prints one 'FAILED: ...' line and gives 1, never a traceback. `rows`
+    then ends in the failure's row: the gate's, or one with no id."""
     _utf8_streams()
+    rows = [] if rows is None else rows
     try:
-        build(profile_factory(), content_factory(), out_dir)
+        build(profile_factory(), content_factory(), out_dir, rows)
         return 0
     except FAILURES as exc:
+        failed(rows, exc)
         return _failed(exc)
+
+
+def failed(rows: list[Result], exc: BaseException) -> None:
+    """End `rows` with the failure `exc`: as the gate's row a gate already added for it, else as one with no id."""
+    if not rows or rows[-1]["ok"] is not False or rows[-1]["message"] != str(exc):
+        rows.append(result(None, False, str(exc)))
 
 
 def _failed(exc: BaseException) -> int:
