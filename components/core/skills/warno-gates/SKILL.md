@@ -59,6 +59,12 @@ first violation, so while the entry fires **the rest of that gate does not run**
 caught (a second bad token, another file) goes unchecked. Keep an entry only as long as it takes to fix, and re-run
 the build without it before a release.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Build on Build and trial runs the same driver and every gate, and names the one that
+failed; the agent reads it with `get_pipeline` and proposes a fix. A pass means what it means here, provisional on a
+game build outside `VERIFIED_BUILDS` (the top bar's **Kit verified**). Adding a gate stays in a clone.
+
 ## Red flags
 
 - "The check is too strict; relax it so this build passes."

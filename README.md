@@ -137,6 +137,7 @@ Claude picks one by what you ask; you can also call one by name, as in `/warno-c
 | `warno-new-component` | core | add a component in the standard shape |
 | `warno-new-operation` | ops | build a new Operation from the examples |
 | `warno-op-storyboard` | ops | make an Operation's design page (map, phases, objectives, order of battle) and publish it |
+| `warno-studio` | studio | start WARNO Studio, connect Claude Code to it over MCP, and find the skill for each of its steps |
 
 </details>
 

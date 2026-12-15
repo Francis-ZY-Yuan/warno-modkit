@@ -58,6 +58,12 @@ the crash box without sending), the time from "Launch battle", and what was on s
 
 See [[fix-loop-after-a-failed-launch]].
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), debrief the trial and press Diagnose on Build and trial: it collects what can be
+read after a bad load or play, with the knowledge records that match, and the agent reads it with `get_diagnostics`.
+From there this procedure holds, to the cause and a gate; the fix comes back as a proposal.
+
 ## Common mistakes
 
 | Mistake | Fix |

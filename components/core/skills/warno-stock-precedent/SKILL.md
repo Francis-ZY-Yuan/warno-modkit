@@ -55,6 +55,12 @@ earlier, decompile it: `warno-setup`, scenario Python reference). Component-spec
 (which files hold which kind of data, and how to read them) live in that component's skill references: for
 Operations, `warno-new-operation`.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), the rule holds for every proposal, on the Brief, Map and zones and Implementation:
+before an Operation relies on something no record shows working, find its stock precedent with these steps, in a
+terminal. The agent's `search_knowledge` and `read_knowledge` tools read the same records.
+
 ## Red flags
 
 Stop and search stock when you catch yourself thinking:

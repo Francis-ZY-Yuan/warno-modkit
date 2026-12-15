@@ -88,6 +88,11 @@ that exists in the record's component or one of its dependencies. A mechanism's 
 `topics.md` of its component or one of its dependencies, and topic IDs are unique (a citation never names a topic).
 An unknown front-matter field is an error, and so is an old one-file `lessons.md`.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), a trial's debrief and diagnosis stay with the Operation on Build and trial; they are
+the evidence, not the record. The Studio writes no record: record each outcome worth keeping as here, in a terminal.
+
 ## Common mistakes
 
 | Mistake | Fix |

@@ -84,6 +84,13 @@ base directory; `components/ops/examples/` in a clone):
     names it `WORKSHOP_ID`) and commit: a rebuild then keeps it, and the next upload updates the same item instead of
     creating a second one. The share installer also keeps an installed non-zero ID over a build's 0.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Brief, Map and zones, Forces and deck and Implementation make the same Operation
+as one document, `operation.json`, which compiles into these `modkit.ops` objects and builds through the same driver
+and gates. Zones and points are clicked on the map and units chosen by their pictures; a mission the hold recipe cannot
+do is a package of code over `modkit.ops`, written as here. The rules here hold unchanged.
+
 ## Red flags
 
 - "The class has this action, so the script can use it." Search stock for it, in the same position.

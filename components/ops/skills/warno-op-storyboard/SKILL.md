@@ -67,6 +67,13 @@ path. `${CLAUDE_PLUGIN_ROOT}/tests/storyboard_sample.json` uses every mark kind.
 - **Check the page once after publishing,** if a browser can view it: both pictures load, the stepper steps, and the
   page stacks at phone width.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Map and zones and Phases and objectives hold the same design: the zones, the plan's
+marks phase by phase, the phases, objectives and endings, with the bar under the map as the stepper. Authoring page
+shows it as one page, and the start screen opens a `storyboard.json` as a new Operation. The published Artifact stays
+this skill's.
+
 ## Open Door
 
 Open Door's published page predates the generator and was written by hand. Converting it to a spec is optional.

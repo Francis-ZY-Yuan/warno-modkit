@@ -14,6 +14,7 @@ one-fact-per-file records in `components/*/knowledge/`.
 | Before relying on anything unproven: the records, then stock | `warno-stock-precedent` |
 | Build an Operation | `warno-new-operation` (ops) |
 | Show an Operation's design as a review page | `warno-op-storyboard` (ops) |
+| Make an Operation in WARNO Studio, or connect a session to it | `warno-studio` (studio) |
 | Run the gates, or add one | `warno-gates` |
 | Design a probe, hand a build over, debrief the play | `warno-probe-and-playtest` |
 | A launch or a play failed | `warno-launch-triage` |
