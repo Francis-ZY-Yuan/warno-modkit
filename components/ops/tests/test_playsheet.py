@@ -76,6 +76,12 @@ class PlaySheetTest(unittest.TestCase):
         self.assertIn("**Victory (10:00).**", page)
         self.assertLess(page.index("Does it load"), page.index("How it ends"))
 
+    def test_the_page_reads_right_outside_the_studio_too(self):
+        page = sheet_markdown(play_sheet(document()), TRIAL)   # also printed by ``python -m modkit.ops.operation sheet``
+        self.assertNotIn("the studio finds the crash folder itself", page)
+        self.assertIn("Diagnose in the studio reads it, or `warno-launch-triage` from a terminal", page)
+        self.assertIn("press Install in the studio, or run the share installer of `python -m modkit.core.install`", page)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -212,11 +212,13 @@ def sheet_markdown(sheet: dict, trial: dict, name: Callable[[str], str] = str) -
            f"from {sheet['clock']}.", "",
            "## If it won't load", "",
            f"- It has failed if “{title}” is missing from the Operations menu, a “Fatal error” box appears (copy its "
-           "text), or WARNO stops working (close the box without sending; the studio finds the crash folder itself).",
+           "text), or WARNO stops working (close the box without sending: WARNO leaves a crash folder, and Diagnose in "
+           "the studio reads it, or `warno-launch-triage` from a terminal).",
            "- A “Relaunch Game” prompt means a Gameplay mod is still on. Don't accept it: switch every Gameplay mod off "
            "in the Mod Center and start again [[gameplay-mod-relaunch]].", "",
            "## Install", "",
-           "1. Close WARNO, then press Install in the studio. It copies the mod and switches it on.",
+           "1. Close WARNO, then press Install in the studio, or run the share installer of `python -m "
+           "modkit.core.install` (`warno-probe-and-playtest`). It copies the mod and switches it on.",
            f"2. Start WARNO. In the Mod Center, `{folder}` is on and every Gameplay mod is off.",
            f"3. Open Operations and pick “{title}”.", "",
            f"To remove it: switch it off in the Mod Center, or delete `{folder}` from WARNO's `mod` folder with WARNO "
