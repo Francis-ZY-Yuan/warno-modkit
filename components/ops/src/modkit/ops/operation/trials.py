@@ -195,7 +195,9 @@ def record_draft(trial: dict, doc: Any, op_slug: str | None = None) -> str:
     if report.get("error_text"):
         front.append(f"symptom: {_scalar(report['error_text'])}")
     front += [f"result: {_scalar(result[0].upper() + result[1:])}", "---"]
-    body = [f"Trial {trial['n']} of the Operation {name} (mod folder {doc.identity.mod_folder}), built for game version "
+    # An Operation's name often starts with the word already: "Operation Twin Strike", not "the Operation Operation ...".
+    called = name if name.split(" ", 1)[0].casefold() == "operation" else f"the Operation {name}"
+    body = [f"Trial {trial['n']} of {called} (mod folder {doc.identity.mod_folder}), built for game version "
             f"{trial.get('game_build') or 'unknown'}" + ("" if trial.get("verified") else ", which the kit has not "
                                                          "verified") + ", played by the modder."]
     counts = [f"{len(answers[s])} {s.replace('_', ' ')}" for s in ("seen", "not_seen", "wrong") if answers[s]]

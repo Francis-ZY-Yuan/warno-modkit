@@ -89,6 +89,12 @@ class RecordTest(unittest.TestCase):
         self.assertIn("2 seen", text)
         self.assertIn("The modder: All good.", text)
 
+    def test_the_name_is_said_once(self):
+        played = report(lines=[{"id": "menu", "seen": "seen"}])
+        self.assertIn("Trial 2 of the Operation Hold On (mod folder", trials.record_draft(trial(played), self.doc))
+        named = opdoc.new("Operation Twin Strike", "Geisa")
+        self.assertIn("Trial 2 of Operation Twin Strike (mod folder", trials.record_draft(trial(played), named))
+
     def test_a_failed_load_keeps_the_error_box_word_for_word(self):
         box = 'Fatal error: Property "X" must be defined\n(TSomeClass) # not a comment'
         text = trials.record_draft(trial(report(loaded="no", error_text=box)), self.doc, "Hold On!")
