@@ -19,10 +19,12 @@ from modkit.core import paths
 from modkit.core.models import StringTable
 from modkit.core.ndfbin import Value
 from modkit.ops.gates import menu_order_gate, unit_gate
-from modkit.ops.leveldesign import LD_FILE, ZONE_FILES
 from modkit.ops.maps import GEISA, camera_look_gate
-from modkit.ops.models import AssetRule, CampRow
-from modkit.ops.profile import SURVIVORS, SURVIVORS_PLAYER_DECK, Content, ExtraGate, OpProfile, Script
+from modkit.ops.profile import (
+    CLONE_SHAPE_SOURCES, NATO_PLAYER_CAMP_ROWS, NATO_PLAYER_DECK, NATO_PLAYER_DECK_SWAP, SCENARIO_DICTIONARIES, SURVIVORS,
+    Content, ExtraGate, OpProfile, Script, clone_asset_rules,
+)
+from modkit.ops.profile import SURVIVORS_PLAYER_DECK as SURVIVORS_PLAYER_DECK   # the deck DECK_SWAP replaces
 from modkit.ops.rekey import ScalarEdit
 from modkit.ops.shapes import Ctx as ShapesCtx
 from modkit.ops.shapes import camp_nodes
@@ -39,17 +41,9 @@ FOLDER = "$/GDScript/OD"            # the script's own exports (Main, Variables,
 # (Survivors' CampList and its SetDeck stay four) but unused.
 CAMPS = {"NATO": "joueur", "Decoys": "Allie", "PACT": "ordinateur_SOV"}
 PLAYER = "NATO"
-PLAYER_DECK = "OP_BASE_BB_Player"
-# Survivors' camps in CampList order: export name, TGDVariableCamp scalars before PlayerName (S#109-#112), SetDeck id
-# (S#117-#120; the player gets PLAYER_DECK, the other three keep Survivors').
-CAMP_ROWS: tuple[CampRow, ...] = (
-    CampRow("joueur", (("AllianceStyle", 0x02, 3),), PLAYER_DECK),
-    CampRow("Allie", (("AllianceStyle", 0x02, 3),), "OP_NORTH_SURV_BEL"),
-    CampRow("ordinateur_DDR", (("Alliance", 0x03, 1), ("AllianceStyle", 0x02, 4), ("Nationalite", 0x02, 1)),
-            "OP_NORTH_SURV_DDR"),
-    CampRow("ordinateur_SOV", (("Alliance", 0x03, 1), ("AllianceStyle", 0x02, 4), ("Nationalite", 0x02, 1)),
-            "OP_NORTH_SURV_SOV"),
-)
+PLAYER_DECK = NATO_PLAYER_DECK
+# Survivors' camps in CampList order with a NATO player (the player gets PLAYER_DECK, the other three keep Survivors').
+CAMP_ROWS = NATO_PLAYER_CAMP_ROWS
 # Each camp's PlayerName (Scripting/Localization). Every probe's string table holds these four tokens.
 CAMP_TOKENS = {"joueur": "od_cnato", "Allie": "od_cdecoy", "ordinateur_DDR": "od_cddr", "ordinateur_SOV": "od_csov"}
 
@@ -94,25 +88,12 @@ def scalar_edits(order: int) -> tuple[ScalarEdit, ...]:
 SCALAR_EDITS = scalar_edits(MENU_ORDER)
 MAP_SWAP_STRINGS = {"_3x3_Railway": GEISA.name}      # ScenarioInfo.RootDatapackName
 MAP_SWAP_TRANS = {"Railway": GEISA.env_settings}     # import $/GraphicSettings/EnvironmentSettings/<map>
-DECK_SWAP = {SURVIVORS_PLAYER_DECK: PLAYER_DECK}     # MapConfiguration LocalPlayerDeck
+DECK_SWAP = NATO_PLAYER_DECK_SWAP                    # MapConfiguration LocalPlayerDeck
 
-DICTIONARIES = ("SCENARIO_DEFINITION", "Scripting/Dialog", "Scripting/Localization")
-SOURCE = SURVIVORS.source
+DICTIONARIES = SCENARIO_DICTIONARIES
 # Survivors' Assets: what to do with each file (first matching fnmatch pattern wins).
-ASSET_RULES = (
-    AssetRule(f"PC/Texture/{SOURCE}/MapPackAssets/Textures/*.tgv", "copy", "menu pictures (zero header checksum)"),
-    AssetRule("AllPlatforms/*", "drop", "stale v2-era twin; every one has a newer prefix-less copy"),
-    AssetRule(f"Localisation/{SOURCE}/*", "drop", "replaced by the generated od_* dictionaries"),
-    AssetRule(f"Map/Scenario/{SOURCE}/*", "drop", "Survivors voice; the generated script uses silence_5s.ogg"),
-    AssetRule("PC/Python/*", "drop", "effetmap.xyz is not executed in 201602"),
-    AssetRule(f"PC/Texture/{SOURCE}/*", "drop", "Survivors dialog portraits; not referenced"),
-    AssetRule(f"PC/Video/{SOURCE}/*", "drop", "Survivors videos; not referenced"),
-)
-SHAPE_SOURCES = {  # generated file -> stock files whose shapes it may use, relative to the extraction
-    "GDScript": ("scenarios/challenge_*/NDF/Scenarios/challenge_*/GDScript.txn",),
-    LD_FILE: ("scenarios/challenge_*/out/LevelDesign.ndfbin", "kreide_op/*/out/LevelDesign.ndfbin"),
-    **{inner: (f"scenarios/*/{inner}", f"kreide_op/*/{inner}") for inner in ZONE_FILES.values()},
-}
+ASSET_RULES = clone_asset_rules("od")
+SHAPE_SOURCES = CLONE_SHAPE_SOURCES  # generated file -> stock files whose shapes it may use, relative to the extraction
 
 # The script frame (modkit.ops.script): Survivors' templates and the probes' timings.
 TEMPLATES = SURVIVORS.objects

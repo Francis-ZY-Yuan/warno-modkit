@@ -29,12 +29,12 @@ from typing import Sequence
 from modkit.core import paths
 from modkit.core.ndfbin import Value
 from modkit.ops import menuart
-from modkit.ops.gates import fire_range_gate, menu_order_gate, template_name_gate, unit_gate, zone_layout_gate
-from modkit.ops.leveldesign import LD_FILE, ZONE_FILES, LdItem, derived_deck_identifier, derived_menu_order
+from modkit.ops.gates import fire_range_gate, menu_order_gate, unit_gate, zone_layout_gate
+from modkit.ops.leveldesign import LdItem, derived_deck_identifier, derived_menu_order
 from modkit.ops.maps import CAMERA_SHAPE_SOURCES, CUT_SHAPE_SOURCES, TWIN_CITIES
-from modkit.ops.models import AssetRule
 from modkit.ops.profile import (
-    SOVIET_PLAYER_CAMP_ROWS, SOVIET_PLAYER_DECK_SWAP, SOVIET_PLAYER_SIDES, SURVIVORS, Content, ExtraGate, OpProfile,
+    CLONE_SHAPE_SOURCES, DECK_LISTS, SCENARIO_DICTIONARIES, SOVIET_PLAYER_CAMP_ROWS, SOVIET_PLAYER_DECK_SWAP,
+    SOVIET_PLAYER_SIDES, SURVIVORS, Content, ExtraGate, OpProfile, clone_asset_rules, no_template_name,
 )
 from modkit.ops.rekey import ScalarEdit
 from modkit.ops.script import BRICK_FORCE_HIDE
@@ -102,28 +102,19 @@ MAP_SWAP_TRANS = {"Railway": TWIN_CITIES.env_settings}    # import $/GraphicSett
 # Soviet deck (RedJuggernaut's); the player camp's SetDeck replaces it at load (CAMP_ROWS) [[soviet-player-camp]].
 DECK_SWAP = SOVIET_PLAYER_DECK_SWAP
 
+
 # The scenario's three dictionaries, and the deck's two (twinstrike.strings), which the game reads as part of its own
 # COMPANIES and PLATOONS lists: MapConfiguration appends each to its list (OpProfile.dictionary_lists)
-# [[deck-names-from-op-dictionaries]]. The stock-names fallback (forces.STOCK_NAMES) ships neither.
-SCENARIO_DICTIONARIES = ("SCENARIO_DEFINITION", "Scripting/Dialog", "Scripting/Localization")
-DECK_LISTS = {"DECK_COMPANIES": "COMPANIES", "DECK_PLATOONS": "PLATOONS"}
-
-
+# [[deck-names-from-op-dictionaries]] (modkit.ops.profile's SCENARIO_DICTIONARIES and DECK_LISTS). The stock-names
+# fallback (forces.STOCK_NAMES) ships neither.
 def dictionaries(stock_names: bool) -> tuple[str, ...]:
     """The dictionaries a build packs: the scenario's, then the deck's unless the deck carries stock names."""
     return SCENARIO_DICTIONARIES + (() if stock_names else tuple(DECK_LISTS))
-SOURCE = SURVIVORS.source
+
+
 # Survivors' Assets: what to do with each file (first matching fnmatch pattern wins). The reasons are written into
 # MANIFEST.tsv.
-ASSET_RULES = (
-    AssetRule(f"PC/Texture/{SOURCE}/MapPackAssets/Textures/*.tgv", "copy", "menu pictures (zero header checksum)"),
-    AssetRule("AllPlatforms/*", "drop", "stale v2-era twin; every one has a newer prefix-less copy"),
-    AssetRule(f"Localisation/{SOURCE}/*", "drop", "replaced by the generated ts_* dictionaries"),
-    AssetRule(f"Map/Scenario/{SOURCE}/*", "drop", "Survivors voice; the generated script uses silence_5s.ogg"),
-    AssetRule("PC/Python/*", "drop", "effetmap.xyz is not executed in 201602"),
-    AssetRule(f"PC/Texture/{SOURCE}/*", "drop", "Survivors dialog portraits; not referenced"),
-    AssetRule(f"PC/Video/{SOURCE}/*", "drop", "Survivors videos; not referenced"),
-)
+ASSET_RULES = clone_asset_rules("ts")
 # The menu card (the MapTexture, modkit.ops.menuart): Survivors' card, its caption retitled, its map Twin Cities' cut
 # (map.CUT), and on it the two sides' ground at the start as stock marks it, in minimap px from map.py:
 # - red, the Soviet side: the deployment box (map.SOV_DZ) and the assault fields south of it, down to 6 px short of
@@ -150,10 +141,9 @@ MENU_ART = {"CornerLogo": "challenge_RedJuggernaut", "MissionCountry": "challeng
             "EndgameBlazon": "challenge_RedJuggernaut",
             "MapTexture": menuart.card_picture(CARD_TITLE, CUT, CARD_ZONES, CARD_STICKERS)}
 SHAPE_SOURCES = {  # generated file -> stock files whose shapes it may use, relative to the extraction
+    **CLONE_SHAPE_SOURCES,
     # the stock scripts, and the game's own decks for the deck the script exports [[op-exported-deck]]
-    "GDScript": ("scenarios/challenge_*/NDF/Scenarios/challenge_*/GDScript.txn", *DECK_SHAPE_SOURCES),
-    LD_FILE: ("scenarios/challenge_*/out/LevelDesign.ndfbin", "kreide_op/*/out/LevelDesign.ndfbin"),
-    **{inner: (f"scenarios/*/{inner}", f"kreide_op/*/{inner}") for inner in ZONE_FILES.values()},
+    "GDScript": (*CLONE_SHAPE_SOURCES["GDScript"], *DECK_SHAPE_SOURCES),
     **CUT_SHAPE_SOURCES,     # the cut's playable zone and AI grid
     **CAMERA_SHAPE_SOURCES,  # the start camera's path
 }
@@ -244,7 +234,7 @@ GUN_SPAWN_TAG = "TS_GunSpawn"
 # target in range from where they stand (the driver's own gate 3 holds every created unit inside the playable zone).
 EXTRA_GATES: tuple[ExtraGate, ...] = (
     ExtraGate("units", unit_gate),
-    ExtraGate("no-template-name", template_name_gate(SURVIVORS.source.removeprefix("challenge_"))),
+    no_template_name(SURVIVORS),
     CUT.gate(),
     ExtraGate("zone-layout", zone_layout_gate),
     ExtraGate("menu-order", menu_order_gate),

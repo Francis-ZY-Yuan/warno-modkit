@@ -60,7 +60,7 @@ OPDOC = types.SimpleNamespace(
     load=lambda path: json.loads(Path(path).read_text(encoding="utf-8")),
     save=lambda doc, path: Path(path).write_text(json.dumps(doc), encoding="utf-8"))
 COMPILE = types.SimpleNamespace(
-    check=check, build=lambda doc, out_dir: types.SimpleNamespace(ok=True, out_dir=out_dir, log=["built"]))
+    check=check, build=lambda doc, out_dir, mod_id=0: types.SimpleNamespace(ok=True, out_dir=out_dir, log=["built"]))
 STOCK = types.SimpleNamespace(
     status=lambda: {"configured": True, "game_build": "1", "verified": False, "message": ""},
     maps=lambda: [{"id": "SomeMap", "size": [1, 1], "playable": []}], map_picture=picture,

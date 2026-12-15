@@ -11,11 +11,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from modkit.core import gamebuild, paths
+from modkit.core import gamebuild, packaging, paths
 from modkit.core.components import installed_components
-from modkit.ops import testing
+from modkit.ops import build as ops_build
+from modkit.ops import gates, testing
+from modkit.ops import profile as ops_profile
 from modkit.ops.files import read_file
 from modkit.ops.graph import decode, walk
+from modkit.ops.maps import CUT_SHAPE_SOURCES
 from modkit.ops.profile import SURVIVORS
 from modkit.ops.script import DEPLOY_INITIAL_PHASE
 from modkit.ops.strings import load as load_strings
@@ -103,13 +106,36 @@ class Document(unittest.TestCase):
     def test_a_deck_lays_out_in_pages_and_platoons(self):
         cards = [{"unit": f"U{k}", "page": "Armour"} for k in range(4)]
         doc = document(("replace", "/deck", [*cards, {"unit": "V"}, {"unit": "U0", "count": 2, "page": "Armour"}]))
-        layout = studio_compile._deck_layout(doc)
+        layout = studio_compile._deck_layout(doc, 3)
         self.assertEqual({name: [[(c.unit, c.count) for c in p] for p in platoons] for name, platoons in layout.items()},
                          {"Armour": [[("U0", 3), ("U1", 1), ("U2", 1)], [("U3", 1)]], opdoc.DEFAULT_PAGE: [[("V", 1)]]})
 
     def test_deck_limits(self):
-        for cards in ([{"unit": "U", "page": f"P{k}"} for k in range(6)], [{"unit": f"U{k}"} for k in range(19)]):
-            self.assertIn(("deck", "/deck"), faults(document(("replace", "/deck", cards), ("add", "/zones/-", DEPLOY))))
+        """The game's group rules (here a Challenge's at build 212400) limit the pages and the cards on a page; without
+        the stock data that gives them, the decks gate holds the deck instead."""
+        too_many = ([{"unit": "U", "page": f"P{k}"} for k in range(6)], [{"unit": f"U{k}"} for k in range(19)])
+        for rules, found in ((gates.DeckRules(pages=5, platoons=6, packs=3), True), (None, False)):
+            with mock.patch.object(studio_compile, "group_rules", return_value=rules):
+                for cards in too_many:
+                    got = faults(document(("replace", "/deck", cards), ("add", "/zones/-", DEPLOY)))
+                    self.assertEqual(("deck", "/deck") in got, found)
+
+    def test_the_profile_carries_the_workshop_id(self):
+        with mock.patch.dict(os.environ, {paths.ENV_BUILD: OUT_ROOT}):
+            self.assertEqual(studio_compile.to_profile(document()).mod_id, 0)
+            self.assertEqual(studio_compile.to_profile(document(), 3838528915).mod_id, 3838528915)
+
+    def test_a_recipe_shares_the_examples_tables(self):
+        self.assertIs(studio_compile.CAMP_ROWS, ops_profile.NATO_PLAYER_CAMP_ROWS)
+        self.assertIs(opdoc.DICTIONARIES, ops_profile.SCENARIO_DICTIONARIES)
+        with mock.patch.dict(os.environ, {paths.ENV_BUILD: OUT_ROOT}):
+            made = studio_compile.to_profile(document(("replace", "/deck", [{"unit": "Rifles_US"}])))
+        self.assertEqual((made.deck_swap, made.dictionary_lists), (ops_profile.NATO_PLAYER_DECK_SWAP,
+                                                                   ops_profile.DECK_LISTS))
+        self.assertEqual(made.dictionaries, (*ops_profile.SCENARIO_DICTIONARIES, *ops_profile.DECK_LISTS))
+        self.assertEqual({k: v for k, v in made.shape_sources.items() if k != "GDScript"},
+                         {k: v for k, v in {**ops_profile.CLONE_SHAPE_SOURCES, **CUT_SHAPE_SOURCES}.items()
+                          if k != "GDScript"})
 
     def test_arrivals(self):
         """Bought units need a land and an air way in, each ending in a player deployment zone."""
@@ -197,6 +223,23 @@ class Builds(unittest.TestCase):
             self.assertEqual(sorted(ours), sorted(theirs))
             self.assertEqual([name for name in theirs if ours[name] != theirs[name]], [])
 
+    def test_a_new_recipe_runs_every_gate_the_examples_run(self):
+        """Open Door's and Twin Strike's extra gates, but the end funnel and the fire range: a new recipe on a whole map
+        passes stock's AI grid rule (gates.grid_gate) and the no-template-name gate, on Geisa and on Twin Cities."""
+        for map_id in ("Geisa", "TwinCities"):
+            with self.subTest(map=map_id):
+                doc = opdoc.new("Hold the Neck", map_id)
+                profile, content = studio_compile.to_profile(doc), studio_compile.to_content(doc)
+                self.assertEqual([g.name for g in profile.extra_gates],
+                                 ["units", "no-template-name", "menu-order", "camera-looks", "zone-layout", "grid"])
+                plan = ops_build.plan(profile, content)
+                lines = ops_build.run_extra_gates(profile, plan.items, content)
+                self.assertTrue(lines[1].startswith("no-template-name: ") and "without Survivors" in lines[1])
+                self.assertRegex(lines[-1], r"^grid: [\d,]+ AI tiles")
+
+    def test_the_deck_limits_are_the_games(self):
+        self.assertEqual(studio_compile.group_rules(), gates.stock_decks().rules)
+
     def test_a_new_document_passes_the_gates_on_every_map(self):
         for map_id in opdoc.stock_maps():
             with self.subTest(map=map_id):
@@ -236,8 +279,10 @@ class Builds(unittest.TestCase):
             ("replace", "/forces/player", []),
             ("add", "/flow/beats/-", wave(units=[{"unit": "T80BV_SOV"}], spawn="ENTRY")))
         self.assertPasses(doc)
-        result = studio_compile.build(doc, os.path.join(OUT_ROOT, "deck"))
+        result = studio_compile.build(doc, os.path.join(OUT_ROOT, "deck"), 3838528915)
         self.assertTrue(result.ok, "\n".join(result.log))
+        config = Path(OUT_ROOT, "deck", doc.identity.mod_folder, "Config.ini").read_text(encoding="ascii")
+        self.assertIn(packaging.ID_LINE.format(id=3838528915), config)
         self.assertEqual((result.game_build, doc.game_build), (gamebuild.installed_build(),) * 2)
         tpl, _, _ = decode(read_file(SURVIVORS.gdscript()))
         content = studio_compile.to_content(doc)

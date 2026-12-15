@@ -65,7 +65,8 @@ class Loop(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def compile(self, doc, out_dir):
+    def compile(self, doc, out_dir, mod_id=0):
+        self.mod_id = mod_id
         write_mod(Path(out_dir) / doc.identity.mod_folder, pack=self.pack)
         return compiler.BuildResult(True, str(out_dir), [
             "GAME BUILD: installed 999", "gate 1 strings: 3 tokens", "gate 4 dump diff: REVIEW PENDING: x",
@@ -133,8 +134,20 @@ class LoopTest(Loop):
         step = self.ok(self.post("build"))["trial"]["steps"]["build"]
         self.assertEqual((step["status"], [r["message"] for r in step["log"]]), ("failed", ["no deck"]))
 
+    def test_a_build_carries_the_workshop_id(self):
+        """The Operation's workshop/item.toml gives Config.ini its ID; without one (or a broken one) the ID is 0."""
+        self.ok(self.post("build"))
+        self.assertEqual(self.mod_id, 0)
+        shop = workspace.op_dir(self.made["id"]) / "workshop"
+        shop.mkdir()
+        (shop / "item.toml").write_text(
+            f'id = 3838528915\nmod_name = "{self.mod}"\ntitle = "Hold On"\ndescription = "page.bbcode"\n'
+            'preview = "main.jpg"\ngallery = []\nvars = []\n', encoding="utf-8")
+        self.ok(self.post("build"))
+        self.assertEqual(self.mod_id, 3838528915)
+
     def test_the_compilers_own_game_build_wins(self):
-        def build(doc, out_dir):
+        def build(doc, out_dir, mod_id=0):
             self.compile(doc, out_dir)
             return types.SimpleNamespace(ok=True, log=[], game_build="212")
         self.http.app.state.studio.compiler = types.SimpleNamespace(check=lambda doc, **_: [], build=build)
@@ -143,7 +156,7 @@ class LoopTest(Loop):
     def test_a_good_build_marks_the_document(self):
         during = []
 
-        def build(doc, out_dir):
+        def build(doc, out_dir, mod_id=0):
             self.compile(doc, out_dir)
             for patch in during:
                 self.edit(*patch)

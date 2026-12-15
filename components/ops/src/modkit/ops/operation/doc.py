@@ -14,8 +14,9 @@ still wrong with it is ``modkit.ops.operation.compile.check``'s to say. Position
 
 **The deck** (``deck``) is the player's whole deck, exported by the Operation itself [[op-exported-deck]]; no stock card
 joins it. ``page`` is the name of the buy menu's page a card sits on (empty: ``DEFAULT_PAGE``), pages in the order the
-cards first name them. The compiler fills each page's platoons, three kinds of card to a platoon, so a page holds 18
-kinds and a deck five pages (the game's own group rules). Cards of one unit, transport and experience are one count,
+cards first name them. The compiler fills each page's platoons as the game's group rules for a Challenge deck allow,
+read from its deck file (``compile.group_rules``; at build 212400 three kinds of card to a platoon and six platoons to
+a page, so a page holds 18 kinds, and a deck five pages). Cards of one unit, transport and experience are one count,
 whichever page they sit on. A deck needs a player ``deploy`` zone, and no deck means no deployment phase.
 
 **Arrivals** (``arrivals``): where units bought after the launch come in, "land" or "air", from ``start`` to ``end``. Each
@@ -53,6 +54,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from modkit.ops import maps
+from modkit.ops.profile import SCENARIO_DICTIONARIES
 from modkit.ops.operation.design import (
     STYLES, Brief, DifficultyDef, Economy, EndingDef, Implementation, MarkDef, ObjectiveDef, Page, PhaseDef, Styles,
 )
@@ -61,8 +63,8 @@ Number = Annotated[int | float, Field(allow_inf_nan=False)]
 Px = tuple[Number, Number]
 
 # The dictionaries an Operation ships, and the tokens (after "<prefix>_") every document needs in each.
-MENU_DICT, DIALOG_DICT, LOC_DICT = "SCENARIO_DEFINITION", "Scripting/Dialog", "Scripting/Localization"
-DICTIONARIES = (MENU_DICT, DIALOG_DICT, LOC_DICT)
+DICTIONARIES = SCENARIO_DICTIONARIES    # modkit.ops.profile's, which every clone of Survivors packs
+MENU_DICT, DIALOG_DICT, LOC_DICT = DICTIONARIES
 MENU_SUFFIXES = ("name", "order", "headr", "cname", "recap", "vic", "def")
 CAMP_SUFFIXES = ("cnato", "cdecoy", "cddr", "csov")
 DEFAULT_PAGE = "Battlegroup"     # the deck page of a card that names none

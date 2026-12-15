@@ -37,11 +37,14 @@ from modkit.ops.bricks import (
 )
 from modkit.ops.forces import DeckPage, Platoon, formation
 from modkit.ops.graph import Node
-from modkit.ops.leveldesign import LD_FILE, ZONE_FILES, LdItem, derived_deck_identifier, derived_menu_order
+from modkit.ops.leveldesign import LdItem, derived_deck_identifier, derived_menu_order
 from modkit.ops.maps import CUT_SHAPE_SOURCES, Cut, StockMap, camera_look_gate
 from modkit.ops.mission import Lane, Leg, Wave, script_frame, wave
-from modkit.ops.models import AssetRule, CampRow, ForceRow
-from modkit.ops.profile import SURVIVORS, SURVIVORS_PLAYER_DECK, Content, ExtraGate, OpProfile, extracted
+from modkit.ops.models import AssetRule, ForceRow
+from modkit.ops.profile import (
+    CLONE_SHAPE_SOURCES, DECK_LISTS, DECK_PAGE_DICT, DECK_PLATOON_DICT, NATO_PLAYER_CAMP_ROWS, NATO_PLAYER_DECK_SWAP,
+    SURVIVORS, SURVIVORS_MENU_PICTURES, Content, ExtraGate, OpProfile, extracted, no_template_name,
+)
 from modkit.ops.rekey import ScalarEdit
 from modkit.ops.script import BRICK_FORCE_HIDE, deploy_phase, hold_script
 from modkit.ops.shapes import (
@@ -58,34 +61,26 @@ from modkit.ops.operation.setup import setup_problem
 
 # --------------------------------------------------------------------------- what every studio Operation shares
 
-# The template's four camps, in CampList order, with a NATO player on a stock NATO deck; the other camps keep the
-# template's decks. A camp's CampList index is also the Camp of the units that stand in it from the start.
-PLAYER_DECK = "OP_BASE_BB_Player"
-NATO = (("AllianceStyle", 0x02, 3),)
-PACT = (("Alliance", 0x03, 1), ("AllianceStyle", 0x02, 4), ("Nationalite", 0x02, 1))
-CAMP_ROWS = (CampRow("joueur", NATO, PLAYER_DECK), CampRow("Allie", NATO, "OP_NORTH_SURV_BEL"),
-             CampRow("ordinateur_DDR", PACT, "OP_NORTH_SURV_DDR"), CampRow("ordinateur_SOV", PACT, "OP_NORTH_SURV_SOV"))
+# The template's four camps, in CampList order, with a NATO player on a stock NATO deck (modkit.ops.profile's
+# NATO_PLAYER_CAMP_ROWS, as the examples' on Geisa); the other camps keep the template's decks. A camp's CampList index
+# is also the Camp of the units that stand in it from the start.
+CAMP_ROWS = NATO_PLAYER_CAMP_ROWS
 SIDES = {"player": "joueur", "ally": "Allie", "enemy": "ordinateur_SOV"}
 CAMP_INDEX = {side: [row.name for row in CAMP_ROWS].index(camp) for side, camp in SIDES.items()}
 
+# A recipe's own asset rules, on purpose shorter than the examples' (modkit.ops.profile.clone_asset_rules): the menu
+# pictures copied, everything else dropped under one reason, since a recipe names no token prefix of its texts.
 ASSET_RULES = (
-    AssetRule(f"PC/Texture/{SURVIVORS.source}/MapPackAssets/Textures/*.tgv", "copy", "menu pictures"),
+    AssetRule(SURVIVORS_MENU_PICTURES, "copy", "menu pictures"),
     AssetRule("*", "drop", "the template's own texts, voices, portraits and videos; not referenced"),
 )
-SHAPE_SOURCES = {
-    "GDScript": ("scenarios/challenge_*/NDF/Scenarios/challenge_*/GDScript.txn",),
-    LD_FILE: ("scenarios/challenge_*/out/LevelDesign.ndfbin", "kreide_op/*/out/LevelDesign.ndfbin"),
-    **{inner: (f"scenarios/*/{inner}", f"kreide_op/*/{inner}") for inner in ZONE_FILES.values()},
-    **CUT_SHAPE_SOURCES,
-}
+SHAPE_SOURCES = {**CLONE_SHAPE_SOURCES, **CUT_SHAPE_SOURCES}
 # The Operation's own deck [[op-exported-deck]]: of the stock player deck's division and under its name (a token of the
 # game's UNITS list), its page and platoon names in two dictionaries of the Operation's own, appended to the game's
-# lists [[deck-names-from-op-dictionaries]].
+# lists [[deck-names-from-op-dictionaries]] (modkit.ops.profile.DECK_LISTS).
 DECK_DIVISION = "Descriptor_Deck_Division_US_3rd_Arm_challenge"
 DECK_NAME = "XIGLNUDIWS"
-PAGE_DICT, PLATOON_DICT = "DECK_COMPANIES", "DECK_PLATOONS"
-DECK_LISTS = {PAGE_DICT: "COMPANIES", PLATOON_DICT: "PLATOONS"}
-GROUP_RULES = gates.DeckRules(pages=5, platoons=6, packs=3)   # a Challenge's; the decks gate reads the game's own
+PAGE_DICT, PLATOON_DICT = DECK_PAGE_DICT, DECK_PLATOON_DICT
 
 START_DELAY_S = 1.0         # before Main runs
 REFRESH_S = 2.0             # how often bought units join the player's group
@@ -146,26 +141,41 @@ def _zone_item(doc: OpDoc, zone_id: str) -> str:
     return f"{doc.identity.prefix.upper()}_Zone_{zone_id}"
 
 
-def _deck_layout(doc: OpDoc) -> dict[str, list[list[DeckCard]]]:
-    """Page name -> its platoons, each up to GROUP_RULES.packs cards; a page's cards of one key are one card."""
+def group_rules() -> gates.DeckRules | None:
+    """A Challenge deck's group rules (pages, platoons a page, cards a platoon) as the game's deck file gives them, read
+    as the decks gate reads them (gates.stock_decks); None without the stock data, where the document's deck limits
+    are left to that gate: without it, the setup check fails and nothing builds."""
+    try:
+        return gates.stock_decks().rules
+    except ops_build.FAILURES:
+        return None
+
+
+def _packs() -> int:
+    """The cards a platoon holds (group_rules), for a build: without the stock data it raises, as the build would."""
+    return gates.stock_decks().rules.packs
+
+
+def _deck_layout(doc: OpDoc, packs: int) -> dict[str, list[list[DeckCard]]]:
+    """Page name -> its platoons, each up to `packs` cards (group_rules); a page's cards of one key are one card."""
     pages: dict[str, dict[tuple, DeckCard]] = {}
     for card in doc.deck:
         page, key = pages.setdefault(card.page.strip() or DEFAULT_PAGE, {}), (card.unit, card.transport, card.xp)
         count = card.count + (page[key].count if key in page else 0)
         page[key] = card.model_copy(update={"count": count})
-    n = GROUP_RULES.packs
-    return {name: [list(cards.values())[k:k + n] for k in range(0, len(cards), n)] for name, cards in pages.items()}
+    return {name: [list(cards.values())[k:k + packs] for k in range(0, len(cards), packs)]
+            for name, cards in pages.items()}
 
 
 def _deck_pages(doc: OpDoc) -> tuple[DeckPage, ...]:
     return tuple(DeckPage(_token(doc, f"pg{p + 1}"), tuple(
         Platoon(_token(doc, f"pl{k + 1}"), tuple(ForceRow(c.unit, c.count, c.transport, xp=c.xp) for c in cards))
-        for k, cards in enumerate(platoons))) for p, platoons in enumerate(_deck_layout(doc).values()))
+        for k, cards in enumerate(platoons))) for p, platoons in enumerate(_deck_layout(doc, _packs()).values()))
 
 
 def _deck_texts(doc: OpDoc) -> dict[str, dict[str, Texts]]:
     """The dictionaries of the deck's page and platoon names."""
-    layout = _deck_layout(doc)
+    layout = _deck_layout(doc, _packs())
     most = max(map(len, layout.values()))
     return {PAGE_DICT: {_token(doc, f"pg{p + 1}"): Texts(US=name) for p, name in enumerate(layout)},
             PLATOON_DICT: {_token(doc, f"pl{k + 1}"): Texts(US=f"Platoon {k + 1}") for k in range(most)}}
@@ -310,8 +320,13 @@ def to_content(doc: OpDoc) -> Content:
         list_tokens={"UNITS": (DECK_NAME,)} if doc.deck else {})
 
 
-def to_profile(doc: OpDoc) -> OpProfile:
-    """The build profile of the document: the template moved onto its map, under its GUID namespace."""
+def to_profile(doc: OpDoc, mod_id: int = 0) -> OpProfile:
+    """The build profile of the document: the template moved onto its map, under its GUID namespace, with the Steam
+    Workshop ID `mod_id` for Config.ini (0 before the first upload; the Studio reads it from the Operation's
+    ``workshop/item.toml``). Its extra gates are the examples' (Open Door's, Twin Strike's) but the end funnel and the
+    fire range, which a recipe has nothing for, and with the camera looks: the unit database, no leftover template
+    name, the menu order, the zone layout, and the AI grid, stock's rule on a whole map (gates.grid_gate, the map's
+    own grid) or the cut's own gate."""
     on = _map(doc)
     cut = Cut(on, doc.map.cut) if doc.map.cut is not None else None
     layout = tuple(CUT_SHAPE_SOURCES)     # the playable zone and the AI grid: a cut generates its own
@@ -321,14 +336,15 @@ def to_profile(doc: OpDoc) -> OpProfile:
         template=SURVIVORS, guid_namespace=_namespace(doc), map_strings={"_3x3_Railway": on.name},
         map_trans={"Railway": on.env_settings}, map_details=on.details,
         map_copies=tuple(c for c in copies if c not in layout) if cut else copies, ground_z=on.ground_z,
-        scalar_edits=(), deck_swap={SURVIVORS_PLAYER_DECK: PLAYER_DECK},   # the menu's deck stays a stock one
+        scalar_edits=(), deck_swap=NATO_PLAYER_DECK_SWAP,   # the menu's deck stays a stock one
         dictionaries=(*DICTIONARIES, *(DECK_LISTS if doc.deck else ())), dictionary_lists=DECK_LISTS if doc.deck else {},
         asset_rules=ASSET_RULES, import_rule="trie", shape_sources=shapes, player_camp=SIDES["player"],
         enemy_camp=SIDES["enemy"], end_exports=(), build_root=os.path.abspath(paths.build_root()), dumps=True,
-        extra_items=(cut.items,) if cut else (),
-        extra_gates=(ExtraGate("units", gates.unit_gate), ExtraGate("menu-order", gates.menu_order_gate),
-                     ExtraGate("camera-looks", camera_look_gate(on)),
-                     ExtraGate("zone-layout", gates.zone_layout_gate), *((cut.gate(),) if cut else ())))
+        mod_id=mod_id, extra_items=(cut.items,) if cut else (),
+        extra_gates=(ExtraGate("units", gates.unit_gate), no_template_name(SURVIVORS),
+                     ExtraGate("menu-order", gates.menu_order_gate), ExtraGate("camera-looks", camera_look_gate(on)),
+                     ExtraGate("zone-layout", gates.zone_layout_gate),
+                     cut.gate() if cut else ExtraGate("grid", gates.grid_gate)))
 
 
 # --------------------------------------------------------------------------- the document's own checks
@@ -457,13 +473,14 @@ def _check_items(doc: OpDoc, out: _Findings) -> None:
 def _check_deck(doc: OpDoc, out: _Findings) -> None:
     for k, card in enumerate(doc.deck):
         _check_card("deck", card, out, "deck", k)
-    layout, rules = _deck_layout(doc), GROUP_RULES
-    if len(layout) > rules.pages:
-        out.add("deck", f"the deck has {len(layout)} pages; the game allows {rules.pages}", "deck")
-    for name, platoons in layout.items():
-        if len(platoons) > rules.platoons:
-            out.add("deck", f"page {name!r} holds {sum(map(len, platoons))} kinds of card; the most is "
-                            f"{rules.platoons * rules.packs}: move some to another page", "deck")
+    if rules := group_rules():
+        layout = _deck_layout(doc, rules.packs)
+        if len(layout) > rules.pages:
+            out.add("deck", f"the deck has {len(layout)} pages; the game allows {rules.pages}", "deck")
+        for name, platoons in layout.items():
+            if len(platoons) > rules.platoons:
+                out.add("deck", f"page {name!r} holds {sum(map(len, platoons))} kinds of card; the most is "
+                                f"{rules.platoons * rules.packs}: move some to another page", "deck")
     zones = [z for z in doc.zones if z.kind == "deploy" and z.side == "player"]
     if not doc.deck:
         if zones:
@@ -776,11 +793,11 @@ def _check_build(doc: OpDoc, unit_ids: Callable[[], Iterable[str]], nearest_cut:
 _BUILDING = threading.Lock()   # the build driver reports on stdout, which is the process's: one build at a time
 
 
-def build(doc: OpDoc, out_dir: str | os.PathLike[str]) -> BuildResult:
-    """``modkit.ops.build`` of the document into `out_dir`, every gate included; a bad document gives a failed result,
-    not an exception. A rebuild clears its previous output only under ``paths.build_root()``, and is refused
-    elsewhere. A good build leaves the installed game's build number in ``doc.game_build`` (and in the result): the
-    caller saves the document."""
+def build(doc: OpDoc, out_dir: str | os.PathLike[str], mod_id: int = 0) -> BuildResult:
+    """``modkit.ops.build`` of the document into `out_dir`, every gate included, its Config.ini's ID the Steam Workshop
+    ID `mod_id` (to_profile); a bad document gives a failed result, not an exception. A rebuild clears its previous
+    output only under ``paths.build_root()``, and is refused elsewhere. A good build leaves the installed game's build
+    number in ``doc.game_build`` (and in the result): the caller saves the document."""
     out_dir = os.path.abspath(out_dir)
     if doc.implementation.kind == "code":
         return BuildResult(False, out_dir, [f"FAILED: {CODE_ELSEWHERE}"])
@@ -792,7 +809,7 @@ def build(doc: OpDoc, out_dir: str | os.PathLike[str]) -> BuildResult:
                                             for c in bad])
     log = io.StringIO()
     with _BUILDING, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-        code = ops_build.run(lambda: to_profile(doc), lambda: to_content(doc), out_dir)
+        code = ops_build.run(lambda: to_profile(doc, mod_id), lambda: to_content(doc), out_dir)
     if code == 0:
         doc.game_build = gamebuild.installed_build()
     return BuildResult(code == 0, out_dir, log.getvalue().splitlines(), doc.game_build if code == 0 else None)
