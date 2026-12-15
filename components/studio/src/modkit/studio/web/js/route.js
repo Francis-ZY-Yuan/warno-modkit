@@ -1,5 +1,6 @@
 // The way from an idea to a shared mod: the eight steps of GET /workflow as the page's navigation, each with how far it
-// is and why. Under them, the open step's reason in full, and the way to the authoring page and the history.
+// is and why. Under them, the open step's reason in full and its skills, and the way to the authoring page and the
+// history.
 import * as api from './api.js';
 import { h, button, refresh, toast } from './dom.js';
 import { state, update, updateQuietly } from './store.js';
@@ -81,6 +82,9 @@ export function drawRoute(el) {
     h('div', { class: 'standing' },
       h('p', { class: state.workflow === null ? 'caution' : 'dim' }, state.workflow === null ? t('route.old')
         : history ? t('route.history') : found && sentence(found.reason)),
+      // The skills that say how the step is done: the same ones Claude Code follows, and the Studio's AI reads.
+      !history && found?.skills?.length > 0 && h('small', { class: 'skills dim', title: t('route.skills.help') },
+        t('route.skills', { names: found.skills.join(t('comma')) })),
       button(t('authoring'), () => openAuthoringPage(state.opId), '', { 'data-key': 'authoring', disabled: state.saving > 0,
         title: t('authoring.help') }),
       button(t('history'), () => update({ tab: 'history' }), history ? 'on' : '', { 'data-key': 'tab-history', 'aria-current': history && 'page' })));

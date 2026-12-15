@@ -710,6 +710,8 @@
   "route.noPage": "The authoring page could not be opened: {why}",
   "route.old": "This studio was started before it knew the workflow. Stop it in its terminal (Ctrl+C), start it again, and reload this page.",
   "route.popup": "The browser blocked the new tab. Allow pop-ups for the studio, then press it again.",
+  "route.skills": "Skills: {names}",
+  "route.skills.help": "The skills that say how this step is done: Claude Code follows the same ones, and the Studio's AI reads them over MCP.",
   "route.steps": "The steps of an Operation",
   "route.straight": "straight to {place}",
   "route.takeOut": "Take {place} out of the route",

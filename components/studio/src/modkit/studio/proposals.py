@@ -1,5 +1,5 @@
 """Proposals from outside the page: the routes an agent in another program reaches the waiting proposals through
-(``mcp_server`` does). They wait in the same place as the built-in AI's, and only the modder applies one, on the page.
+(``mcp_server`` does). They wait on the page, and only the modder applies one there.
 
 The sender may say which version of the document it worked from (``head``). When that is no longer the current one the
 request is refused, because a patch's list positions may name other things by now.

@@ -1,6 +1,7 @@
 """Tests for modkit.studio.workflow and modkit.studio.routes_design: the steps of an Operation from brief to ship, its
 authoring page, and a storyboard opened as an Operation. The server, document and checks are real; no test builds."""
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +62,22 @@ class RoutesTest(unittest.TestCase):
             "implementation": "ready", "build": "empty", "ship": "empty"})
         self.assertTrue(all(s["reason"] for s in steps.values()))
         self.assertEqual([n["id"] for n in steps["ship"]["needs"]], ["played", "item", "page", "preview", "note"])
+        self.assertEqual({k: tuple(s["skills"]) for k, s in steps.items()}, workflow.SKILLS)
+
+    def test_each_steps_skills_are_the_studio_skills_table(self):
+        """The skills a step names are the warno-studio skill's table, and each is a skill of a component."""
+        root = Path(__file__).parents[2]
+        table = (root / "studio" / "skills" / "warno-studio" / "SKILL.md").read_text("utf-8").split(
+            "## Each step and its skills", 1)[1].split("\n## ", 1)[0]
+        rows = [[c.strip() for c in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| ")]
+        listed = {step: tuple(re.findall(r"`([\w-]+)`", skills)) for step, skills in rows[2:]}
+        titles = {s[0]: s[1] for s in workflow._STEPS} | {"build": "Build and trial", "ship": "Ship"}
+        named = {"Before the first": workflow.BEFORE} | {title: workflow.SKILLS[id_] for id_, title in titles.items()}
+        # The table puts the brief and the map in one row.
+        listed["Brief"] = listed["Map and zones"] = listed.pop("Brief; Map and zones")
+        self.assertEqual(listed, named)
+        skills = {p.parent.name for p in root.glob("*/skills/*/SKILL.md")}
+        self.assertLessEqual({s for names in named.values() for s in names}, skills)
 
     def test_the_design_fills_in(self):
         op = self.new()

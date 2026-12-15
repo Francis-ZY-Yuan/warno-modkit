@@ -67,6 +67,7 @@ input[type=checkbox]{accent-color:var(--ink);width:14px;height:14px;margin:0}
 #route .standing{display:flex;align-items:center;gap:6px;padding:5px 12px;background:var(--table);border-top:1px solid var(--line)}
 #route .standing p{flex:1;min-width:0;margin:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #route .standing button{flex:none;padding:2px 10px}
+#route .standing .skills{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .two-rows #route .short{display:inline} .two-rows #route .long{display:none}
 .narrow #route .reason{display:none}
 .narrow #route .tab{flex:1 1 auto;padding-left:8px;padding-right:8px}

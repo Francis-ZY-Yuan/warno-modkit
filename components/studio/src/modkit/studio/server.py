@@ -33,14 +33,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from modkit.core import paths
 from modkit.ops.operation.doc import pointer
 from modkit.studio import (
-    access, agent_status, code_package, comments, history, new_ops, places, proposals, workflow, workspace,
+    DEFAULT_PORT, access, agent_status, code_package, comments, history, new_ops, places, proposals, workflow, workspace,
 )
 from modkit.studio import routes_code, routes_comments, routes_design, routes_marks, routes_pipeline
 from modkit.studio.pipeline import Pipeline
 from modkit.studio.routes_stock import routes as stock_routes
 
-HOST = "127.0.0.1"
-DEFAULT_PORT = 8765
 WEB_DIR = Path(__file__).parent / "web"
 
 # Windows reads these from the registry, where other programs change them; a browser refuses a module sent as text.

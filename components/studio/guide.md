@@ -166,7 +166,7 @@ flowchart TD
 | | |
 | --- | --- |
 | You | pick the recipe, or let the AI write the mission [as code](README.md#an-operation-written-as-code). Read what it proposes: on the page you see the lines that change |
-| AI | for code: `list_library`, `read_library`, `search_library` (the guides, the toolkit's functions, the smallest probe and Twin Strike as worked examples), `search_knowledge`, `read_knowledge`, then `list_code`, `read_code`, `propose_code`. The checks on a code proposal read the code without running it |
+| AI | for code: `list_library`, `read_library`, `search_library` (the skills of every installed component, the toolkit's functions, the worked examples), `search_knowledge`, `read_knowledge`, then `list_code`, `read_code`, `propose_code`. The checks on a code proposal read the code without running it |
 | Done | the recipe chosen, or a package named |
 | Stumbling block | code that reads `operation.json`: a build does not give it the document, so the values and texts it needs belong in the package. The AI is told so; a trial build still failed on it once |
 

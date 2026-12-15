@@ -26,8 +26,10 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, WithJsonSchema, model_validator
 
 from modkit.core import knowledge
-from modkit.studio import access, agent_status, agent_text, confine, library, mapview
-from modkit.studio.server import DEFAULT_PORT, HOST
+from modkit.studio import DEFAULT_PORT, HOST, agent_text, confine, library
+
+# The studio's web server, its keys and the map's drawing are imported where a tool needs them, not here: this starts
+# with the host and must answer it soon (``access`` and ``agent_status`` bring the web framework, ``mapview`` the maps).
 
 AUTHOR = "ai:mcp"
 WAIT_MAX_S, WAIT_STEP_S = 240, 2.0
@@ -41,15 +43,16 @@ list_operations gives each one's id, which the other tools take as op. If it is 
 - After the modder has played, get_debrief is their report and get_diagnostics what the studio collected about it; get_play_sheet says what each reported line was meant to show. Only the modder builds, installs and plays. Ask for a build in a \
 reply to their comment or in the conversation, call wait_for_modder, and read get_pipeline: a failed build names what to mend.
 - Positions are on a map you can look at: view_map. Look before you place anything: a word such as "the middle road" is a place on the picture.
-- get_workflow says how far the Operation is, step by step, from the brief to shipping it. Work on the first step that is not ready, unless the modder asks for another.
+- get_workflow says how far the Operation is, step by step, from the brief to shipping it, and names each step's \
+skills. Work on the first step that is not ready, unless the modder asks for another, and read its skills before you \
+propose anything for it. Before the first step comes warno-setup, which the modder does in a terminal.
 - A proposal appears on the modder's studio page, with Apply and Discard. You are not told which they press: \
 list_proposals shows those still waiting, and history the changes that were applied.
 - If the modder wants an Operation that is not there, propose_operation asks them to create it, by name and map; \
 wait_for_modder without op then gives its id.
 - What the hold recipe cannot do (phases that wait for an event, zones that change hands, a choice, hidden units, \
-several endings) is done by code, and needs no one's technical help: list_library and read_library give the guides, the \
-toolkit's functions and worked examples, search_library finds a name in them. Read guide/new-operation.md, then the small \
-example, then the parts of the large one that do what you need, before you write. Write it in steps, each of which builds. \
+several endings) is done by code, and needs no one's technical help: warno-new-operation says how. list_library and \
+read_library give the skills, the toolkit's functions and the worked examples; search_library finds a name in them. \
 Code you propose makes the mission and nothing else: never use a build to look at the computer or at the toolkit's files. If \
 something is missing from the library, say so.
 - When implementation.kind is code, the mission is a Python package over modkit.ops in the Operation's folder code/. list_code, \
@@ -131,6 +134,7 @@ class AgentKey(httpx.Auth):
         self.port = port
 
     def auth_flow(self, request: httpx.Request):
+        from modkit.studio import access
         if key := access.read_agent_key(self.port):
             request.headers[access.HEADER] = key
         yield request
@@ -144,6 +148,7 @@ class StudioApi:
         self.agent = "MCP"   # what the agent's program calls itself, once it has said so
 
     def call(self, method: str, path: str, **kw) -> Any:
+        from modkit.studio import agent_status
         try:
             answer = self.http.request(method, "/api" + path, headers=agent_status.header(self.agent), **kw)
         except httpx.ConnectError:
@@ -171,6 +176,7 @@ class StudioApi:
         return data
 
     def picture(self, map_id: str, kind: str) -> bytes:
+        from modkit.studio import agent_status
         try:
             answer = self.http.get(f"/api/maps/{quote(map_id, safe='')}/picture", params={"kind": kind},
                                    headers=agent_status.header(self.agent))
@@ -241,6 +247,7 @@ def create_server(http: httpx.Client) -> MCPServer:
                 description="Places you are thinking of, by name, to see where they fall: {name: [x, y]}.")] = None,
             draft_rings: Annotated[dict[str, list[tuple[float, float]]] | None, Field(
                 description="The same for areas: {name: [[x, y], ...]}.")] = None) -> list[Any]:
+        from modkit.studio import mapview
         doc = api.call("GET", path(op))["doc"]
         on = next((m for m in api.call("GET", "/maps") if m["id"] == doc["map"]["stock"]), None)
         if on is None:
@@ -279,10 +286,12 @@ def create_server(http: httpx.Client) -> MCPServer:
             -> dict[str, Any]:
         return shelf(library.record, id)
 
-    # The toolkit's own text, for writing an Operation as code
+    # The toolkit's own text: its skills, its modules and its worked examples
 
-    @server.tool(annotations=READS, description="What there is to read about making an Operation as code: guides, the "
-                 "toolkit's modules, worked examples, and the fields of the document with each beat's parameters.")
+    @server.tool(annotations=READS, description="What there is to read: the skills of every installed component "
+                 "(skill/<name>/SKILL.md and its references, the same instructions Claude Code follows), the toolkit's "
+                 "modules, the worked examples, and the fields of the document with each beat's parameters. A shelf "
+                 "marked missing is not installed: tell the modder what it says.")
     def list_library() -> list[dict[str, Any]]:
         return library.listing()
 
@@ -374,8 +383,8 @@ def create_server(http: httpx.Client) -> MCPServer:
         return {"proposal": made["id"], "status": "waiting for the modder to press Apply or Discard; nothing has been "
                 "written", "failing_checks": [c for c in made["checks"] if not c["ok"]]}
 
-    @server.tool(annotations=READS, description="The proposals still waiting for the modder, the built-in AI's "
-                 "included. One made for an earlier version of the Operation is stale: it can only be discarded.")
+    @server.tool(annotations=READS, description="The proposals still waiting for the modder, yours and any other "
+                 "agent's (author). One made for an earlier version of the Operation is stale: it can only be discarded.")
     def list_proposals(op: Op) -> list[dict[str, Any]]:
         head = api.call("GET", path(op))["head"]
         return [{"id": p["id"], "author": p["author"], "summary": p["summary"], "patch": p["patch"],

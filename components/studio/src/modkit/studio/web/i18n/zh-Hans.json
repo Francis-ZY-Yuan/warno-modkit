@@ -671,6 +671,8 @@
   "route.noPage": "无法打开设计页：{why}",
   "route.old": "当前运行的 Studio 版本较旧，还不支持工作流程。请在它的终端里按 Ctrl+C 停止，重新启动，然后刷新本页。",
   "route.popup": "浏览器拦截了新标签页。请允许 Studio 弹出窗口，然后再按一次。",
+  "route.skills": "技能：{names}",
+  "route.skills.help": "说明这一步怎么做的技能：Claude Code 遵循的就是这些，Studio 的 AI 也通过 MCP 读取它们。",
   "route.steps": "制作行动的步骤",
   "route.straight": "直接前往 {place}",
   "route.takeOut": "从路线中去掉 {place}",

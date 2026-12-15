@@ -2,7 +2,8 @@
 
 The steps are the route Operation Twin Strike was made by (Contract 5 of the studio's design): brief, map and zones,
 phases and objectives, forces and deck, presentation, implementation, build and trial, ship. Each has a state, ``empty``,
-``started``, ``ready`` or ``problems``, with the reason in a line. Nothing here runs a gate, reads the game or uploads.
+``started``, ``ready`` or ``problems``, with the reason in a line, and the skills that say how it is done (``SKILLS``:
+the same ones Claude Code follows, which the MCP library serves). Nothing here runs a gate, reads the game or uploads.
 """
 from __future__ import annotations
 
@@ -20,6 +21,19 @@ _OUTCOMES = {"menu": "the game did not reach its menu", "load": "it did not load
              "trouble": "something was missing or wrong", "unclear": "the report does not say whether it was played out"}
 
 State = tuple[str, str]
+
+# The skills of each step, as the warno-studio skill's table gives them; BEFORE comes before the first step.
+BEFORE = ("warno-setup",)
+SKILLS: dict[str, tuple[str, ...]] = {
+    "brief": ("warno-new-operation", "warno-stock-precedent"),
+    "map": ("warno-new-operation", "warno-stock-precedent"),
+    "phases": ("warno-op-storyboard",),
+    "forces": ("warno-new-operation",),
+    "presentation": ("warno-localization",),
+    "implementation": ("warno-new-operation", "warno-stock-precedent"),
+    "build": ("warno-gates", "warno-probe-and-playtest", "warno-launch-triage", "warno-record-finding"),
+    "ship": ("warno-ship",),
+}
 
 
 def _count(n: int, what: str) -> str:
@@ -175,8 +189,8 @@ def _code_texts(folder: Path) -> dict:
 
 
 def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
-    """The eight steps in order. ``checks`` are the document's own and the design's, as the API gives them, ``loop`` the
-    state of the trials (``pipeline``), ``folder`` the Operation's."""
+    """The eight steps in order, each with its ``skills``. ``checks`` are the document's own and the design's, as the
+    API gives them, ``loop`` the state of the trials (``pipeline``), ``folder`` the Operation's."""
     out = []
     for id_, title, pointers, ids, look in _STEPS:
         problems = [{k: c[k] for k in ("id", "message", "where")} for c in checks if not c["ok"] and c["id"] in ids]
@@ -197,13 +211,14 @@ def steps(doc: Any, checks: list[dict], loop: dict, folder: Path) -> list[dict]:
             more = len(problems) - 1
             state, reason = "problems", problems[0]["message"] + (f" (and {more} more)" if more else "")
         out.append({"id": id_, "title": title, "state": state, "reason": reason, "pointers": list(pointers),
-                    "problems": problems})
+                    "problems": problems, "skills": list(SKILLS[id_])})
     built = _build(loop)
     out.append({"id": "build", "title": "Build and trial", "state": built[0], "reason": built[1], "pointers": [],
-                "problems": []})
+                "problems": [], "skills": list(SKILLS["build"])})
     needs = ship_needs(doc, folder, built)
     missing = [n["label"] for n in needs if not n["present"]]
     out.append({"id": "ship", "title": "Ship", "pointers": [], "problems": [], "needs": needs,
+                "skills": list(SKILLS["ship"]),
                 "state": "ready" if not missing else "empty" if len(missing) == len(needs) else "started",
                 "reason": f"Missing: {', '.join(m[0].lower() + m[1:] for m in missing)}" if missing
                 else "Everything is there: the modder uploads it with the game's own tool"})

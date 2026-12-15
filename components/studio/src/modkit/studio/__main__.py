@@ -6,9 +6,7 @@ import sys
 import threading
 import webbrowser
 
-from modkit.studio import access, comments, server, workspace
-
-DEFAULT_PORT = server.DEFAULT_PORT
+from modkit.studio import DEFAULT_PORT, HOST, access, comments, server, workspace
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     app = server.create_app(port=args.port)
     keys = app.state.keys
     # The page's key reaches the browser only in this address; the page keeps it and takes it out of the address bar.
-    url = f"http://{server.HOST}:{args.port}/?key={keys.page}"
+    url = f"http://{HOST}:{args.port}/?key={keys.page}"
 
     class Server(uvicorn.Server):
         async def startup(self, sockets=None):
@@ -47,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"WARNO Studio: {url}\n(the key in this address changes at each start; it lets a page do what the modder "
           f"does, so do not share it)\nOperations: {home}\nComments: {comments.path()}\nCtrl+C stops it.")
     try:
-        Server(uvicorn.Config(app, host=server.HOST, port=args.port, log_level="warning")).run()
+        Server(uvicorn.Config(app, host=HOST, port=args.port, log_level="warning")).run()
     except KeyboardInterrupt:
         pass
     finally:
