@@ -85,6 +85,15 @@ the circles and the arrivals on Twin Cities' Preview, for review). The build nee
 folder (the `warno-setup` skill). Nothing is read from either until a build runs: unconfigured, the build prints one
 `FAILED:` line naming `warno-setup` and exits 1.
 
+The folder is an Operation folder, so the folder commands work on it too (from the repository root):
+
+```
+python -m modkit.ops.operation check|build|page|sheet components/ops/examples/twin-strike
+```
+
+`build` writes to `twin-strike` in the build folder unless `--out` names another. It runs the package in `code/` as
+your user, with nothing around it, and prints a line saying so: only the Studio's Build confines it.
+
 Every gate of `modkit.ops.build` runs before anything is written (the end funnel and the script-effects gate among
 them), and every written pack is read back. Twin Strike adds six extra gates (`code/twinstrike/profile.py`):
 

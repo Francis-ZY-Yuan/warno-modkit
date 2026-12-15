@@ -16,11 +16,12 @@ non-commercial illustration; not affiliated with or endorsed by Eugen Systems.*
 | | WARNO Studio | The Claude Code plugins |
 | --- | --- | --- |
 | You work in | your browser: the map, the forces, the texts | [Claude Code](https://claude.com/claude-code), and Python |
-| AI | optional: connect Claude Desktop, Claude Code or another MCP app. It proposes; you apply or discard | Claude writes the Operation with you, following the toolkit's skills |
+| AI | optional: your own Claude Code (the `warno-studio` plugin connects it), Claude Desktop or another MCP app, following the same skills. It proposes; you apply or discard | Claude writes the Operation with you, following the toolkit's skills |
 | Best for | designing by hand and seeing it on the map | full control of the script, and work on the game's files |
 | Begin with | [Quick start](#quick-start-warno-studio), then [the guide](components/studio/guide.md) | [Quick start](#quick-start-the-claude-code-plugins) |
 
-Both build through the same engine and the same checks. Either way you need WARNO on Windows, installed through Steam,
+Both build through the same engine and the same checks, and an Operation is the same folder in both (`operation.json`,
+and its code in `code/` when it has any). Either way you need WARNO on Windows, installed through Steam,
 and Python 3.14 or newer. **You play the game; neither the Studio nor Claude ever launches it.**
 
 | [![Forces and deck: both sides' starting units, with their pictures](docs/screenshots/studio-forces.jpg)](components/studio/guide.md) | [![The unit chooser, searched by name](docs/screenshots/studio-unit-chooser.jpg)](components/studio/guide.md) | [![A proposal from the connected AI, opened to show each line it changes](docs/screenshots/studio-proposal.jpg)](components/studio/guide.md) |
@@ -39,7 +40,7 @@ and Python 3.14 or newer. **You play the game; neither the Studio nor Claude eve
 
 Twin Strike is [on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3838528915); that copy has not
 been checked on WARNO's newest build. Both example Operations come with their source and the design page they were built
-from:
+from, and both open in the Studio as a copy (Examples, on its start screen):
 
 | [![Operation Twin Strike: its authoring page's map](docs/screenshots/twin-strike-map.jpg)](components/ops/examples/twin-strike/README.md) | [![Operation Open Door: its authoring page's map](docs/screenshots/open-door-map.jpg)](components/ops/examples/open-door/README.md) |
 | --- | --- |
@@ -71,8 +72,10 @@ py -3.14 -m venv .venv
 
 It opens in your browser. Until it is pointed at your install it starts, but has no map or unit pictures and cannot
 build: ask Claude Code to run `warno-setup`, or follow [its steps 3 to 7](components/core/skills/warno-setup/SKILL.md#steps)
-by hand. Then [the guide](components/studio/guide.md) takes one Operation from the brief to a built mod, and
-[the Studio's README](components/studio/README.md#connect-an-ai) connects an AI.
+by hand. Then [the guide](components/studio/guide.md) takes one Operation from the brief to a built mod. To have an AI
+beside you, install the plugins below and add `warno-studio` (`claude plugin install warno-studio@warno-modkit`): Claude
+Code started in the folder that holds the `.venv` then reaches the Studio over MCP. [The Studio's
+README](components/studio/README.md#connect-an-ai) has the other ways to connect one.
 
 An Operation may carry its own Python code, and building it runs that code. The Studio asks first, and on Windows runs it
 confined; still, build only code from someone you trust
@@ -93,7 +96,12 @@ claude plugin install warno-ops@warno-modkit
    ([by hand](components/ops/examples/open-door/README.md#build)).
 3. **Play it:** install the built mod (`warno-ship` makes a one-click installer), switch every Gameplay mod off, and
    play with its play sheet beside you.
-4. **Build your own:** `warno-new-operation` walks you from the smallest probe to a mission of your own.
+4. **Build your own:** `warno-new-operation` walks you from the smallest probe to a mission of your own. An Operation
+   folder also checks, builds and pages from a terminal: `python -m modkit.ops.operation check|build|page|sheet|record
+   <folder>` ([the Studio's README](components/studio/README.md#an-operation-folder-without-the-studio)).
+5. **On the map instead:** `claude plugin install warno-studio@warno-modkit` adds WARNO Studio (`warno-setup` installs
+   its package with the others, so run it again if you add the plugin later), and the `warno-studio` skill starts it
+   and connects this session to it.
 
 ## Known limitations
 
@@ -113,8 +121,8 @@ claude plugin install warno-ops@warno-modkit
 | Component | Holds |
 | --- | --- |
 | [`warno-core`](components/core) | setup from your own install; the game's file formats; the load-time checks a mod must pass; crash triage; packaging and sharing; the knowledge tooling |
-| [`warno-ops`](components/ops) | the Operation engine, the build driver and its gates, the examples and the probes |
-| [`warno-studio`](components/studio/README.md) | WARNO Studio, over `warno-ops` |
+| [`warno-ops`](components/ops) | the Operation engine, the Operation document and its folder commands (`modkit.ops.operation`), the build driver and its gates, the examples and the probes |
+| [`warno-studio`](components/studio/README.md) | WARNO Studio, over `warno-ops`: the page, its MCP server for your own AI, and the `warno-studio` skill |
 
 Before you launch, the toolkit runs the game's own load-time checks, derived from your WARNO.exe, as a gate, and checks
 every active mod, Workshop items included, for a clashing menu order, map GUID or scenario id.

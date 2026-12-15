@@ -2,8 +2,9 @@
 
 A local web app to make scripted Operations, from the brief to the Workshop: the design, the real map, the forces, the
 texts, the mission, then build, play and debrief. It edits one document, `operation.json`, which compiles into the same
-`modkit.ops` objects the Python examples build, so the build driver and every gate run unchanged underneath. It never
-launches WARNO.
+`modkit.ops` objects the Python examples build (`modkit.ops.operation`), so the build driver and every gate run
+unchanged underneath. It is the same suite of skills on a second interface: each of its steps names the skills that say
+how it is done, and an AI you connect reads those skills. It never launches WARNO.
 
 It reads the map pictures, the unit database and the units' names and card pictures from your own install and ships none.
 
@@ -30,6 +31,9 @@ py -3.14 -m venv .venv
 .venv/Scripts/python -m pip install -e components/core -e components/ops -e components/studio
 .venv/Scripts/python -m modkit.studio
 ```
+
+With the Claude Code plugins instead of a checkout, `warno-setup` installs the studio with the other packages (its step
+2), and the `warno-studio` skill starts it.
 
 The `warno-setup` skill points the toolkit at your install; until then the studio starts, and says what is missing.
 It opens http://127.0.0.1:8765/ in your browser (`--port N`, `--no-browser`) with a key in the address, and stops with
@@ -62,9 +66,11 @@ send requests to. It holds your Operations, runs the code of an Operation writte
 ## The page: from brief to ship
 
 The start screen makes a new Operation on a stock map, opens a `storyboard.json` as one, or opens a copy of one of the
-worked examples (Examples, Open a copy: Twin Strike and Open Door, written as code, whose code you agree to before their
-first build). An agent can propose that copy too (`propose_example`). Along the top of an open Operation are its eight
-steps, each with how far it is and why. Nothing forces the order.
+worked examples (Examples, Open a copy). Twin Strike and Open Door are Operation folders in `warno-ops`, each an
+`operation.json` and its package in `code/<package>/`, written as code; opening one copies the folder into your
+workspace, never edits the example itself, and you agree to its code before its first build. An agent can list them
+(`list_examples`) and propose that copy too (`propose_example`). Along the top of an open Operation are its eight steps,
+each with how far it is and why, and the skills that say how it is done. Nothing forces the order.
 
 | | |
 | --- | --- |
@@ -85,7 +91,7 @@ with or endorsed by Eugen Systems.*
 | **Presentation** | every text, in any language |
 | **Implementation** | a [recipe](#the-document) (what to hold and how long, waves and messages) or [code](#an-operation-written-as-code) |
 | **Build and trial** | the [trial loop](#build-and-play) |
-| **Ship** | what the `warno-ship` skill asks for before an upload, there or missing; the studio uploads nothing |
+| **Ship** | what the `warno-ship` skill asks for before an upload, there or missing, with the Workshop item checked as `modkit.core.workshop.validate` checks it (an ID of 0 is no problem before the first upload, which gives it one); the studio uploads nothing |
 
 - **The map, by phase.** The bar under the map steps through the phases (as do the left and right arrow keys, with no zone, point or area
   selected); a mark shows in the phases you
@@ -114,26 +120,42 @@ and replies; to any other assistant, give that path (the list of comments has a 
 
 ## Connect an AI
 
-The studio has no chat window. You talk to an agent in its own program (Claude Desktop, Claude Code, or any other that
-speaks MCP), and it reaches the studio through the MCP server here:
+The studio has no AI of its own and no chat window. The AI is your own Claude Code, or another program that speaks MCP
+(such as Claude Desktop); you talk to it there, and it reaches the studio through the MCP server here:
 
-- It reads your Operations, looks up maps, units and the toolkit's knowledge records, and runs the checks on its ideas.
+- It reads the same skills Claude Code follows. The studio's library serves the skills of every installed component,
+  each as `skill/<name>/SKILL.md` with its references, and `get_workflow` names the skills of each step: the AI reads
+  them before it proposes anything for that step. A skill that should be there and is not is listed as missing.
+- It reads your Operations, looks up maps, units and the knowledge records (the toolkit's and the trial records you
+  kept), and runs the checks on its ideas.
 - It looks at the map, whole or a part, with a grid in the positions the document uses.
 - To write an Operation [as code](#an-operation-written-as-code) it needs no checkout: it reads the knowledge records
-  whole, the toolkit's guides, its functions, and two worked examples (the smallest probe and Twin Strike).
+  whole, the skills, the toolkit's functions and the worked examples (the probes, Open Door and Twin Strike).
 - It **proposes** changes, to the document and to the [code](#an-operation-written-as-code) of an Operation that has any.
   Each appears on the studio page with Apply and Discard, marked `ai:mcp`.
-- It can propose a new, empty Operation; you create it, or not, on the start screen.
+- It can propose a new, empty Operation, or a copy of a worked example (`list_examples`, `propose_example`); you create
+  it, or not, on the start screen.
 - It asks you where the places you name are ("Where is Village E?"); you answer with a click on the map. Places on the
   Map and zones step also lists the names in your design that have no place yet.
 - It reads the comments you pin on the page, replies under them, and can mark them resolved.
-- It reads what came of a build and of your play: the play sheet, your debrief and what the studio collected. It cannot
-  build or install, and it never starts the game.
+- It reads what came of a build and of your play: the play sheet, your debrief, what the studio collected, and the
+  draft knowledge record of a play (`get_record_draft`), which it may read but only you save. It cannot build or
+  install, and it never starts the game.
 
 The studio has no sign-in with a Claude subscription, because Anthropic does not let other apps offer that login without
 its approval; with a subscription, let your own Claude app drive the studio this way.
 
-Keep the studio running, and use the full path to the Python of your checkout's `.venv`:
+Keep the studio running while the AI works.
+
+**Claude Code, with the plugins.** Installing the `warno-studio` plugin gives Claude Code the MCP server
+(`plugin:warno-studio:warno-studio` in `/mcp`, from the plugin's `.mcp.json`), and the `warno-studio` skill says how to
+start the studio and which skill does each step. The plugin's server runs `.venv/Scripts/python.exe -m
+modkit.studio.mcp_server` in the project folder, so start Claude Code there, after `warno-setup`. It reaches the studio
+on the default port, 8765, and takes no `--port`. When your venv is elsewhere or the studio runs on another port, turn
+the plugin's server off in `/mcp` and add your own, as below, with `--port N`.
+
+**Any other way**, use the full path to the Python of your `.venv`. **Connect an AI** in the page's top bar gives these
+ready to copy, with the port the studio runs on:
 
 - **Claude Desktop:** Settings, Developer, Edit Config. Add this to `claude_desktop_config.json`, then quit and reopen
   the app.
@@ -149,7 +171,7 @@ Keep the studio running, and use the full path to the Python of your checkout's 
   }
   ```
 
-- **Claude Code:**
+- **Claude Code without the plugin's server:**
 
   ```
   claude mcp add --transport stdio warno-studio -- "<checkout>/.venv/Scripts/python.exe" -m modkit.studio.mcp_server
@@ -172,11 +194,17 @@ What the agent reads goes to the service behind it.
    since it started; after a restart, build again.
 3. **Play** shows the play sheet: what to look for, in order, with units by their names in the game. Print it, or tick the lines as you see them. You start
    WARNO; the studio never does.
-4. **Debrief** takes your answers, line by line.
+4. **Debrief** takes your answers, line by line. From a reported play, **Draft a record** writes a knowledge record of
+   the trial in `warno-record-finding`'s format; mend it, then **Save the record**. It goes into `knowledge/trials/` in
+   the workspace folder, never replacing a file, and the studio's search, yours and the agent's, finds it beside the
+   toolkit's records. The agent can only read a draft (`get_record_draft`); updating the records it names stays
+   `warno-record-finding`'s, in a terminal.
 5. **Diagnose** collects what can be read after a bad load or play, with the knowledge records that match. Ask your
    agent to diagnose the trial; its fix arrives as a proposal.
 
-Every step is in the History, and every trial stays readable. You judge the mod: passing gates show that the files are
+The studio reads a build's outcome as data: rows `{id, ok, message}`, one beside each line the build prints, which
+`modkit.ops.build` and the check beside your other mods (`modkit.ops.coinstall`) give in a terminal too. Every step is in the History, and every trial stays readable, in the
+Operation's `trials/<n>.json`. You judge the mod: passing gates show that the files are
 well formed, not that the Operation plays well.
 
 **The build caveat:** the gates are proven on the game builds in `modkit.core.gamebuild.VERIFIED_BUILDS`. When the
@@ -194,7 +222,8 @@ document's `identity.mod_folder` and `identity.scenario`.
 that covers and does not is below; still, build only code you or someone you trust wrote, and read what an AI proposes.
 
 - It runs only when you press Build on the studio's page, in a process of its own, never when an Operation is opened,
-  imported or checked or a proposal is applied. Nothing in an Operation's folder runs when it is opened or saved.
+  imported or checked or a proposal is applied. Nothing in an Operation's folder runs when it is opened or saved. Built
+  from a terminal instead ([without the studio](#an-operation-folder-without-the-studio)), it runs unconfined.
 - The studio's git runs nothing an Operation's history names: no hooks, filters, diff programs, aliases or settings of its own.
   A history made elsewhere that sets more than the studio writes is not opened until those settings are removed.
 - Build lists the files and asks before it runs new or changed code, whoever changed it. The studio itself takes that
@@ -268,6 +297,23 @@ for c in compile.check(doc):
     print("ok  " if c.ok else "FAIL", c.id, c.message, c.where or "")
 compile.build(doc, "build/studio/hold-the-neck")
 ```
+
+### An Operation folder without the studio
+
+An Operation's folder (`operation.json`, its package in `code/<package>/` when it is written as code, `workshop/` and
+`trials/`) works from a terminal too, with no studio running:
+
+```
+python -m modkit.ops.operation check  <folder>          the document's checks, one line each
+python -m modkit.ops.operation build  <folder> [--out DIR]
+python -m modkit.ops.operation page   <folder> [--out DIR]   the authoring page
+python -m modkit.ops.operation sheet  <folder> [--trial N]   the play sheet, as Markdown
+python -m modkit.ops.operation record <folder> [N]           a draft knowledge record of trial N's report
+```
+
+`build` writes to the folder's name in the build folder unless `--out` names another. **An Operation written as code
+builds unconfined there:** its package runs as your user, with nothing around it, as an example's `build.py` does, and
+the command prints a line saying so. Only the studio's Build confines it.
 
 ## Languages
 

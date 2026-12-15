@@ -39,6 +39,15 @@ output is the mod folder (`OpenDoor/Config.ini`, `Gen/Version.ndf`, the scenario
 Preview, for review). The build needs the stock extraction and the game folder (the `warno-setup` skill). Nothing is
 read from either until a build runs: unconfigured, the build prints one `FAILED:` line naming `warno-setup` and exits 1.
 
+The folder is an Operation folder, so the folder commands work on it too (from the repository root):
+
+```
+python -m modkit.ops.operation check|build|page|sheet components/ops/examples/open-door
+```
+
+`build` writes to `open-door` in the build folder unless `--out` names another. It runs the package in `code/` as
+your user, with nothing around it, and prints a line saying so: only the Studio's Build confines it.
+
 Every gate of `modkit.ops.build` runs before anything is written (strings, canonical layout and stock shapes, the
 game's load-time property rules, bindings and references, arrivals and tiers, the mission's script rules, the dump
 diff, the package), and every written pack is read back. Open Door adds four extra gates (`code/opendoor/profile.py`):

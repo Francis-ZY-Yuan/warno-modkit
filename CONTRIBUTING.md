@@ -5,7 +5,8 @@ How to work on the toolkit itself. To use it, start at the [README](README.md); 
 
 Clone the repository and open the clone in Claude Code. Once you trust the folder, its `.claude/settings.json` registers
 the clone as the `warno-modkit` marketplace and enables `warno-core` and `warno-ops`, loaded in place: your edits apply at
-the next session or after `/reload-plugins`. [CLAUDE.md](CLAUDE.md) has the rules for what may be committed here.
+the next session or after `/reload-plugins`. `warno-studio` is not enabled there: enable it (`/plugin`) for its skill
+and the Studio's MCP server, which runs the clone's `.venv`. [CLAUDE.md](CLAUDE.md) has the rules for what may be committed here.
 
 ## Set up
 
@@ -31,7 +32,9 @@ If pip cannot fetch setuptools, install `setuptools>=69` once and add `--no-buil
   - working directory: the repository root
   - interpreter: the project's `.venv`
 - **Imports:** if the editor doesn't resolve `modkit.*` or the examples' packages, mark each `components/<name>/src`
-  and each `components/ops/examples/<example>` folder as a Sources Root. Runs use the venv either way.
+  folder as a Sources Root, and each example's package folder: `components/ops/examples/<example>/code` for Twin
+  Strike and Open Door, which are Operation folders, and `components/ops/examples/probes` for the probes. Runs use the
+  venv either way.
 
 The same commands work in a terminal:
 
@@ -86,6 +89,9 @@ ruff.toml                         the lint rules
 tools/run_tests.py                runs the test suites as CI does (dev tooling, in no plugin)
 components/<name>/                one component: .claude-plugin/plugin.json, pyproject.toml, src/modkit/<name>/,
                                   skills/, examples/, knowledge/, tests/
+components/ops/examples/<op>/     a worked example as an Operation folder: operation.json, its package in code/,
+                                  build.py, docs/ (the probes: a package and build.py)
+components/studio/.mcp.json       the Studio's MCP server for Claude Code, which the warno-studio plugin brings
 components/<name>/knowledge/      its records, one per file: mechanisms/, trials/, lessons/; its topics.md;
                                   INDEX.md (generated)
 knowledge/                        the knowledge map (generated): README.md first, then topics/ and the

@@ -4,6 +4,11 @@ Two trials, in December 2026, asked whether an AI that knows only a goal can mak
 alone. Both reached a built mod that passes every gate. **Neither mod has been played**, and both ran on game build
 212400, which is not among the kit's `VERIFIED_BUILDS`. The [guide](guide.md) says how to work the same loop yourself.
 
+**Since the trials** the Studio has changed in ways they did not exercise: its library now serves the skills of every
+installed component, which each step names; Twin Strike and Open Door are Operation folders that open in the Studio as a
+copy, so a blind trial of either would have to hide them too; and a debrief drafts a knowledge record. What follows is
+what the trials saw at the time.
+
 ## How they were run
 
 ```mermaid
