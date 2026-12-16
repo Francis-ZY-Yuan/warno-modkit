@@ -3,7 +3,7 @@
 Operation Open Door is a single-player WARNO Operation: NATO against a Soviet AI on the stock map Geisa, built from
 stock parts only. This is its full design. The example in this folder builds the **playable core**: phases 1 to 4,
 their primaries, two of the bonuses and the endings. Each section says what the core builds and what waits for a
-later build; the code (`opendoor/op.py`) cites these sections as "design 5.4" and so on.
+later build; the code (`code/opendoor/op.py`) cites these sections as "design 5.4" and so on.
 
 Mechanisms the design relies on are recorded in the ops knowledge base (`components/ops/knowledge/`), cited by their
 record IDs in double brackets.
@@ -98,7 +98,7 @@ Read off the minimap, north up:
   south-east). Soviet recon probes use them, and the NATO screen holds a post on each (5.8).
 
 Named positions, in minimap pixels (768 × 1024; one pixel is 2,560 world units). The nine below are fixed; the rest
-are in `opendoor/map.py` and `opendoor/op.py`, each with its reason.
+are in `code/opendoor/map.py` and `code/opendoor/op.py`, each with its reason.
 - Town NE (658, 232); Village E (700, 475); Town SE (645, 590).
 - SHOULDER (520, 281); RESERVE N (352, 270).
 - NECK MID (395, 402), with LZ MID just north of it (386, 382); NECK S (468, 600).
@@ -423,7 +423,7 @@ T-80U, so scripting is the only route.
 ### 6.4 Scale knob and thresholds
 
 Moving an echelon's size is a table edit plus one replay:
-- **Forces are tables** (`opendoor/forces.py`): one row per unit type, with its count at 1×, its spawn point and its
+- **Forces are tables** (`code/opendoor/forces.py`): one row per unit type, with its count at 1×, its spawn point and its
   echelon label. One `FORCE_SCALE` (1.0 at release) multiplies every row but the fixed ones, rounded per row. The
   Soviet groups the probes create too come from one shared table (`modkit.ops.forces.GEISA_SOVIET_ROWS`).
 - **Thresholds are shares, not counts:** B1 of the first echelon, B5 of the relief's tanks, S_min, the rear exit and
@@ -441,7 +441,7 @@ The strategic AI is not used: scripted waves keep the story on rails.
 - **Languages: English and Simplified Chinese.** WARNO has eight dictionary languages; the SC dictionaries get the
   Chinese text and the other seven the English, so no client ever sees a raw token. Everything the op shows is
   translated: the menu entry, dialogs, objectives and hints.
-- **One string table** (`opendoor/strings.toml`) holds every token with its English and Chinese text side by side. A
+- **One string table** (`code/opendoor/strings.toml`) holds every token with its English and Chinese text side by side. A
   native reader should check the Chinese in game before release.
 - **Chinese conventions,** taken from the game's own SC texts: zone code names stay in Latin capitals in both languages
   (PL BLUE, NECK MID, HIDE S), as the game keeps ALPHA and BRAVO; vehicle designations stay in Latin (T-80BV,
@@ -459,7 +459,7 @@ The strategic AI is not used: scripted waves keep the story on rails.
 - The op is a clone of the stock challenge Survivors moved onto Geisa [[custom-operation-from-stock-parts]]: the
   Definition re-keyed to the op's own scenario id and GUID [[content-identity-unique]], Geisa's own playable zone, AI
   grid and camera paths shipped byte for byte, and a generated LevelDesign, zone files, GDScript and dictionaries
-  [[gdscript-is-what-loads]]. `opendoor/profile.py` holds those settings; `modkit.ops.build` runs the build and every
+  [[gdscript-is-what-loads]]. `code/opendoor/profile.py` holds those settings; `modkit.ops.build` runs the build and every
   gate.
 - The gates every Operation build runs (strings, canonical layout and stock shapes, the game's load-time property
   rules, bindings and references, arrivals and tiers, the mission's script rules, the dump diff, the package, the read

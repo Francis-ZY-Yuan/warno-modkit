@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the opendoor package beside this file (-I drops it)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "code"))  # code/opendoor (-I drops it)
 from modkit.ops import build as ops_build  # noqa: E402
 from opendoor import CONTENTS, profile  # noqa: E402
 

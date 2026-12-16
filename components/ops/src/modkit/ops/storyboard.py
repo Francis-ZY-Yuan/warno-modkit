@@ -1,15 +1,16 @@
 """The storyboard: an Operation's design as one review page (map, plot, phases, objectives, order of battle), made
 from one JSON spec.
 
-    python -m modkit.ops.storyboard SPEC.json [--out DIR] [--check-units]
+    python -m modkit.ops.storyboard OPERATION|SPEC.json [--out DIR] [--check-units]
 
-It writes ``DIR/index.html``, ``DIR/minimap.png`` and ``DIR/satellite.png``: the map's own Minimap and Preview (its
+OPERATION is an Operation's folder (or its ``operation.json``): the spec is then the one its design makes
+(``modkit.ops.operation.page.to_storyboard``), drawn as the Studio draws it. It writes ``DIR/index.html``, ``DIR/minimap.png`` and ``DIR/satellite.png``: the map's own Minimap and Preview (its
 satellite picture), cropped, under an SVG overlay of the layout's zones and the design's marks, with a phase stepper,
 a Minimap/Satellite switch, and the spec's tables and order of battle below. ``DIR`` defaults to
-``storyboard/<name>`` in the build folder (``modkit.core.paths.build_root``): ``<name>`` is the spec's stem, or the
-op's folder for an op's ``examples/<op>/docs/storyboard.json``. It prints a line per file, then the Artifact publish
+``storyboard/<name>`` in the build folder (``modkit.core.paths.build_root``): ``<name>`` is the Operation's folder, or
+the spec's stem (for a spec named ``storyboard.json``, the op's folder: the one holding its ``docs/``). It prints a line per file, then the Artifact publish
 line. Any failure prints one ``FAILED:`` line and exits 1. ``--check-units`` also holds every order-of-battle unit
-key to the game's unit database (``modkit.ops.gates.unit_database``). The pictures are the game's own: the page is a
+key to the game's unit database (``modkit.ops.units.unit_database``). The pictures are the game's own: the page is a
 private review page, never committed (the warno-op-storyboard skill).
 
 The spec (``version`` 1) is read into ``Spec`` (``Spec.read``), its pydantic model, before anything else is read:
@@ -62,7 +63,7 @@ from modkit.core import paths, tgv
 from modkit.core.models import Box, Point
 from modkit.ops.build import FAILURES, _utf8_streams
 from modkit.ops.files import SETUP_FIX, read_file
-from modkit.ops.gates import UNIT_PREFIX, unit_database
+from modkit.ops.units import UNIT_PREFIX, unit_database
 from modkit.ops.maps import WORLD_PER_MINIMAP_PX, picture_path
 from modkit.ops.models import Zone
 from modkit.ops.profile import extracted
@@ -72,7 +73,8 @@ VERSION = 1
 PAGE, MINIMAP, SATELLITE = "index.html", "minimap.png", "satellite.png"
 MAX_PAGE = 1024 * 1024              # the page itself; the pictures are published beside it
 MAX_PICTURE = 3 * 1024 * 1024       # a satellite crop over this is halved
-SPEC_NAME = "storyboard"            # an op keeps its spec as examples/<op>/docs/storyboard.json
+SPEC_NAME = "storyboard"            # a spec of this name takes its op's folder's name (default_out)
+OPERATION = "operation.json"        # an Operation's document, in its folder (modkit.ops.operation)
 MARKS = ("arrow", "ring", "units", "label", "arc", "burst")
 
 
@@ -490,7 +492,7 @@ def _message(error: ErrorDetails) -> str:
 
 def unknown_units(spec: Spec, known: set[str]) -> list[tuple[str, str]]:
     """(JSON path, key) of every order-of-battle unit key (a unit's third item; keys may be joined by '·') whose
-    descriptor is not in `known` (modkit.ops.gates.unit_database: every unit the game's unit database exports)."""
+    descriptor is not in `known` (modkit.ops.units.unit_database: every unit the game's unit database exports)."""
     out = []
     for i, s in enumerate(spec.sections):
         for j, side in enumerate(s.oob):
@@ -920,7 +922,7 @@ header { display: grid; gap: 10px; margin-bottom: 22px; }
 .chip { font: 500 12px/1.3 var(--f-mono); padding: 6px 9px; border: 1px solid var(--line); border-radius: 3px;
   color: var(--muted); }
 .chip b { color: var(--ink); font-weight: 500; }
-.lede { font-size: 16px; color: var(--ink); }
+.lede { font-size: 16px; color: var(--ink); white-space: pre-line; }
 .tx { font-weight: 600; }
 
 .board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -1145,10 +1147,19 @@ def generate(spec: Spec, out_dir: str | os.PathLike, source: StockSource | None 
     ]
 
 
+def operation_doc(path: str | os.PathLike) -> Path | None:
+    """The Operation document `path` names, an Operation's folder or its operation.json; None for a spec."""
+    p = Path(path)
+    return p / OPERATION if p.is_dir() else p if p.name == OPERATION else None
+
+
 def default_out(spec_path: str | os.PathLike) -> Path:
-    """storyboard/<name> in the build folder: <name> is the spec's stem, or for a spec named storyboard.json the op's
-    folder (the one holding its docs/ folder, else the spec's own folder)."""
+    """storyboard/<name> in the build folder: <name> is the Operation's folder for an Operation (its folder or its
+    operation.json), else the spec's stem, or for a spec named storyboard.json the op's folder (the one holding its
+    docs/ folder, else the spec's own folder)."""
     p = Path(os.path.abspath(spec_path))
+    if (doc := operation_doc(p)) is not None:
+        return paths.build_root() / "storyboard" / doc.parent.name
     name = p.stem
     if name == SPEC_NAME:
         name = (p.parent.parent if p.parent.name == "docs" else p.parent).name
@@ -1158,16 +1169,23 @@ def default_out(spec_path: str | os.PathLike) -> Path:
 def main(argv: Sequence[str] | None = None) -> int:
     _utf8_streams()
     ap = argparse.ArgumentParser(prog="python -m modkit.ops.storyboard", description=__doc__.split("\n")[0])
-    ap.add_argument("spec", help="the storyboard spec (JSON)")
+    ap.add_argument("spec", help="an Operation's folder (or its operation.json), or a storyboard spec (JSON)")
     ap.add_argument("--out", help="output folder (default: storyboard/<name> in the build folder)")
     ap.add_argument("--check-units", action="store_true",
                     help="also check every order-of-battle unit key against the game's unit database (reads the "
                          "game install)")
     args = ap.parse_args(argv)
     try:
-        raw = load_spec(args.spec)
         out = Path(args.out) if args.out else default_out(args.spec)
-        lines = generate(Spec.read(raw), out, units=unit_database() if args.check_units else None)
+        if (op := operation_doc(args.spec)) is not None:
+            # modkit.ops.operation imports this module: it is read here, not at the top
+            from modkit.ops.operation import doc as opdoc, page as oppage
+            doc = opdoc.load(op)
+            spec = Spec.read(oppage.to_storyboard(doc))
+            source = oppage.stock_source(doc, spec)
+        else:
+            spec, source = Spec.read(load_spec(args.spec)), None
+        lines = generate(spec, out, source, units=unit_database() if args.check_units else None)
     except SpecError as exc:
         print(f"FAILED: {args.spec}: {exc}", file=sys.stderr)
         return 1

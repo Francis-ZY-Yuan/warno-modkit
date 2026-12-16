@@ -88,6 +88,17 @@ that exists in the record's component or one of its dependencies. A mechanism's 
 `topics.md` of its component or one of its dependencies, and topic IDs are unique (a citation never names a topic).
 An unknown front-matter field is an error, and so is an old one-file `lessons.md`.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), a trial's debrief and diagnosis stay with the Operation on Build and trial; they are
+the evidence. Once the modder has saved a report, Debrief offers **Draft a record**: step 1's trial, drafted from the
+report (`kind` `launch` when the game or the Operation did not load, else `play`; the build's fingerprint as `build`;
+the error box's text as `symptom`; the mechanisms the diagnosis matched, else a comment to fill them). The modder mends
+it and saves it as `knowledge/trials/<id>.md` in the Studio's folder, a project folder as in "Where it goes": the
+Studio's search finds it with the kit's records, and a save never replaces a file. The agent reads the draft
+(`get_record_draft`) but cannot save it. Steps 2 to 5 are still done here, in a terminal, where
+`python -m modkit.ops.operation record <folder> [N]` prints the same draft of an Operation folder's trial N.
+
 ## Common mistakes
 
 | Mistake | Fix |

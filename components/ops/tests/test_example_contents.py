@@ -16,8 +16,8 @@ import dataclasses
 import os
 import unittest
 
-from open_door_support import GAME, SCRIPT_DATA  # noqa: F401 (puts open-door and the probes on sys.path)
-import twin_strike_support  # noqa: F401 (puts twin-strike on sys.path)
+from open_door_support import GAME, OPEN_DOOR as OPEN_DOOR_DIR, SCRIPT_DATA  # (puts open-door and the probes on sys.path)
+from twin_strike_support import TWIN_STRIKE as TWIN_STRIKE_DIR  # (puts twin-strike on sys.path)
 from probe_support import OUT_ROOT, quiet_build
 from modkit.core import paths
 from modkit.core.gates import CheckError
@@ -25,6 +25,8 @@ from modkit.ops import build as ops_build
 from modkit.ops.gates import stock_menu_orders
 from modkit.ops.graph import decode
 from modkit.ops.leveldesign import derived_menu_order, scenario_guid
+from modkit.ops.operation import compile as compiler
+from modkit.ops.operation import doc as opdoc
 from modkit.ops.rekey import TXN, def_path
 from modkit.ops.profile import Content
 from opendoor import CONTENTS as OPEN_DOOR
@@ -151,6 +153,25 @@ class Registered(unittest.TestCase):
                          (1001, derived_menu_order(twin_strike_profile.SCENARIO, twin_strike_profile.GUID_NAMESPACE)))
         unset = dataclasses.replace(nuke, scalar_edits=probe_profile.SCALAR_EDITS[1:])   # the Duration edit only
         self.assertEqual(menu_order(unset, probe_profile), mine)
+
+    def test_each_operation_document_names_its_package(self):
+        """An example is an Operation folder, as the Studio makes one: its operation.json names the package in code/
+        and carries the identity that package builds (the Studio's code build holds a content's mod folder and
+        scenario to the document's), with nothing left for the document's checks."""
+        for folder, (contents, module) in ((OPEN_DOOR_DIR, EXAMPLES["open-door"]),
+                                           (TWIN_STRIKE_DIR, EXAMPLES["twin-strike"])):
+            with self.subTest(example=folder.name):
+                doc = opdoc.load(folder / "operation.json")
+                self.assertEqual([c for c in compiler.check_document(doc) if not c.ok], [])
+                self.assertEqual((doc.implementation.kind, doc.implementation.package),
+                                 ("code", module.__name__.split(".")[0]))
+                self.assertTrue((folder / "code" / doc.implementation.package / "__init__.py").is_file())
+                content = contents[doc.implementation.content]()
+                i = doc.identity
+                self.assertEqual((i.mod_folder, i.scenario, i.namespace),
+                                 (content.mod_name, content.scenario, module.GUID_NAMESPACE))
+                self.assertEqual(i.menu_order or derived_menu_order(i.scenario, i.namespace),
+                                 menu_order(content, module))
 
 
 @SCRIPT_DATA

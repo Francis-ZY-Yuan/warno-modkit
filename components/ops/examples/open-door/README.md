@@ -39,9 +39,18 @@ output is the mod folder (`OpenDoor/Config.ini`, `Gen/Version.ndf`, the scenario
 Preview, for review). The build needs the stock extraction and the game folder (the `warno-setup` skill). Nothing is
 read from either until a build runs: unconfigured, the build prints one `FAILED:` line naming `warno-setup` and exits 1.
 
+The folder is an Operation folder, so the folder commands work on it too (from the repository root):
+
+```
+python -m modkit.ops.operation check|build|page|sheet components/ops/examples/open-door
+```
+
+`build` writes to `open-door` in the build folder unless `--out` names another. It runs the package in `code/` as
+your user, with nothing around it, and prints a line saying so: only the Studio's Build confines it.
+
 Every gate of `modkit.ops.build` runs before anything is written (strings, canonical layout and stock shapes, the
 game's load-time property rules, bindings and references, arrivals and tiers, the mission's script rules, the dump
-diff, the package), and every written pack is read back. Open Door adds four extra gates (`opendoor/profile.py`):
+diff, the package), and every written pack is read back. Open Door adds four extra gates (`code/opendoor/profile.py`):
 
 | Gate | What it holds |
 |---|---|
@@ -101,14 +110,18 @@ its own points and rows beside them; the tests check that no shared value is cop
 
 ## Layout
 
+- `operation.json`: the Operation document, the shape the Studio makes: the identity, the design (brief, phases,
+  objectives, endings, the marks on the map) and `implementation`, which names the package in `code/`. The
+  Studio's start screen opens a copy of it (Examples, Open a copy), and
+  `python -m modkit.ops.storyboard components/ops/examples/open-door` draws its design page
 - `build.py`: the command line (`modkit.ops.build.cli` over Open Door's profile and `CONTENTS`)
-- `opendoor/profile.py`: the identity and the profile (Survivors on Geisa, the camps, the re-keying, the extra gates)
-- `opendoor/map.py`: the named points (the shared ones and Open Door's own); `python -m opendoor.map overlay OUT.png`
+- `code/opendoor/profile.py`: the identity and the profile (Survivors on Geisa, the camps, the re-keying, the extra gates)
+- `code/opendoor/map.py`: the named points (the shared ones and Open Door's own); `python -m opendoor.map overlay OUT.png`
   draws them on Geisa's Preview
-- `opendoor/forces.py`: the force table, the scale knob and the share thresholds
-- `opendoor/strings.toml`: the string table, English and Simplified Chinese side by side: one section per token, one
+- `code/opendoor/forces.py`: the force table, the scale knob and the share thresholds
+- `code/opendoor/strings.toml`: the string table, English and Simplified Chinese side by side: one section per token, one
   key per language (`modkit.ops.strings.load`)
-- `opendoor/op.py`: the mission: its geometry, beats, script and content. The composed pieces other ops use too
+- `code/opendoor/op.py`: the mission: its geometry, beats, script and content. The composed pieces other ops use too
   (the script frame, lanes and waves, boarding, the re-ask loop, the zone race and hand-over, the end funnel, the
   difficulty branches) are `modkit.ops.mission`'s; `op.py` passes them Open Door's names and values
 

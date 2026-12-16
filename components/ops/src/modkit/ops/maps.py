@@ -12,8 +12,11 @@ map, read off the game's own scenario for it, plus the geometry content needs:
 * ``west_arrivals`` are the map scenario's own player entries (reinforcement locations and aerial corridors) on its
   west edge, which an op whose player holds that edge copies (``player_arrivals``).
 
-The maps: ``GEISA`` (its 10vs10 conquest layout, whole) and ``TWIN_CITIES`` (its small layout
-``SM_SU_3x3_TwinCities_03``, for an op on a cut of it).
+The maps: ``GEISA`` (its 10vs10 conquest layout, whole), ``TWIN_CITIES`` (its small layout
+``SM_SU_3x3_TwinCities_03``, for an op on a cut of it: Twin Strike's, and an Operation document's made before Twin
+Cities had two) and ``TWIN_CITIES_10VS10`` (its 10vs10 conquest layout, the whole map: a new Operation document's). A
+``StockMap`` is one layout of a map: two of them may share the map (``name``, ``env_settings``, the pictures) and differ
+in their Details (``layout``).
 
 **A cut** (``Cut``) is an op's playable zone on a box of a stock layout, smaller than the layout's own zone: the box in
 minimap px, each edge moved onto the nearest edge of the layout's AI tiles (``SNAP_PX``; a whole pixel cannot name an
@@ -92,8 +95,9 @@ class StockMap:
     minimap_px: tuple[int, int]        # the minimap's size in pixels (width, height)
     world_per_px: float                # world units per minimap pixel, both axes
     west_arrivals: tuple[LdItem, ...] = ()   # its player entries on the west edge, each named by its name's suffix
-    # The widest gap or overlap between neighbouring tiles of the layout's AI grid, in world units: a cut of it
-    # (Cut) holds its tiles to gates.check_grid_subset with this seam. 0: not measured (an op ships the grid whole).
+    # The widest gap or overlap between neighbouring tiles of the layout's AI grid, in world units, as the widest
+    # step between two of its tiles' vertex coordinates on one axis that stand for one edge: a cut of it (Cut) holds
+    # its tiles to gates.check_grid_subset with this seam. 0: the tiles meet exactly.
     grid_seam: float = 0.0
 
     # ------------------------------------------------------------------ frame
@@ -106,6 +110,11 @@ class StockMap:
         return Point(w[0] / self.world_per_px, w[1] / self.world_per_px)
 
     # ------------------------------------------------------------------ files
+
+    @property
+    def layout(self) -> str:
+        """The stock layout's name: its Details folder's, without _Details ("SM_SU_3x3_TwinCities_03")."""
+        return self.details.rsplit("/", 1)[-1].removesuffix("_Details")
 
     def picture(self, kind: str) -> str:
         """The map's `kind` picture ('Preview' or 'Minimap'), relative to the extraction."""
@@ -147,6 +156,13 @@ class StockMap:
 # scenario's alliance-0 reinforcement locations and aerial corridors (LevelDesign P0_AutoName_4, _7, _22, _23:
 # position, rotation, start and end verbatim). The game gives a corridor the side of the deployment or command zone
 # its End lies in, so an op that copies them needs a player zone over the Ends (gates.check_arrivals).
+# grid_seam: the layout's 294 AI tiles jitter about their edges: their vertices have 198 distinct x and 113 distinct
+# y, and the steps between neighbouring values fall in two groups, at most 310 world (0.12 px) and at least 14,554
+# (5.7 px, against tiles 60,941 world a side and up). 310 is the widest jitter step: on x, a notch of
+# IAStratZoneInfos_267 at 1,782,467 (269 on y). At 310 the widest chain of values that count as one edge spans 888
+# world (32 values from x 1,781,579 to 1,782,467; 471 on y, 3 values), 14,554 from the next value, and every tile
+# is rectilinear on the merged edges; at 309, IAStratZoneInfos_267 is not. An op that ships the grid whole does not
+# use it.
 GEISA = StockMap(
     name="_4x3_geisa",
     env_settings="Geisa",
@@ -156,6 +172,7 @@ GEISA = StockMap(
     ground_z=49428.48828125,
     minimap_px=(768, 1024),
     world_per_px=WORLD_PER_MINIMAP_PX,
+    grid_seam=310.0,
     west_arrivals=(
         LdItem("ReinforcementLocations", "_RL_W1", 40255.0, 965286.0, "ReinforcementLocation", rotation=0.14081824,
                start=Point(13809.0, 961541.0), end=Point(66701.0, 969031.0)),
@@ -194,6 +211,32 @@ TWIN_CITIES = StockMap(
     minimap_px=(768, 768),
     world_per_px=WORLD_PER_MINIMAP_PX,
     grid_seam=320.0,
+)
+
+# Twin Cities as its 10vs10 conquest _3x3_TwinCities_10vs10_CONQ lays it out: its playable zone is the whole map,
+# x and y 0-768 minimap px, and its AI grid, 303 tiles (31 of them not 4-cornered), tiles it. A new Operation document on
+# Twin Cities plays on this layout, whole or cut (Cut); none of its cuts has been played. Read off:
+# - name, env_settings: the 10vs10 conquest's own Definition (_3x3_TwinCities_10vs10_CONQ_Definition, revision
+#   193438, outside the extraction): ScenarioInfo's RootDatapackName _3x3_TwinCities, and the MapConfiguration's first
+#   EnvironmentSettings import, TwinCities (then _Night, _Morning, _Afternoon), as TWIN_CITIES's;
+# - copies: the newest CamPaths (revision 197351, 339 B; Camp0 and Camp1, the deployment zones' WarmupCamPath); an op
+#   on the whole layout also ships its out/PlayableZone.ndfbin, out/IAStratZone.ndfbin and out/IAStrat_PathCache.ndfbin
+#   (an op on a cut generates them: Cut.items);
+# - ground_z: the Center z of the layout's out/PlayableZone.ndfbin (its x and y are the map's centre, 983,040);
+# - minimap_px, world_per_px: as TWIN_CITIES (Minimap.tgv's header; the playable zone, 0 to 1,966,080 world, is 768 px);
+# - grid_seam: 0, the tiles meet exactly. Their vertices have 85 distinct x and 78 distinct y, every one a multiple of
+#   15,360 world (6 px), and no two closer than that: there is no jitter step, as Geisa's 310 is, so the seam is 0
+#   (one under 15,360 would merge nothing; one of 15,360 or more would merge distinct edges). The whole grid passes
+#   gates.check_grid_subset under the whole map with seam 0 (303 tiles, 91,506 path costs).
+TWIN_CITIES_10VS10 = StockMap(
+    name="_3x3_TwinCities",
+    env_settings="TwinCities",
+    details="twincities_op/_3x3_TwinCities_10vs10_CONQ_Details",
+    copies=("CamPaths_LevelDesign.ndfbin",),
+    ground_z=22473.578125,
+    minimap_px=(768, 768),
+    world_per_px=WORLD_PER_MINIMAP_PX,
+    grid_seam=0.0,
 )
 
 # Named places on Geisa that more than one example op uses (the probes and Open Door), in minimap px (768 x 1024;
@@ -257,7 +300,8 @@ class Cut:
         """box_px in world units, each edge moved onto the nearest edge of the layout's tiles on its axis (`areas`: the
         layout's grid's, read when None). An edge with no tile edge within SNAP_PX fails."""
         areas = self.map.ia_grid()[0] if areas is None else areas
-        edges = ({e for a in areas for e in area_bbox(a)[0::2]}, {e for a in areas for e in area_bbox(a)[1::2]})
+        boxes = [area_bbox(a) for a in areas]
+        edges = ({e for b in boxes for e in b[0::2]}, {e for b in boxes for e in b[1::2]})
         wpp, out = self.map.world_per_px, []
         for k, (v, side) in enumerate(zip(self.box_px, ("x0", "y0", "x1", "y1"))):
             edge = min(edges[k % 2], key=lambda e: (abs(e - v * wpp), e))
@@ -597,6 +641,29 @@ _GLYPHS = {
 }
 LABEL_SCALE = 3                                 # canvas px per glyph dot
 MARK_COLOUR, RING_COLOUR = b"\xff\xe0\x00", b"\xff\xff\xff"
+LABEL_COLOUR, PLATE_COLOUR = b"\xff\xff\xff", b"\x00\x00\x00"
+
+
+def fill_rect(img: bytearray, width: int, height: int, x0: int, y0: int, x1: int, y1: int, colour: bytes) -> None:
+    """Paint the px x0 <= x < x1, y0 <= y < y1 of `img`, an RGB picture `width` x `height`, in `colour`; what falls off
+    the picture is left out."""
+    x0, x1 = max(x0, 0), min(x1, width)
+    if x1 > x0:
+        for y in range(max(y0, 0), min(y1, height)):
+            img[(y * width + x0) * 3:(y * width + x1) * 3] = colour * (x1 - x0)
+
+
+def draw_label(img: bytearray, width: int, height: int, x: int, y: int, text: str, colour: bytes = LABEL_COLOUR,
+               scale: int = LABEL_SCALE) -> None:
+    """`text`, upper-cased, in the 3x5 glyphs (`scale` px a dot, 4 dots a letter) with its top-left at (x, y), on a
+    black plate, in `img` (as fill_rect): the labels of the overlay and of the Studio's map view."""
+    fill_rect(img, width, height, x - scale, y - scale, x + len(text) * 4 * scale, y + 6 * scale, PLATE_COLOUR)
+    for i, ch in enumerate(text.upper()):
+        for r, row in enumerate(_GLYPHS.get(ch, "").split("/")):
+            for c, dot in enumerate(row):
+                if dot == "#":
+                    fill_rect(img, width, height, x + (i * 4 + c) * scale, y + r * scale,
+                              x + (i * 4 + c + 1) * scale, y + (r + 1) * scale, colour)
 
 
 def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[str, Point],
@@ -614,25 +681,10 @@ def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[s
         if 0 <= xi < w and 0 <= yi < h:
             img[(yi * w + xi) * 3:(yi * w + xi) * 3 + 3] = col
 
-    def rect(x0: int, y0: int, x1: int, y1: int, col: bytes) -> None:
-        for yy in range(max(y0, 0), min(y1, h)):
-            for xx in range(max(x0, 0), min(x1, w)):
-                img[(yy * w + xx) * 3:(yy * w + xx) * 3 + 3] = col
-
     def line(a: Point, b: Point, col: bytes) -> None:
         n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1]))) + 1
         for s in range(n + 1):
             put(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n, col)
-
-    def label(x: int, y: int, text: str) -> None:
-        """White text with its top-left at (x, y), on a black plate."""
-        rect(x - LABEL_SCALE, y - LABEL_SCALE, x + len(text) * 4 * LABEL_SCALE, y + 6 * LABEL_SCALE, b"\x00\x00\x00")
-        for i, ch in enumerate(text.upper()):
-            for r, row in enumerate(_GLYPHS.get(ch, "").split("/")):
-                for c, dot in enumerate(row):
-                    if dot == "#":
-                        rect(x + (i * 4 + c) * LABEL_SCALE, y + r * LABEL_SCALE,
-                             x + (i * 4 + c + 1) * LABEL_SCALE, y + (r + 1) * LABEL_SCALE, b"\xff\xff\xff")
 
     n_rings = 0
     for ring in rings:
@@ -645,10 +697,10 @@ def render_overlay(preview: str, minimap_width: int, path: str, marks: Mapping[s
         cx, cy = mx * k, my * k
         line((cx - arm, cy), (cx + arm, cy), MARK_COLOUR)
         line((cx, cy - arm), (cx, cy + arm), MARK_COLOUR)
-        rect(int(cx) - 1, int(cy) - 1, int(cx) + 2, int(cy) + 2, MARK_COLOUR)
+        fill_rect(img, w, h, int(cx) - 1, int(cy) - 1, int(cx) + 2, int(cy) + 2, MARK_COLOUR)
         tw = len(name) * 4 * LABEL_SCALE
         tx = int(cx) + arm + 2                  # the name sits right of the mark, or left of it at the right edge
-        label(tx if tx + tw < w else int(cx) - arm - 2 - tw, int(cy) - 2 * LABEL_SCALE, name)
+        draw_label(img, w, h, tx if tx + tw < w else int(cx) - arm - 2 - tw, int(cy) - 2 * LABEL_SCALE, name)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tgv.write_png(path, w, h, bytes(img), channels=3)
     return f"{os.path.basename(path)} ({w}x{h}): {len(marks)} marks, {n_rings} rings on the Preview"

@@ -30,5 +30,5 @@ circle, and where AirplaneEvacuate sends an aircraft when its camp has no aerial
 ## Referenced by
 
 - Shapes: [`modkit.ops.bricks.g_planes_spent`](../../src/modkit/ops/bricks.py), [`modkit.ops.shapes.order`](../../src/modkit/ops/shapes.py), [`modkit.ops.bricks.g_spawn`](../../src/modkit/ops/bricks.py)
-- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md), [`components/ops/examples/twin-strike/twinstrike/op.py`](../../examples/twin-strike/twinstrike/op.py)
+- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/code/twinstrike/op.py`](../../examples/twin-strike/code/twinstrike/op.py), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md)
 <!-- referenced-by:end -->

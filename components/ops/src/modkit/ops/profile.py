@@ -9,6 +9,11 @@
   review outputs), plus the reviewed-pending gate failures.
 * A ``Content`` is one build of an op: its LevelDesign items, its script, its string table and its identity (scenario
   id and mod folder).
+* What every clone of Survivors shares is defined here once: its scenario dictionaries (``SCENARIO_DICTIONARIES``),
+  its asset rules (``clone_asset_rules``), the stock sources of its generated files' shapes (``CLONE_SHAPE_SOURCES``),
+  an exported deck's dictionaries (``DECK_LISTS``) and the no-template-name gate (``no_template_name``).
+* A clone of Survivors whose player is NATO takes ``NATO_PLAYER_CAMP_ROWS`` and ``NATO_PLAYER_DECK_SWAP`` (on
+  ``NATO_PLAYER_DECK``).
 * A clone of Survivors whose player is Soviet takes the stock Soviet-player camp shape: ``SOVIET_PLAYER_CAMP_ROWS``,
   ``SOVIET_PLAYER_SIDES`` and ``SOVIET_PLAYER_DECK_SWAP`` (on ``RJ_PLAYER_DECK``, in place of
   ``SURVIVORS_PLAYER_DECK``), and adds ``SOVIET_PLAYER_SUPPLY`` to the player's deck at load (``ForceRow`` cards, the
@@ -28,10 +33,10 @@ from modkit.core import ndfbin, paths
 from modkit.core.gates import check
 from modkit.core.models import Dropped, ManifestRow, Pending, StringTable
 from modkit.core.packaging import check_mod_id
-from modkit.ops.gates import LISTS
+from modkit.ops.gates import LISTS, template_name_gate
 from modkit.ops.graph import Node
 from modkit.ops.items import Item
-from modkit.ops.leveldesign import LdItem
+from modkit.ops.leveldesign import LD_FILE, ZONE_FILES, LdItem
 from modkit.ops.models import AssetRule, CampRow, ExtraShape, ForceRow
 from modkit.ops.rekey import TXN, ScalarEdit, def_path
 from modkit.ops.script import BRICK_FORCE_HIDE, Templates
@@ -97,6 +102,79 @@ SURVIVORS = Template(
 # player has another deck swaps it (OpProfile.deck_swap, Content.deck_swap) and sets the camp's SetDeck to match.
 SURVIVORS_PLAYER_DECK = "OP_NORTH_SURV_PLAYER"
 """Survivors' own player deck: the LocalPlayerDeck a clone's deck swap replaces."""
+
+# --------------------------------------------------------------------------- what every clone of Survivors shares
+
+# The scenario's dictionaries, in the order a clone packs them: the menu's (MapConfiguration's tokens), the dialogs' and
+# the script's (objectives, hints, camp names). A content's string table holds exactly these, plus any of its own.
+SCENARIO_DICTIONARIES = ("SCENARIO_DEFINITION", "Scripting/Dialog", "Scripting/Localization")
+"""A clone's three scenario dictionaries: the menu's, the dialogs' and the script's."""
+
+# Survivors' menu pictures: the Assets files a clone ships as they are (zero header checksum); the rest of its Assets
+# (texts, voices, portraits, videos) a clone replaces or never references.
+SURVIVORS_MENU_PICTURES = f"PC/Texture/{SURVIVORS.source}/MapPackAssets/Textures/*.tgv"
+"""The fnmatch pattern of Survivors' menu pictures in its Assets folder."""
+
+
+def clone_asset_rules(prefix: str) -> tuple[AssetRule, ...]:
+    """What a clone of Survivors does with each of its Assets files (the first matching fnmatch pattern wins), each with
+    the reason MANIFEST.tsv gives: the menu pictures copied, the rest dropped, its texts replaced by the clone's own
+    dictionaries, whose tokens start `prefix`_."""
+    source = SURVIVORS.source
+    return (
+        AssetRule(SURVIVORS_MENU_PICTURES, "copy", "menu pictures (zero header checksum)"),
+        AssetRule("AllPlatforms/*", "drop", "stale v2-era twin; every one has a newer prefix-less copy"),
+        AssetRule(f"Localisation/{source}/*", "drop", f"replaced by the generated {prefix}_* dictionaries"),
+        AssetRule(f"Map/Scenario/{source}/*", "drop", "Survivors voice; the generated script uses silence_5s.ogg"),
+        AssetRule("PC/Python/*", "drop", "effetmap.xyz is not executed in 201602"),
+        AssetRule(f"PC/Texture/{source}/*", "drop", "Survivors dialog portraits; not referenced"),
+        AssetRule(f"PC/Video/{source}/*", "drop", "Survivors videos; not referenced"),
+    )
+
+
+# The stock files whose shapes a clone's generated files may use (OpProfile.shape_sources, relative to the
+# extraction): the stock scripts for its script, the stock LevelDesign files for its own, and each zone file's stock
+# copies for its zone files. A clone that generates more adds their sources (maps.CUT_SHAPE_SOURCES,
+# maps.CAMERA_SHAPE_SOURCES, shapes.DECK_SHAPE_SOURCES for an exported deck).
+CLONE_SHAPE_SOURCES: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "GDScript": ("scenarios/challenge_*/NDF/Scenarios/challenge_*/GDScript.txn",),
+    LD_FILE: ("scenarios/challenge_*/out/LevelDesign.ndfbin", "kreide_op/*/out/LevelDesign.ndfbin"),
+    **{inner: (f"scenarios/*/{inner}", f"kreide_op/*/{inner}") for inner in ZONE_FILES.values()},
+})
+"""Generated file -> the stock globs its shapes may come from, for a clone's script, LevelDesign and zone files."""
+
+# An op-exported deck's page and platoon names [[op-exported-deck]] ship in two dictionaries of the op's own, which the
+# game reads as part of its own COMPANIES and PLATOONS lists (OpProfile.dictionary_lists)
+# [[deck-names-from-op-dictionaries]].
+DECK_PAGE_DICT, DECK_PLATOON_DICT = "DECK_COMPANIES", "DECK_PLATOONS"
+DECK_LISTS: Mapping[str, str] = MappingProxyType({DECK_PAGE_DICT: "COMPANIES", DECK_PLATOON_DICT: "PLATOONS"})
+"""An op-exported deck's dictionaries -> the game's list each joins [[deck-names-from-op-dictionaries]]."""
+
+# --------------------------------------------------------------------------- a NATO player in a clone of Survivors
+
+# The 3rd Armored Division's operation deck, a stock NATO player deck: the menu's LocalPlayerDeck of a clone with a NATO
+# player, and the player camp's SetDeck unless the op exports a deck of its own.
+NATO_PLAYER_DECK = "OP_BASE_BB_Player"
+"""A NATO player's stock deck (3rd Armored Division)."""
+
+# Survivors' camps as CampRow rows (export name, TGDVariableCamp scalars before PlayerName (S#109-#112), SetDeck id
+# (S#117-#120)), in CampList order, with a NATO player: the two Alliance 0 camps BLUFOR, the player on NATO_PLAYER_DECK
+# and its AI ally on Survivors' Belgian deck; the two Alliance 1 camps REDFOR (AllianceStyle 4) and PACT
+# (Nationalite 1), on Survivors' own East German and Soviet decks. A camp's CampList index is also the Camp of the
+# units that stand in it from the start.
+NATO_PLAYER_CAMP_ROWS: tuple[CampRow, ...] = (
+    CampRow("joueur", (("AllianceStyle", 0x02, 3),), NATO_PLAYER_DECK),
+    CampRow("Allie", (("AllianceStyle", 0x02, 3),), "OP_NORTH_SURV_BEL"),
+    CampRow("ordinateur_DDR", (("Alliance", 0x03, 1), ("AllianceStyle", 0x02, 4), ("Nationalite", 0x02, 1)),
+            "OP_NORTH_SURV_DDR"),
+    CampRow("ordinateur_SOV", (("Alliance", 0x03, 1), ("AllianceStyle", 0x02, 4), ("Nationalite", 0x02, 1)),
+            "OP_NORTH_SURV_SOV"),
+)
+"""Survivors' four camps with a NATO player, in CampList order (CampRow rows)."""
+
+# MapConfiguration's LocalPlayerDeck swap that goes with NATO_PLAYER_CAMP_ROWS (OpProfile.deck_swap).
+NATO_PLAYER_DECK_SWAP: Mapping[str, str] = MappingProxyType({SURVIVORS_PLAYER_DECK: NATO_PLAYER_DECK})
+"""The LocalPlayerDeck swap of a NATO-player clone of Survivors: Survivors' deck -> NATO_PLAYER_DECK."""
 
 # --------------------------------------------------------------------------- a Soviet player in a clone of Survivors
 
@@ -216,6 +294,12 @@ class ExtraGate(NamedTuple):
     CheckError on a broken rule and returns a line for the build log. `name` keys reviewed_pending."""
     name: str
     check: Callable[[list[Item], Content], str]
+
+
+def no_template_name(template: Template) -> ExtraGate:
+    """The no-template-name gate of a clone of `template` (gates.template_name_gate): no file it re-keys or generates
+    still names the template."""
+    return ExtraGate("no-template-name", template_name_gate(template.source.removeprefix("challenge_")))
 
 
 LooseFiles = Callable[[Content], Iterable[Item]]   # loose files under the mod folder (each with Item.pack == 'Loose')

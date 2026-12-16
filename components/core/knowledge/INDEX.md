@@ -10,6 +10,7 @@ A mechanism filed under two topics is listed under both.
 - [localisation-tokens-packed](mechanisms/localisation-tokens-packed.md): Localisation keys are tokens of up to 10 characters, packed 6 bits each (PLAYED, verified 201602 2026-11-06)
 - [ndfbin-round-trip](mechanisms/ndfbin-round-trip.md): Compiled NDF (CNDF ndfbin) decodes and re-encodes byte for byte (PLAYED, verified 201602 2026-11-06)
 - [edat-revision-chain](mechanisms/edat-revision-chain.md): Game data is a chain of edat archives, read newest revision first (RE, verified 212400 2026-11-18)
+- [unit-names-and-pictures](mechanisms/unit-names-and-pictures.md): A unit's name is a token of the UNITS dictionary, and its card picture a part of a texture atlas (RE, verified 212400 2026-12-12)
 
 ### Loading and crashes
 
@@ -42,6 +43,7 @@ The game's own words in this component's trials, the mechanism behind them, and 
 
 ## Trials, newest first
 
+- 2026-12-12 [2026-12-12-unit-names-and-pictures-survey](trials/2026-12-12-unit-names-and-pictures-survey.md): survey, pass
 - 2026-11-18 [2026-11-18-twin-strike-workshop-update](trials/2026-11-18-twin-strike-workshop-update.md): launch, pass
 - 2026-11-18 [2026-11-18-build-212400-port](trials/2026-11-18-build-212400-port.md): survey, pass
 - 2026-11-17 [2026-11-17-build-211352-port](trials/2026-11-17-build-211352-port.md): survey, pass

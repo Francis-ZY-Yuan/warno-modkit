@@ -43,7 +43,8 @@ holding a new `Transactions.dat` and a full copy of every map, scenario and deco
 <!-- referenced-by:start -->
 ## Referenced by
 
-- Trials: [2026-11-02-edat-inventory](../trials/2026-11-02-edat-inventory.md), [2026-11-12-build-210942-port](../trials/2026-11-12-build-210942-port.md), [2026-11-17-build-211352-port](../trials/2026-11-17-build-211352-port.md), [2026-11-18-build-212400-port](../trials/2026-11-18-build-212400-port.md)
+- Trials: [2026-11-02-edat-inventory](../trials/2026-11-02-edat-inventory.md), [2026-11-12-build-210942-port](../trials/2026-11-12-build-210942-port.md), [2026-11-17-build-211352-port](../trials/2026-11-17-build-211352-port.md), [2026-11-18-build-212400-port](../trials/2026-11-18-build-212400-port.md), [2026-12-12-unit-names-and-pictures-survey](../trials/2026-12-12-unit-names-and-pictures-survey.md)
 - Gates: [`modkit.core.edat.verify_entry`](../../src/modkit/core/edat.py)
 - Skills: [`components/core/skills/warno-setup/references/stock-corpus.md`](../../skills/warno-setup/references/stock-corpus.md)
+- Records: [unit-names-and-pictures](unit-names-and-pictures.md)
 <!-- referenced-by:end -->

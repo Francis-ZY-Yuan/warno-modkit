@@ -39,30 +39,37 @@ Operation starts [[gameplay-mod-relaunch]].
 localisation registrations, but which (per dictionary, per language, or per mod) is not known yet. The charset row,
 which every dictionary holds (stock's included), and the empty token are ignored.
 
+**As data.** ``results`` gives the check as ``modkit.ops.models.Result`` rows ``{id, ok, message}``, one beside each
+line ``run`` prints (``RESULT_IDS``); ``--json`` prints them instead, one JSON object a line.
+
 Nothing is written: not the mods folder, its Config.ini, nor any Workshop folder.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Iterator, Sequence
 
 from modkit.core import edat, install, mods, ndfbin, paths, trad
 from modkit.core.gates import CheckError
 from modkit.ops.gates import (
     StockTags, check_tag_sources, menu_entries, read_stock_tags, stock_operations, stock_tags,
 )
-from modkit.ops.models import MenuEntry
+from modkit.ops.models import MenuEntry, Result, result
 from modkit.ops.rekey import TAG, TXN, def_entry
 
 MAP_CONFIG = "MapConfiguration"                   # the Definition kind the Operations menu is read from
 OLD_MAP_CONFIG = "NDF/Scenarios/MapConfiguration/"  # where a build for 201602 put it, which 210942 never reads
 IGNORED_KEYS = frozenset({trad.CHARSET_KEY, 0})   # the charset row every dictionary holds, and the empty token
 EXAMPLES = 5                                      # shared token keys named per pair of mods
+# The id of each row of results, and the prefix of the line run prints for it.
+RESULT_IDS = {"mod": "", "warning": "WARNING: ", "stock-tags": "FAILED: ", "stock-operations": "FAILED: ",
+              "clash": "FAILED: ", "stale": "FAILED: ", "unique": "ok: "}
 
 
 @dataclass
@@ -240,41 +247,54 @@ def gather(root: Path, workshop: Path | None, every: bool,
     return found, notes
 
 
-def run(root: Path, workshop: Path | None, every: bool, builds: Sequence[Path], stock: Path | None = None) -> int:
-    """The check: print what each mod holds, the warnings, one FAILED line per clash and one per stale scenario
-    (stale_scenarios, against the stock tags in `stock`, a Data/PC/<build>/Scenarios folder; default the game
-    install's, gates.stock_tags); 0 when nothing clashes and nothing is stale."""
+def results(root: Path, workshop: Path | None, every: bool, builds: Sequence[Path],
+            stock: Path | None = None) -> Iterator[Result]:
+    """The check as rows, in order (RESULT_IDS): what each mod holds (``mod``), the warnings, a failure per clash
+    (``clash``) and per stale scenario (``stale``, against the stock tags in `stock`, a Data/PC/<build>/Scenarios
+    folder; default the game install's, gates.stock_tags), or stock data that does not read (``stock-tags``,
+    ``stock-operations``, which end it); ``unique`` when nothing clashes and nothing is stale."""
     found, notes = gather(root, workshop, every, builds)
     checked = [read_mod(folder, kind) for folder, kind in found]
     for mod in checked:
         menus = "; ".join(f"{m.scenario}: order {m.order}, GUID {ndfbin.fmt_guid(m.guid) if m.guid else 'none'}"
                           for m in mod.menus) or "no Operation"
-        print(f"{mod.label}: {len(mod.scenarios)} scenarios; {menus}; {len(set(mod.keys) - IGNORED_KEYS)} text keys")
+        yield result("mod", None, f"{mod.label}: {len(mod.scenarios)} scenarios; {menus}; "
+                                  f"{len(set(mod.keys) - IGNORED_KEYS)} text keys")
     try:
         current = read_stock_tags(stock) if stock is not None else stock_tags()
     except (CheckError, edat.EdatError, OSError, ValueError) as exc:
-        print(f"FAILED: the stock scenario tags could not be read: {exc}")
-        return 1
+        yield result("stock-tags", False, f"the stock scenario tags could not be read: {exc}")
+        return
     if current is None:
         notes = notes + ["the game folder holds no Data/PC/<build>/Scenarios: no mod's compiled scenario transactions "
                          "were checked against the installed game"]
     for line in notes + [w for mod in checked for w in mod.warnings] + shared_tokens(checked):
-        print(f"WARNING: {line}")
+        yield result("warning", None, line)
     try:
         stock_ops = stock_operations()
     except (paths.NotConfigured, CheckError) as exc:
-        print(f"FAILED: the stock Operations could not be read: {exc}")
-        return 1
+        yield result("stock-operations", False, f"the stock Operations could not be read: {exc}")
+        return
     bad = clashes(checked, stock_ops)
     stale, tags = stale_scenarios(checked, current) if current is not None else ([], 0)
-    for line in bad + stale:
-        print(f"FAILED: {line}")
-    if bad or stale:
-        return 1
-    print(f"ok: {len(checked)} mods and the {len({op.scenario for op in stock_ops})} stock Operations share no menu "
-          f"order, MapConfiguration GUID, scenario id or mod folder"
-          + (f"; their {tags} scenario tags are current for {current.name}" if current is not None else ""))
-    return 0
+    yield from (result("clash", False, line) for line in bad)
+    yield from (result("stale", False, line) for line in stale)
+    if not bad and not stale:
+        yield result("unique", True, f"{len(checked)} mods and the {len({op.scenario for op in stock_ops})} stock "
+                                     f"Operations share no menu order, MapConfiguration GUID, scenario id or mod folder"
+                     + (f"; their {tags} scenario tags are current for {current.name}" if current is not None else ""))
+
+
+def run(root: Path, workshop: Path | None, every: bool, builds: Sequence[Path], stock: Path | None = None,
+        as_json: bool = False) -> int:
+    """The check (results), printed as it goes: a line per row, or with `as_json` the row as one JSON object a line;
+    0 when nothing clashes and nothing is stale."""
+    failed = False
+    for row in results(root, workshop, every, builds, stock):
+        print(json.dumps(row, ensure_ascii=False) if as_json else f"{RESULT_IDS[row['id']]}{row['message']}",
+              flush=as_json)
+        failed = failed or row["ok"] is False
+    return 1 if failed else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -287,6 +307,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--stock", type=Path, metavar="SCENARIOS_DIR",
                     help="the stock tags to check the mods' against: a Data/PC/<build>/Scenarios folder (default: the "
                          "game install's newest)")
+    ap.add_argument("--json", action="store_true", help="print each result as one JSON object a line {id, ok, message}")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -295,7 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             pass
     root = args.mods if args.mods is not None else install.mod_root()
     workshop = args.workshop if args.workshop is not None else paths.workshop_dir()
-    return run(root, workshop, args.all, args.build, args.stock)
+    return run(root, workshop, args.all, args.build, args.stock, args.json)
 
 
 if __name__ == "__main__":

@@ -9,17 +9,19 @@ import tempfile
 import unittest
 
 from modkit.core import paths
+from modkit.core.gates import CheckError
 from modkit.ops.forces import (
     GEISA_SOVIET_ROWS, formation, group_rows, group_total, rows_of, scaled, share_count,
 )
 from modkit.ops.models import ForceRow
 from modkit.ops.files import read_file
+from modkit.ops.gates import check_grid_subset, seam_edges
 from modkit.ops.graph import decode
 from modkit.ops.leveldesign import LdItem
 from modkit.ops.maps import GEISA, GEISA_BOXES, GEISA_POINTS
 from modkit.ops.profile import Content, extracted
 from modkit.ops.rekey import TXN, def_path
-from modkit.ops.zones import point_in_polygon
+from modkit.ops.zones import area_ring, point_in_polygon
 
 
 class Geisa(unittest.TestCase):
@@ -87,6 +89,42 @@ class Geisa(unittest.TestCase):
             self.assertIn("1 marks, 1 rings", line)
         finally:
             shutil.rmtree(out, ignore_errors=True)
+
+
+@paths.skip_unless_extracted("geisa_op", "_4x3_geisa_10vs10_CONQ_Details", "out", "IAStratZone.ndfbin")
+class GeisaGridSeam(unittest.TestCase):
+    """GEISA.grid_seam, derived from the layout's AI grid as its comment says."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.areas, cls.entries = GEISA.ia_grid()
+        cls.axes = [sorted({p[k] for a in cls.areas for p in area_ring(a)}) for k in (0, 1)]
+
+    def test_the_steps_fall_in_two_groups(self):
+        """Between the tiles' distinct vertex coordinates, every step is at most the seam or at least 14,554 world."""
+        self.assertEqual((len(self.areas), *map(len, self.axes)), (294, 198, 113))
+        steps = [b - a for axis in self.axes for a, b in zip(axis, axis[1:])]
+        self.assertEqual(max(d for d in steps if d < 5000), GEISA.grid_seam)
+        self.assertEqual(min(d for d in steps if d > GEISA.grid_seam), 14554.0)
+
+    def test_the_longest_chain(self):
+        """The widest run the seam makes one edge: 32 x values over 888 world (0.35 minimap px)."""
+        chains = []
+        for axis in self.axes:
+            edges = seam_edges(axis, (), GEISA.grid_seam)
+            for edge in set(edges.values()):
+                run = [v for v in axis if edges[v] == edge]
+                chains.append((run[-1] - run[0], len(run), run[0]))
+        self.assertEqual(max(chains), (888.0, 32, 1781579.0))
+
+    def test_the_whole_layout_is_a_cut_at_the_seam(self):
+        """At the seam every tile is rectilinear and the 294 cover the grid's whole extent; at 309 IAStratZoneInfos_267
+        keeps a slanted edge."""
+        whole = (109.0, 163.0, 1965871.0, 2621027.0)
+        self.assertEqual(whole, (*(axis[0] for axis in self.axes), *(axis[-1] for axis in self.axes)))
+        self.assertEqual(check_grid_subset(self.areas, self.entries, whole, seam=GEISA.grid_seam), (294, 86142))
+        with self.assertRaisesRegex(CheckError, "neither horizontal nor vertical.*: IAStratZoneInfos_267$"):
+            check_grid_subset(self.areas, self.entries, whole, seam=GEISA.grid_seam - 1)
 
 
 class SharedPlaces(unittest.TestCase):

@@ -16,7 +16,7 @@ from pathlib import Path
 COMPONENT = Path(__file__).resolve().parents[1]   # the ops component: its tests/, examples/, src/, ...
 OPEN_DOOR = COMPONENT / "examples" / "open-door"
 PROBES = COMPONENT / "examples" / "probes"
-sys.path.insert(0, str(OPEN_DOOR))
+sys.path.insert(0, str(OPEN_DOOR / "code"))
 sys.path.insert(0, str(PROBES))
 
 from modkit.core import paths  # noqa: E402

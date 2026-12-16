@@ -55,6 +55,7 @@ How far each mechanism is proven: `PLAYED` worked in a real play; `PROBED` loade
 - [crash-dump-names-the-error](../components/core/knowledge/mechanisms/crash-dump-names-the-error.md) (core): The crash report's dump names the real error
 - [edat-revision-chain](../components/core/knowledge/mechanisms/edat-revision-chain.md) (core): Game data is a chain of edat archives, read newest revision first
 - [txn-tag-config-hash](../components/ops/knowledge/mechanisms/txn-tag-config-hash.md) (ops): The game loads a compiled .txn only when its .txn.tag holds the ConfigHash it computes for the transaction and lists every source with the hash the install holds now; anything else makes it compile the sources
+- [unit-names-and-pictures](../components/core/knowledge/mechanisms/unit-names-and-pictures.md) (core): A unit's name is a token of the UNITS dictionary, and its card picture a part of a texture atlas
 
 ## STOCK
 

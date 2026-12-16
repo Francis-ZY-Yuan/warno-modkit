@@ -35,6 +35,6 @@ garrison that leaves a detector circle stops counting there).
 - Trials: [2026-11-11-twin-strike-play1](../trials/2026-11-11-twin-strike-play1.md)
 - Shapes: [`modkit.ops.bricks.g_idle_roe`](../../src/modkit/ops/bricks.py), [`modkit.ops.bricks.g_roe`](../../src/modkit/ops/bricks.py), [`modkit.ops.bricks.g_smart_hold`](../../src/modkit/ops/bricks.py)
 - Skills: [`components/core/skills/warno-launch-triage/SKILL.md`](../../../core/skills/warno-launch-triage/SKILL.md)
-- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md), [`components/ops/examples/twin-strike/twinstrike/op.py`](../../examples/twin-strike/twinstrike/op.py)
+- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/code/twinstrike/op.py`](../../examples/twin-strike/code/twinstrike/op.py), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md)
 - Records: [2026-11-11-twin-strike-play1](../trials/2026-11-11-twin-strike-play1.md), [wave-ends-with-attack](wave-ends-with-attack.md)
 <!-- referenced-by:end -->

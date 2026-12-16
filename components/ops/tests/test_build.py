@@ -238,6 +238,50 @@ class ExtensionPointsTest(unittest.TestCase):
             ops_build.run_extra_gates(profile(extra_gates=(ExtraGate("custom", gate),)), [], self.content)
 
 
+class ResultsTest(unittest.TestCase):
+    """The build's results as data: a row beside each line it prints, none of it read back out of the text."""
+
+    def fails(self, message="bad"):
+        raise CheckError(message)
+
+    def test_a_gate_line_is_its_gates_verdict(self):
+        g = ops_build.GateRun(profile())
+        _, printed = quiet(g.gate, 4, "dump diff", "3 kinds match")
+        self.assertEqual(printed, "gate 4 dump diff: 3 kinds match\n")
+        self.assertEqual(g.rows, [{"id": "dump-diff", "ok": True, "message": "3 kinds match"}])
+
+    def test_a_review_that_fired_leaves_the_next_verdict_open(self):
+        g = ops_build.GateRun(profile(reviewed_pending={"rules": ("bad",)}))
+        said, printed = quiet(g, "rules", self.fails)
+        self.assertEqual(said, ops_build.PENDING)
+        quiet(g.gate, 2, "generated", "review pending")
+        quiet(g.gate, 3, "bindings", "fine")
+        self.assertEqual(g.rows, [
+            {"id": "rules", "ok": None, "message": printed.strip()},
+            {"id": "generated", "ok": None, "message": "review pending"},
+            {"id": "bindings", "ok": True, "message": "fine"}])
+
+    def test_a_failure_is_its_gates_row_once(self):
+        rows = []
+        g = ops_build.GateRun(profile(), rows)
+        with self.assertRaises(CheckError) as cm:
+            g("strings", self.fails, "no token x")
+        ops_build.failed(rows, cm.exception)
+        self.assertEqual(rows, [{"id": "strings", "ok": False, "message": "no token x"}])
+        ops_build.failed(rows, ValueError("no folder"))
+        self.assertEqual(rows[-1], {"id": None, "ok": False, "message": "no folder"})
+
+    def test_run_ends_in_the_failure(self):
+        rows, err = [], io.StringIO()
+
+        def no_content():
+            raise ValueError("no such source")
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(ops_build.run(profile, no_content, tempfile.gettempdir(), rows), 1)
+        self.assertEqual(err.getvalue(), "FAILED: no such source\n")
+        self.assertEqual(rows, [{"id": None, "ok": False, "message": "no such source"}])
+
+
 @paths.skip_unless_extracted("kreide_op", "challenge_Survivors_Definition")
 class WholeBuildTest(unittest.TestCase):
     """Whole builds of the tiny op from the stock template."""
@@ -265,6 +309,26 @@ class WholeBuildTest(unittest.TestCase):
         other = profile(build_root=self.tmp.name, reviewed_pending={"rules": (message + " (another)",)})
         with self.assertRaises(CheckError):
             quiet(ops_build.build, other, broken, self.out("c"))
+
+    def test_the_rows_are_the_lines_it_prints(self):
+        """Each line the build prints has its row: a gate line its verdict, a pack read back its own, the rest notes;
+        with the rows or without, the build prints the same."""
+        rows, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            _, printed = quiet(ops_build.build, profile(build_root=self.tmp.name), content(), self.out("a"), rows)
+        _, again = quiet(ops_build.build, profile(build_root=self.tmp.name), content(), self.out("b"))
+        self.assertEqual(printed.replace(self.out("a"), "OUT"), again.replace(self.out("b"), "OUT"))
+        lines = [line for line in printed.splitlines() if line != "gate 6 packs read back:"]
+        self.assertEqual(len([r for r in rows if r["id"] != "game-build"]), len(lines))
+        for row, line in zip([r for r in rows if r["id"] != "game-build"], lines):
+            self.assertTrue(line.endswith(row["message"]), (row, line))
+            gate = line.startswith("gate ")
+            self.assertEqual((row["ok"], row["id"] is not None), (True, True) if gate or line.startswith("  ")
+                             else (None, False))
+        self.assertIn({"id": "package", "ok": True, "message": next(
+            line.split(": ", 1)[1] for line in lines if line.startswith("gate 5 package: "))}, rows)
+        self.assertEqual([line.strip() for line in lines if line.startswith("  ")],
+                         [r["message"] for r in rows if r["id"] == "read-back"])
 
     def test_a_gameplay_file_fails_gate_5(self):
         """A loose Gen/<scenario>/GFX/Unit.txn lies under the scenario, but the game tags the mod Gameplay by it:

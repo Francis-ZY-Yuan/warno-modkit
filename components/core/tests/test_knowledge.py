@@ -17,6 +17,7 @@ from modkit.core.knowledge import check as kcheck
 from modkit.core.knowledge import corpus as kcorpus
 from modkit.core.knowledge import frontmatter, render
 from modkit.core.knowledge import __main__ as cli
+from modkit.core.knowledge import find, installed_corpus, search
 
 FIXTURES = Path(__file__).parent / "fixtures" / "knowledge"
 PRIV = "pri" + "vate"  # a private component's name, assembled so this file names no component of its own
@@ -1003,6 +1004,48 @@ class RealRepoLinksTest(unittest.TestCase):
         self.assertTrue(any(p.parent.name == "topics" for p in pages))
         self.assertTrue(any(p.parent.name == "lessons" for p in pages))
         self.assertEqual(broken_links(pages), [])
+
+
+class SearchTest(Tree):
+    def test_both_words_in_the_head_rank_first(self):
+        found = find.search("effect finishes", corpus=self.corpus())
+        self.assertEqual(found[0], {"id": "seteffect-never-finishes", "kind": "mechanism", "status": "RE",
+                                    "summary": "A set-effect action never finishes by itself"})
+        self.assertEqual(found[1]["id"], "2026-02-01-probe-seteffect")   # one word, in its id
+
+    def test_a_trial_is_summed_up_by_its_result(self):
+        found, = find.search("ending step", corpus=self.corpus())
+        self.assertEqual(found, {"id": "2026-02-01-probe-seteffect", "kind": "trial", "status": "pass",
+                                 "summary": "The build now adds the ending step"})
+
+    def test_a_word_in_the_body_counts_less(self):
+        # "lookup" is in the lesson's id; "place" only in its body, and in no other record.
+        self.assertEqual([r["id"] for r in find.search("place", corpus=self.corpus())], ["model-the-lookup"])
+
+    def test_limits_and_misses(self):
+        corpus = self.corpus()
+        self.assertEqual(len(find.search("the", limit=2, corpus=corpus)), 2)
+        self.assertEqual(find.search("zzzqqq", corpus=corpus), [])
+        self.assertEqual(find.search("", corpus=corpus), [])
+
+    def test_the_default_is_the_installed_public_records(self):
+        self.assertIs(search, find.search)
+        corpus = installed_corpus()
+        self.assertTrue(corpus.mechanisms)
+        for id_, record in list(corpus.mechanisms.items())[:5]:
+            self.assertIn({"id": id_, "kind": "mechanism", "status": record.status, "summary": record.title},
+                          search(id_.replace("-", " ")))
+        self.assertEqual(corpus.restricted("public").mechanisms.keys(), corpus.mechanisms.keys())
+
+    def test_cli(self):
+        with mock.patch.object(find, "installed_corpus", return_value=self.corpus()):
+            code, out = run_cli("search", "effect", "finishes")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out.splitlines()[0],
+                             "seteffect-never-finishes  mechanism  RE  A set-effect action never finishes by itself")
+            self.assertEqual(len(out.splitlines()), 2)
+            self.assertEqual(run_cli("search", "zzzqqq"), (1, "no record matches\n"))
+        self.assertEqual(run_cli("search")[0], 2)
 
 
 class GameBuildTest(unittest.TestCase):

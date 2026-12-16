@@ -37,6 +37,6 @@ for a player who had none. The income's period is read from the game's constants
 
 - Trials: [2026-11-11-twin-strike-play1](../trials/2026-11-11-twin-strike-play1.md)
 - Shapes: [`modkit.ops.bricks.g_income`](../../src/modkit/ops/bricks.py), [`modkit.ops.bricks.g_grant`](../../src/modkit/ops/bricks.py), [`modkit.ops.script.deploy_phase`](../../src/modkit/ops/script.py)
-- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md), [`components/ops/examples/twin-strike/twinstrike/op.py`](../../examples/twin-strike/twinstrike/op.py)
+- Examples: [`components/ops/examples/twin-strike/README.md`](../../examples/twin-strike/README.md), [`components/ops/examples/twin-strike/code/twinstrike/op.py`](../../examples/twin-strike/code/twinstrike/op.py), [`components/ops/examples/twin-strike/docs/design.md`](../../examples/twin-strike/docs/design.md)
 - Records: [2026-11-11-twin-strike-play1](../trials/2026-11-11-twin-strike-play1.md), [seteffect-never-finishes](seteffect-never-finishes.md)
 <!-- referenced-by:end -->

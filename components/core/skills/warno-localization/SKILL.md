@@ -88,6 +88,12 @@ exists, is that text's own, and the native reader of step 5 is the Workshop page
 6. **Play once in that language** (`warno-probe-and-playtest`): the menu, a dialog, an objective and the end screen.
    Record it with `warno-record-finding`.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Presentation holds every text in every language the mod has. The checks on each
+proposal flag a lost placeholder, a token the game cannot name and a character the font may lack; titles too long wait
+for the build's gates. The tables, the lookups and the native reader are still this procedure.
+
 ## Common mistakes
 
 | Mistake | Fix |

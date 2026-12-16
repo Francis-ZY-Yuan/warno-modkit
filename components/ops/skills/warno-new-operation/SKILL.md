@@ -72,7 +72,7 @@ base directory; `components/ops/examples/` in a clone):
    ([[dialog-text-takes-no-variables]]). Menu titles stay within 30 UTF-16 units: a toolkit convention, not a game
    limit. Gate 1 holds the tokens in `Content.menu_tokens` to it, so list only the titles there. Open Door and the
    probes list all seven menu tokens; Twin Strike lists its two titles, and its briefing, forces line, background and
-   outcome texts take stock's form and lengths (the briefing past 1,000 units; `twinstrike/strings.toml`). Translate
+   outcome texts take stock's form and lengths (the briefing past 1,000 units; `code/twinstrike/strings.toml`). Translate
    with `warno-localization`.
 8. **Build:** `python build.py --content <name>`. Read the gate lines. A `FAILED:` line is the game's rule, so fix
    the content, never the gate (`warno-gates`). Then pin each rule the mission relies on in a test, as
@@ -83,6 +83,13 @@ base directory; `components/ops/examples/` in a clone):
     every build writes `ID = 0`. Right after the first upload, put that ID into the profile's `mod_id` (Twin Strike
     names it `WORKSHOP_ID`) and commit: a rebuild then keeps it, and the next upload updates the same item instead of
     creating a second one. The share installer also keeps an installed non-zero ID over a build's 0.
+
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Brief, Map and zones, Forces and deck and Implementation make the same Operation
+as one document, `operation.json`, which compiles into these `modkit.ops` objects and builds through the same driver
+and gates. Zones and points are clicked on the map and units chosen by their pictures; a mission the hold recipe cannot
+do is a package of code over `modkit.ops`, written as here. The rules here hold unchanged.
 
 ## Red flags
 

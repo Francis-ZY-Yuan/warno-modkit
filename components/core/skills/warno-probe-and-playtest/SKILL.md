@@ -53,6 +53,14 @@ If the player fills in the sheet, read it beat by beat. If they say "ask me ques
 Then record one trial per outcome, and leave unread beats open for the next play (`warno-record-finding`). A
 failure goes to `warno-launch-triage`.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Build and trial carries the handover and the debrief: Install runs the share
+installer only when the modder presses it, Play shows the play sheet, and Debrief takes the answers line by line, which
+the agent reads with `get_debrief`. The rules here hold: the modder plays, WARNO closed for the install, and each
+outcome is recorded (`warno-record-finding`): Debrief drafts the trial's record for the modder to mend and save. A
+probe's design is still this skill's, in a terminal.
+
 ## Common mistakes
 
 | Mistake | Fix |

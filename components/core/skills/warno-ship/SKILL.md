@@ -83,6 +83,12 @@ The build number a mod ships, in `Gen/Version.ndf` and `ModGenVersion`, is not y
 `modkit.core.packaging` (`VERSION_NDF`, `CONFIG_INI`), so a new game build needs a toolkit release that updates it.
 Don't edit the installed core; until that release, the mod ships the build the toolkit names.
 
+## In the Studio
+
+In WARNO Studio (`warno-studio`), Ship lists what this skill asks for before an upload, there or missing: a build
+played to its end, `workshop/item.toml` in the Operation's folder, the page, the main image, the change note. The
+Studio makes no `item.toml` and uploads nothing: both routes stay this skill's, on the build that was played.
+
 ## Common mistakes
 
 | Mistake | Fix |

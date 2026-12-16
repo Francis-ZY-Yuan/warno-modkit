@@ -28,5 +28,5 @@ zone file for their `ZoneType`: 1 for command zones, 0 for deployment zones.
 - Gates: [`modkit.ops.gates.check_zone_tags`](../../src/modkit/ops/gates.py)
 - Shapes: [`modkit.ops.shapes.Minimap.zone_item`](../../src/modkit/ops/shapes.py)
 - Skills: [`components/ops/skills/warno-new-operation/SKILL.md`](../../skills/warno-new-operation/SKILL.md)
-- Examples: [`components/ops/examples/open-door/README.md`](../../examples/open-door/README.md), [`components/ops/examples/probes/README.md`](../../examples/probes/README.md), [`components/ops/examples/twin-strike/twinstrike/map.py`](../../examples/twin-strike/twinstrike/map.py)
+- Examples: [`components/ops/examples/open-door/README.md`](../../examples/open-door/README.md), [`components/ops/examples/probes/README.md`](../../examples/probes/README.md), [`components/ops/examples/twin-strike/code/twinstrike/map.py`](../../examples/twin-strike/code/twinstrike/map.py)
 <!-- referenced-by:end -->

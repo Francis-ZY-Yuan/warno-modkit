@@ -13,7 +13,7 @@ import zipfile
 
 from modkit.core import paths
 from modkit.core.gates import CheckError
-from modkit.ops import gates
+from modkit.ops import gates, units
 from modkit.ops.bricks import c_all, c_any, c_none, c_team, c_type, g_detect, g_units_in_zones, g_until, unit_path
 from modkit.ops.build import details_files
 from modkit.ops.graph import Node, i32
@@ -67,7 +67,7 @@ class CommanderUnits(unittest.TestCase):
             z.writestr(gates.UNIT_DATABASE[0], UNITS)
 
     def tearDown(self):
-        gates._commander_units.cache_clear()
+        units._commander_units.cache_clear()
         gates.database_text.cache_clear()
         self.tmp.cleanup()
 

@@ -1,4 +1,4 @@
-"""Tests for Twin Strike's mission (examples/twin-strike/twinstrike/op.py; docs/design.md 4, 4.1, 4.2, 5 and 7).
+"""Tests for Twin Strike's mission (examples/twin-strike/code/twinstrike/op.py; docs/design.md 4, 4.1, 4.2, 5 and 7).
 
 `Knobs` and `Places` need no stock data: the difficulty knobs, battalion 1's waves and lanes, the dialogs' schedule, the
 endings, the fire boxes, battalion 2's layout and the strike zone. `Shapes` builds the script from Survivors' and pins

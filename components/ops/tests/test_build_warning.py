@@ -22,7 +22,7 @@ class DriverWarning(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(gamebuild, "build_warning", return_value=warning), \
-                mock.patch.object(ops_build, "GateRun", side_effect=Stop), \
+                mock.patch.object(ops_build, "scenario_guid", side_effect=Stop), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             out_dir = os.path.join(tmp, "out")
             with self.assertRaises(Stop):

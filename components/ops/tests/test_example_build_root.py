@@ -14,6 +14,7 @@ from modkit.core import paths
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 FRONT_ENDS = (("probes", "probes", "spike2"), ("open-door", "opendoor", "op"),  # (folder, package, a content)
               ("twin-strike", "twinstrike", "op"))
+CODE = {"probes": "", "open-door": "code", "twin-strike": "code"}  # where the package sits in the example's folder
 SMALLEST = {"probes": "empty", "open-door": "op", "twin-strike": "op"}  # the content each env-only build makes
 
 
@@ -39,7 +40,7 @@ class ExampleBuildRoot(unittest.TestCase):
                 import os, sys
                 from modkit.core import paths
                 {ONLY_CWD}
-                sys.path.insert(0, {str(EXAMPLES / folder)!r})
+                sys.path.insert(0, {str(EXAMPLES / folder / CODE[folder])!r})
                 from {package} import profile
                 print(profile.default_out({content!r}))
                 print(profile.profile().build_root)

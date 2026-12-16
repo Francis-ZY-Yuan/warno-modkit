@@ -1,0 +1,36 @@
+/* The look's tokens, and nothing else. STYLE.md says what each is for. */
+:root{
+  color-scheme:dark;
+
+  /* The table: where you work. Olive drab, darkest where you type, lightest where something is raised. */
+  --well:#1b201a; --table:#242a22; --panel:#2d342a; --raised:#3a4335;
+  --line:#3d4638; --edge:#5f6b57;
+  --ink:#e6e9dc; --ink-dim:#a9b29c;
+
+  /* Paper: a slip laid on the table, for what asks the modder to decide or to read. */
+  --paper:#dde2d0; --paper-well:#f1f4e8; --paper-line:#b4bca3;
+  --paper-ink:#20261c; --paper-dim:#535c47; --paper-ok:#2f6531; --paper-bad:#a12c1b; --paper-caution:#7a5200;
+
+  /* The grease pencil: what is selected, proposed or noted. Never a decoration. */
+  --mark:#f3c537; --mark-ink:#1f2208; --mark-wash:#f3c53724;
+
+  /* The map's own code: friend, foe, and units on their way in. */
+  --friend:#7cbcf2; --friend-fill:#2f74b5; --friend-deep:#17375a;
+  --foe:#f5816e; --foe-fill:#b9402f; --foe-deep:#5c1e15;
+  --arrival:#9ed089;
+
+  /* States */
+  --ok:#a3d08d; --bad:#ff9685; --caution:#f0b55a;
+
+  --face:Bahnschrift,"DIN Alternate","DIN 2014","Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;   /* names, headings, controls, figures */
+  --text:"Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;                                /* sentences, and what the modder types */
+  --size-s:12px; --size-m:13px; --size-l:16px; --size-xl:20px; --size-xxl:30px;
+
+  --gap-2:8px; --gap-4:20px; --gap-5:32px;
+  --round:2px;
+  --lift:0 10px 30px #0009;
+  --map-light:brightness(2.1) saturate(.75) contrast(.9);   /* the stock picture is too dark to plan on */
+
+  /* Layout: js/layout.js sets --strip; style.css changes the others with the window. */
+  --strip:148px; --left:200px; --right:clamp(264px,24vw,320px);
+}

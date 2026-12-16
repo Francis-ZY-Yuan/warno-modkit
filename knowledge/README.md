@@ -18,7 +18,7 @@ What the game does (mechanisms), what was tried and how it came out (trials), an
 
 | Topic | Scope | Mechanisms | PLAYED |
 | --- | --- | --- | --- |
-| [Files and formats](topics/files-and-formats.md) | The game's archives and file formats (edat, compiled NDF, dictionaries and tokens), and how the toolkit reads and writes them. | 5 | 3 |
+| [Files and formats](topics/files-and-formats.md) | The game's archives and file formats (edat, compiled NDF, dictionaries and tokens), and how the toolkit reads and writes them. | 6 | 3 |
 | [Loading and crashes](topics/loading-and-crashes.md) | What the game checks when a mod loads, how a load or a launch fails, and how to read a crash. | 6 | 4 |
 | [Mod packaging](topics/mod-packaging.md) | How a mod folder is laid out, activated, kept apart from other mods, and shared. | 5 | 3 |
 | [Game updates](topics/game-updates.md) | What changed between game builds, and the facts most likely to change with the next update. | 12 | 7 |
@@ -32,8 +32,9 @@ What the game does (mechanisms), what was tried and how it came out (trials), an
 
 | Component | Knows | Mechanisms | Trials | Lessons |
 | --- | --- | --- | --- | --- |
-| [core](../components/core/knowledge/INDEX.md) | WARNO modding foundations: setup from your own install, file formats, load-time gates, crash triage, packaging and the knowledge base. | 8 | 12 | 12 |
+| [core](../components/core/knowledge/INDEX.md) | WARNO modding foundations: setup from your own install, file formats, load-time gates, crash triage, packaging and the knowledge base. | 9 | 13 | 12 |
 | [ops](../components/ops/knowledge/INDEX.md) | Build, gate and playtest custom scripted Operations (scenario mods) for WARNO, with worked examples. | 52 | 52 | 9 |
+| [studio](../components/studio/knowledge/INDEX.md) | WARNO Studio: a local web app to edit a scripted Operation as one document, with the toolkit's gates underneath. | 0 | 0 | 0 |
 
 ## Writing records
 

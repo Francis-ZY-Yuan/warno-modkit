@@ -168,13 +168,66 @@ def area_bbox(area) -> Box:
     return Box(min(xs), min(ys), max(xs), max(ys))
 
 
+def box_within(inner: Box, outer: Box) -> bool:
+    """Whether the box `inner` lies inside `outer` (both x0, y0, x1, y1), edges included."""
+    return outer[0] <= inner[0] and inner[2] <= outer[2] and outer[1] <= inner[1] and inner[3] <= outer[3]
+
+
+def area_ring(area) -> list[tuple[float, float]]:
+    """An AI tile's own polygon (read_ia_grid's area, its BasePolygon2D): the vertices in order, the ring open. Stock's
+    tiles are not all rectangles: some are L shapes and steps of 6 to 12 vertices."""
+    ring = [tuple(pt.v[:2]) for pt in area[0]]
+    return ring[:-1] if len(ring) > 1 and ring[0] == ring[-1] else ring
+
+
+def ring_area(ring: list) -> float:
+    """The area of an open ring (the shoelace formula), positive when it runs anticlockwise."""
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, [*ring[1:], *ring[:1]])) / 2
+
+
+def is_rectilinear(ring: list) -> bool:
+    """Whether every edge of an open ring is horizontal or vertical."""
+    return all(a[0] == b[0] or a[1] == b[1] for a, b in zip(ring, [*ring[1:], *ring[:1]]))
+
+
+def tiles_cover(rings: list, box: Box) -> bool:
+    """Whether the open rings `rings`, each simple and rectilinear (is_rectilinear), tile `box` (x0, y0, x1, y1)
+    exactly: every point of the box lies in exactly one ring, and no ring reaches outside it. Exact, with no tolerance:
+    the plane is cut into cells by every vertex's x and y and the box's edges, and each ring's winding number is
+    counted cell by cell, so a gap or an overlap of any size fails."""
+    x0, y0, x1, y1 = box
+    xs = sorted({x0, x1, *(p[0] for r in rings for p in r)})
+    ys = sorted({y0, y1, *(p[1] for r in rings for p in r)})
+    col, row = {x: i for i, x in enumerate(xs)}, {y: j for j, y in enumerate(ys)}
+    count = [[0] * (len(xs) - 1) for _ in ys[1:]]
+    for ring in rings:
+        turn = 1 if ring_area(ring) > 0 else -1
+        steps: dict[int, dict[int, int]] = {}         # row -> column -> change of the winding number there
+        for (ax, ay), (bx, by) in zip(ring, [*ring[1:], *ring[:1]]):
+            if ay == by:
+                continue
+            step = turn if by < ay else -turn           # anticlockwise, a downward edge has the inside on its east
+            for j in range(row[min(ay, by)], row[max(ay, by)]):
+                at = steps.setdefault(j, {})
+                at[col[ax]] = at.get(col[ax], 0) + step
+        for j, at in steps.items():
+            winding, cols = 0, sorted(at)
+            for i, end in zip(cols, [*cols[1:], len(xs) - 1]):
+                winding += at[i]
+                if winding not in (0, 1):
+                    return False
+                for c in range(i, end):
+                    count[j][c] += winding
+    inside_x, inside_y = range(col[x0], col[x1]), range(row[y0], row[y1])
+    return all(n == (j in inside_y and i in inside_x) for j, cells in enumerate(count) for i, n in enumerate(cells))
+
+
 def ia_grid_subset(areas: list, entries: list, box: Box) -> tuple[list, list]:
     """The part of a map's AI grid (read_ia_grid's areas and entries) under a rectangular playable zone `box`
-    (x0, y0, x1, y1): the areas whose tile lies inside it, and the path-cache entries between two of them, in their
-    order. These are the ia_zone_graph and path_cache_graph inputs of a playable zone smaller than the map
-    (gates.check_grid_subset holds the cut to the tile-aligned convention, and the kept grid to stock's rule)."""
-    x0, y0, x1, y1 = box
-    kept = [a for a in areas if x0 <= area_bbox(a)[0] and area_bbox(a)[2] <= x1
-            and y0 <= area_bbox(a)[1] and area_bbox(a)[3] <= y1]
+    (x0, y0, x1, y1): the areas whose tile, its own polygon, lies inside it (every vertex does, which is its bbox
+    lying inside it), and the path-cache entries between two of them, in their order. These are the ia_zone_graph and
+    path_cache_graph inputs of a playable zone smaller than the map (gates.check_grid_subset holds the cut to the
+    tile-aligned convention, and the kept grid to stock's rule)."""
+    kept = [a for a, b in zip(areas, map(area_bbox, areas)) if box_within(b, box)]
     names = {area_name(a) for a in kept}
     return kept, [e for e in entries if e[1] in names and e[2] in names]

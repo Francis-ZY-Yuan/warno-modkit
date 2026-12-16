@@ -1,0 +1,825 @@
+{
+  "format": 1,
+  "identity": {
+    "name": "Operation Open Door",
+    "scenario": "challenge_OperationOpenDoor",
+    "mod_folder": "OpenDoor",
+    "prefix": "od",
+    "namespace": "warno-opendoor",
+    "menu_order": 1001
+  },
+  "map": {
+    "stock": "Geisa",
+    "cut": null
+  },
+  "points": [],
+  "zones": [],
+  "forces": {
+    "player": [],
+    "enemy": []
+  },
+  "deck": [],
+  "arrivals": [],
+  "flow": {
+    "recipe": "hold",
+    "params": {},
+    "beats": []
+  },
+  "texts": {},
+  "brief": {
+    "intent": "NATO learns that a major Soviet armoured push is coming down one axis. NATO fakes weakness, falls back, lets the spearhead in, and then encircles it. The fun is a gamble the player makes: give ground convincingly enough that the Soviets commit, hold the far end of the trap while they pile in, then choose the moment to spring it. Spring it early and the anvil is safe, but the catch is small; wait and the catch is bigger, but the anvil may break.",
+    "goals": [
+      "The trap is the player's doing: when to yield, how long to hold, when to spring it.",
+      "Big, readable armour set pieces: the first-echelon assault, the T-80 flood into the sack, the hammer reveal, the fight at the necks.",
+      "It installs from a plain Workshop subscription and stays scenario-only.",
+      "Replayable: three difficulties.",
+      "Every text in English and Simplified Chinese."
+    ],
+    "non_goals": [
+      "Multiplayer or co-op, playing as the Pact, new units, models, terrain or AI strategies, Army General, other languages, voice acting."
+    ],
+    "anti_goals": [
+      "A shooting gallery: waves come on several lanes and threaten the anvil for real.",
+      "A trap that springs itself: the player, not a timer, does the clever parts.",
+      "Unreadable failure: every rule that changes the outcome is announced in a dialog when it fires.",
+      "Bonus objectives that only add points: each bonus changes the battle that follows.",
+      "A Gameplay mod: Open Door ships none of the Gameplay files."
+    ],
+    "risks": [
+      "No precedent: no Workshop item has shipped an Operation before.",
+      "Game updates can silently break a scenario mod: rebuild and re-check after each one.",
+      "A big map plus big waves: the frame rate is untested at the full design's scale.",
+      "Translation: a wrong military term reads badly to Chinese players.",
+      "Gameplay-mod users must disable those mods by hand; other mods' unit changes could break the scripted spawns."
+    ]
+  },
+  "phases": [
+    {
+      "id": "0",
+      "name": "Briefing",
+      "time": "0:00",
+      "summary": "Corps has the counter-stroke's axis and timing, and gives up the salient as if spent: \"We open the door.\"",
+      "ends_when": "the dialog is done",
+      "deadline": "the dialog",
+      "details": []
+    },
+    {
+      "id": "1",
+      "name": "The Screen",
+      "time": "deploy + 0-12",
+      "summary": "Deploy the rearguard on PL BLUE, the SHOULDER force, the forest screen and the anvil force. At H+1 the first echelon attacks on three lanes. Bleed it, then fall back toward the anvil.",
+      "ends_when": "PL BLUE is in Soviet hands",
+      "deadline": "H+12: the main body is released anyway",
+      "details": []
+    },
+    {
+      "id": "2",
+      "name": "The Sack",
+      "time": "~12-28",
+      "summary": "The rearguard's stand at PL GREEN, then the break for the anvil. The forward detachment floods down the passage and the defile and out across the kill zone. The jaws stay hidden.",
+      "ends_when": "the player springs the trap",
+      "deadline": "H+30, or the anvil contested: Corps springs it",
+      "details": []
+    },
+    {
+      "id": "3",
+      "name": "Close the Door",
+      "time": "~25-35",
+      "summary": "The codeword. The north jaw (an M1A1HA company team) swings south from RESERVE N; the south jaw (a Leopard 2A4 company) drives out of HIDE S to the defile. Seal NECK MID and NECK S.",
+      "ends_when": "both necks are sealed",
+      "deadline": "spring + 25 min: Corps ends the battle",
+      "details": []
+    },
+    {
+      "id": "4",
+      "name": "The Cauldron",
+      "time": "~35-55",
+      "summary": "The pocket is sealed and reduced until it surrenders.",
+      "ends_when": "the pocket surrenders",
+      "deadline": "seal + 15 min",
+      "details": []
+    }
+  ],
+  "start_phase": "1",
+  "objectives": [
+    {
+      "id": "P1",
+      "text": "SELL THE RETREAT: fight on PL BLUE, then give it up by H+12",
+      "counter": "a countdown",
+      "fails_when": "still held at H+12: the main body is released anyway",
+      "phases": [
+        "1"
+      ]
+    },
+    {
+      "id": "P2",
+      "text": "HOLD THE ANVIL: at all costs",
+      "counter": "",
+      "fails_when": "the anvil lost, the rear exit reached, or the whole force lost: defeat",
+      "phases": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ]
+    },
+    {
+      "id": "P4",
+      "text": "LET THEM IN: Soviet vehicles in the sack",
+      "counter": "%1 / %2",
+      "fails_when": "none; Corps springs it at the deadline",
+      "phases": [
+        "2"
+      ]
+    },
+    {
+      "id": "P5",
+      "text": "SHUT THE DOOR: seal NECK MID and NECK S (one row per neck)",
+      "counter": "",
+      "fails_when": "none; it stays open until done",
+      "phases": [
+        "3"
+      ]
+    },
+    {
+      "id": "P6",
+      "text": "REDUCE THE POCKET: Soviet vehicles left in the pocket",
+      "counter": "vehicles left",
+      "fails_when": "",
+      "phases": [
+        "4"
+      ]
+    },
+    {
+      "id": "B1",
+      "text": "MAKE THEM PAY (bonus): destroy first-echelon units before PL BLUE falls",
+      "counter": "%1 / %2",
+      "fails_when": "",
+      "phases": [
+        "1"
+      ]
+    },
+    {
+      "id": "B6",
+      "text": "MAKE A STAND AT PL GREEN (bonus): hold a neck village with Soviets at its approach",
+      "counter": "%1 / %2 s",
+      "fails_when": "",
+      "phases": [
+        "2"
+      ]
+    }
+  ],
+  "endings": [
+    {
+      "id": "total",
+      "kind": "win",
+      "grade": "Total victory",
+      "text": "",
+      "when": "catch at least 70 % and both necks sealed"
+    },
+    {
+      "id": "major",
+      "kind": "win",
+      "grade": "Major victory",
+      "text": "",
+      "when": "catch at least 40 %"
+    },
+    {
+      "id": "minor",
+      "kind": "win",
+      "grade": "Minor victory",
+      "text": "",
+      "when": "otherwise; it shows the major screen, with its own dialog"
+    },
+    {
+      "id": "backstop",
+      "kind": "win",
+      "grade": "Corps ends the battle",
+      "text": "",
+      "when": "25 min after the spring with the necks not sealed; the major screen"
+    },
+    {
+      "id": "anvil",
+      "kind": "loss",
+      "grade": "Defeat",
+      "text": "",
+      "when": "Soviet units hold an anvil zone for 30 s"
+    },
+    {
+      "id": "breakthrough",
+      "kind": "loss",
+      "grade": "Defeat",
+      "text": "",
+      "when": "six Soviet vehicles reach the rear exit: the breakthrough succeeds"
+    },
+    {
+      "id": "wiped",
+      "kind": "loss",
+      "grade": "Defeat",
+      "text": "",
+      "when": "the player's whole force is destroyed"
+    }
+  ],
+  "difficulty": [
+    {
+      "name": "Easy",
+      "text": "B1: 28 % of the first echelon; S_min 15; PL GREEN stand 1:30; surrender at 45 %"
+    },
+    {
+      "name": "Medium",
+      "text": "B1: 42 %; S_min 20; PL GREEN stand 2:00; surrender at 35 %"
+    },
+    {
+      "name": "Hard",
+      "text": "B1: 55 %; S_min 24; PL GREEN stand 2:30; surrender at 25 %"
+    }
+  ],
+  "economy": {
+    "text": "",
+    "numbers": []
+  },
+  "styles": {
+    "player": "#4e92e3",
+    "enemy": "#e2543e",
+    "fires": "#e9a53b"
+  },
+  "marks": [
+    {
+      "id": "town-ne",
+      "kind": "label",
+      "at": [
+        612,
+        214
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "TOWN NE",
+      "text_at": null,
+      "title": "",
+      "phases": [],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": null
+    },
+    {
+      "id": "village-e",
+      "kind": "label",
+      "at": [
+        640,
+        458
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "VILLAGE E",
+      "text_at": null,
+      "title": "",
+      "phases": [],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": null
+    },
+    {
+      "id": "town-se",
+      "kind": "label",
+      "at": [
+        600,
+        572
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "TOWN SE",
+      "text_at": null,
+      "title": "",
+      "phases": [],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": null
+    },
+    {
+      "id": "pl-blue",
+      "kind": "label",
+      "at": [
+        700,
+        140
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "PL BLUE",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "0",
+        "1"
+      ],
+      "size": "large",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": null
+    },
+    {
+      "id": "rearguard",
+      "kind": "units",
+      "at": [
+        700,
+        475
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "rearguard",
+      "text_at": [
+        640,
+        500
+      ],
+      "title": "The rearguard fights on PL BLUE, then gives it up by H+12.",
+      "phases": [
+        "0",
+        "1"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 3,
+      "dashed": false,
+      "unit": null,
+      "symbol": "mechanized",
+      "side": "player"
+    },
+    {
+      "id": "shoulder",
+      "kind": "units",
+      "at": [
+        520,
+        281
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "SHOULDER",
+      "text_at": null,
+      "title": "It holds the north road, which keeps RESERVE N hidden.",
+      "phases": [
+        "0",
+        "1",
+        "2"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 2,
+      "dashed": false,
+      "unit": null,
+      "symbol": "armor",
+      "side": "player"
+    },
+    {
+      "id": "anvil",
+      "kind": "units",
+      "at": [
+        138,
+        480
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "the anvil",
+      "text_at": [
+        150,
+        520
+      ],
+      "title": "A tank company team holds the far end of the trap: at all costs.",
+      "phases": [],
+      "size": "small",
+      "r": null,
+      "count": 3,
+      "dashed": false,
+      "unit": null,
+      "symbol": "armor",
+      "side": "player"
+    },
+    {
+      "id": "anvil-line",
+      "kind": "arrow",
+      "at": [
+        200,
+        298
+      ],
+      "style": "",
+      "via": [
+        [
+          118,
+          318
+        ],
+        [
+          138,
+          480
+        ],
+        [
+          116,
+          655
+        ]
+      ],
+      "to": [
+        98,
+        792
+      ],
+      "text": "anvil",
+      "text_at": [
+        60,
+        560
+      ],
+      "title": "The anvil's line, ANVIL N to ANVIL S.",
+      "phases": [],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": true,
+      "unit": null,
+      "symbol": null,
+      "side": "player"
+    },
+    {
+      "id": "echelon-n",
+      "kind": "arrow",
+      "at": [
+        760,
+        250
+      ],
+      "style": "",
+      "via": [],
+      "to": [
+        670,
+        236
+      ],
+      "text": "",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "1"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    },
+    {
+      "id": "echelon-c",
+      "kind": "arrow",
+      "at": [
+        760,
+        480
+      ],
+      "style": "",
+      "via": [],
+      "to": [
+        712,
+        476
+      ],
+      "text": "first echelon",
+      "text_at": [
+        690,
+        520
+      ],
+      "title": "A worn motor rifle battalion with a tank company, on three lanes.",
+      "phases": [
+        "1"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    },
+    {
+      "id": "echelon-s",
+      "kind": "arrow",
+      "at": [
+        760,
+        600
+      ],
+      "style": "",
+      "via": [],
+      "to": [
+        657,
+        592
+      ],
+      "text": "",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "1"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    },
+    {
+      "id": "sack-mid",
+      "kind": "arrow",
+      "at": [
+        700,
+        475
+      ],
+      "style": "",
+      "via": [
+        [
+          395,
+          402
+        ]
+      ],
+      "to": [
+        250,
+        420
+      ],
+      "text": "forward detachment",
+      "text_at": [
+        420,
+        450
+      ],
+      "title": "The lead division's forward detachment floods down the passage and the defile.",
+      "phases": [
+        "2"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    },
+    {
+      "id": "sack-s",
+      "kind": "arrow",
+      "at": [
+        645,
+        590
+      ],
+      "style": "",
+      "via": [
+        [
+          468,
+          600
+        ]
+      ],
+      "to": [
+        250,
+        560
+      ],
+      "text": "",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "2"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    },
+    {
+      "id": "reserve-n",
+      "kind": "units",
+      "at": [
+        352,
+        270
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "RESERVE N",
+      "text_at": null,
+      "title": "The north jaw: an M1A1HA company team, hidden until the spring.",
+      "phases": [
+        "2",
+        "3"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 2,
+      "dashed": false,
+      "unit": null,
+      "symbol": "armor",
+      "side": "player"
+    },
+    {
+      "id": "hide-s",
+      "kind": "units",
+      "at": [
+        522,
+        740
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "HIDE S",
+      "text_at": null,
+      "title": "The south jaw: a Leopard 2A4 company, hidden in the southern forest.",
+      "phases": [
+        "2",
+        "3"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 2,
+      "dashed": false,
+      "unit": null,
+      "symbol": "armor",
+      "side": "player"
+    },
+    {
+      "id": "jaw-n",
+      "kind": "arrow",
+      "at": [
+        352,
+        270
+      ],
+      "style": "",
+      "via": [],
+      "to": [
+        395,
+        402
+      ],
+      "text": "north jaw",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "3"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "player"
+    },
+    {
+      "id": "jaw-s",
+      "kind": "arrow",
+      "at": [
+        522,
+        740
+      ],
+      "style": "",
+      "via": [],
+      "to": [
+        468,
+        600
+      ],
+      "text": "south jaw",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "3"
+      ],
+      "size": "small",
+      "r": null,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "player"
+    },
+    {
+      "id": "neck-mid",
+      "kind": "ring",
+      "at": [
+        395,
+        402
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "NECK MID",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "3",
+        "4"
+      ],
+      "size": "small",
+      "r": 28,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "player"
+    },
+    {
+      "id": "neck-s",
+      "kind": "ring",
+      "at": [
+        468,
+        600
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "NECK S",
+      "text_at": null,
+      "title": "",
+      "phases": [
+        "3",
+        "4"
+      ],
+      "size": "small",
+      "r": 28,
+      "count": 1,
+      "dashed": false,
+      "unit": null,
+      "symbol": null,
+      "side": "player"
+    },
+    {
+      "id": "pocket",
+      "kind": "ring",
+      "at": [
+        300,
+        490
+      ],
+      "style": "",
+      "via": [],
+      "to": null,
+      "text": "the pocket",
+      "text_at": null,
+      "title": "Sealed and reduced until it surrenders.",
+      "phases": [
+        "4"
+      ],
+      "size": "small",
+      "r": 110,
+      "count": 1,
+      "dashed": true,
+      "unit": null,
+      "symbol": null,
+      "side": "enemy"
+    }
+  ],
+  "page": {
+    "eyebrow": "WARNO Operation · NATO vs a Soviet AI · Geisa · stock units only",
+    "chips": [
+      [
+        "Map",
+        "Geisa"
+      ],
+      [
+        "Side",
+        "NATO"
+      ],
+      [
+        "Length",
+        "45-60 min"
+      ],
+      [
+        "Difficulty",
+        "Easy / Medium / Hard"
+      ]
+    ],
+    "footer": [
+      "Source: components/ops/examples/open-door/docs/design.md and operation.json in warno-modkit."
+    ],
+    "sides": {
+      "player": "player",
+      "enemy": "enemy"
+    },
+    "map": {},
+    "stock_zones": false,
+    "sections": []
+  },
+  "implementation": {
+    "kind": "code",
+    "package": "opendoor",
+    "content": "op"
+  },
+  "game_build": null
+}

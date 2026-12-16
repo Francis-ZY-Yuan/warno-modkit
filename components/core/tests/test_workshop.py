@@ -178,6 +178,18 @@ class Validate(Env):
     def test_a_good_item_has_no_problems(self):
         self.assertEqual(workshop.validate(self.item()), [])
 
+    def test_each_problem_has_a_stable_id(self):
+        """A reader that translates the lines goes by the id and the values; the line is the id's text, filled."""
+        item = self.item(id=0, title="", template="{{ x }}", vars=["changes", "repo"])
+        found = workshop.problems(item)
+        self.assertEqual([p.id for p in found], ["id-not-workshop", "title-empty", "description-not-placeholder",
+                                                 "vars-built-in", "vars-unused"])
+        self.assertEqual([p.message for p in found], workshop.validate(item))
+        self.assertEqual([p.field for p in found], ["id", "title", "description", "vars", "vars"])
+        self.assertEqual(found[2].values, {"text": "{{ x }}", "example": "{{name}}"})
+        for id_, text in workshop.PROBLEMS.items():
+            self.assertNotRegex(text, r"\{\{|\}\}", id_)    # a quoted placeholder comes as a value
+
     def test_id(self):
         self.assertEqual(workshop.validate(self.item(id=1)), [])
         self.assertIn("id: 0 is not a Workshop item ID", workshop.validate(self.item(id=0)))
