@@ -73,9 +73,9 @@ from modkit.ops.units import (
     unit_database,
 )
 from modkit.ops.zones import (
-    area_bbox, as_f32, camera_paths_graph, heading, ia_grid, ia_grid_subset, ia_zone_graph, path_cache_graph,
-    playable_zone_graph, point_in_polygon, polygon_centroid, read_ia_grid, read_playable_polygon, read_zone_areas,
-    zone_areas_graph,
+    area_bbox, area_name, area_ring, as_f32, box_within, camera_paths_graph, heading, ia_grid, ia_grid_subset, ia_zone_graph,
+    is_rectilinear, path_cache_graph, playable_zone_graph, point_in_polygon, polygon_centroid, read_ia_grid,
+    read_playable_polygon, read_zone_areas, tiles_cover, zone_areas_graph,
 )
 
 if TYPE_CHECKING:
@@ -207,16 +207,20 @@ def check_grid(areas: list, entries: list, box: Box, *,
     `box` on every side), and the path cache holds every unordered pair of the tiles once per navigation graph, and
     nothing else. Every stock challenge and Kreide layout with a playable zone passes (test_gates_stock); a whole-map
     grid under a smaller zone, which crashed a game while loading, does not. Returns (tiles, path costs)."""
-    check(bool(areas), f"playable zone {box}: the AI grid has no tiles")
-    extent = _grid_extent(areas)
-    off = max(abs(e - b) for e, b in zip(extent, box))
-    check(off <= tolerance, f"playable zone {box}: the AI grid spans {extent}, {off:,.0f} world off on one side "
-                            f"(at most {tolerance:,.0f})")
+    _check_span(areas, box, tolerance)
     graphs = Counter(None if e[0] is None else e[0].v for e in entries)
     pairs = {(None if e[0] is None else e[0].v, *sorted(e[1:3])) for e in entries}
     check(len(pairs) == len(entries) and all(n == len(areas) * (len(areas) - 1) // 2 for n in graphs.values()),
           f"path cache: {dict(graphs)} entries per NavGraph for {len(areas)} tiles, want every unordered pair once")
     return len(areas), len(entries)
+
+
+def _check_span(areas: list, box: Box, tolerance: float) -> None:
+    check(bool(areas), f"playable zone {box}: the AI grid has no tiles")
+    extent = _grid_extent(areas)
+    off = max(abs(e - b) for e, b in zip(extent, box))
+    check(off <= tolerance, f"playable zone {box}: the AI grid spans {extent}, {off:,.0f} world off on one side "
+                            f"(at most {tolerance:,.0f})")
 
 
 def check_grid_subset(areas: list, entries: list, box: Box, *,
@@ -225,36 +229,46 @@ def check_grid_subset(areas: list, entries: list, box: Box, *,
     zone `box` (x0, y0, x1, y1): zones.ia_grid_subset keeps the tiles inside it and their path costs. The cut is the
     generators' convention, not stock's (most stock challenges put their playable zone's edges off the tile edges, or
     their tiles overlap or overrun it; test_gates_stock pins which): each edge of `box` is an edge of the grid's tiles,
-    and the kept tiles cover `box` exactly. The kept grid must then keep stock's rule with no tolerance (check_grid).
-    Returns (tiles, path costs) kept.
+    and the kept tiles cover `box` exactly (check_grid_cut). The kept grid must then keep stock's rule with no tolerance
+    (check_grid). Returns (tiles, path costs) kept.
+
+    The cover is measured on each tile's own polygon (zones.area_ring), not its bbox: some stock tiles are L shapes
+    and steps whose bboxes overlap their neighbours'. It is exact (zones.tiles_cover): a gap or an overlap of any size
+    fails, and so does a tile with an edge neither horizontal nor vertical, which the cover does not measure.
 
     `seam` is for a grid whose own tiles do not quite meet (StockMap.grid_seam: Twin Cities' small layout leaves gaps
-    and overlaps of 320 world, 1/8 minimap px, between neighbours): tile edges that lie a chain of steps of at most
-    `seam` apart count as one edge (seam_edges), and the tiles so moved must cover `box` exactly with no two
-    overlapping; check_grid then allows `seam`. The edges of `box` itself stay exact tile edges. 0 (the default) is the
-    exact rule above."""
+    and overlaps of 320 world, 1/8 minimap px, between neighbours): the tiles' vertex coordinates that lie a chain of
+    steps of at most `seam` apart count as one (seam_edges), and the tiles so moved must cover `box` exactly with no
+    two overlapping; check_grid then allows `seam`. The edges of `box` itself stay exact tile edges. 0 (the default)
+    is the exact rule above."""
+    check_grid_cut(areas, box, seam=seam)
+    kept, costs = ia_grid_subset(areas, entries, box)
+    return check_grid(kept, costs, box, tolerance=seam)
+
+
+def check_grid_cut(areas: list, box: Box, *, seam: float = 0.0) -> list:
+    """check_grid_subset's rule on the tiles alone, without the path cache: `box`'s edges are tile edges, the tiles
+    inside it cover it exactly by their own polygons (seams of up to `seam` aside), and they span it to within `seam`.
+    Returns the tiles kept. Once the map's whole path cache keeps stock's rule, a box that passes this passes
+    check_grid_subset: the kept tiles' path costs are every pair of them once per navigation graph."""
     x0, y0, x1, y1 = box
-    edges_x = {e for a in areas for e in area_bbox(a)[0::2]}
-    edges_y = {e for a in areas for e in area_bbox(a)[1::2]}
+    boxes = [area_bbox(a) for a in areas]
+    edges_x, edges_y = {e for b in boxes for e in b[0::2]}, {e for b in boxes for e in b[1::2]}
     check({x0, x1} <= edges_x and {y0, y1} <= edges_y,
           f"playable zone {box}: its edges are not edges of the AI grid's tiles")
-    kept, costs = ia_grid_subset(areas, entries, box)
-    if not seam:
-        covered = sum((b[2] - b[0]) * (b[3] - b[1]) for b in map(area_bbox, kept))
-        check(covered == (x1 - x0) * (y1 - y0),
-              f"playable zone {box}: the {len(kept)} AI tiles inside it do not cover it exactly")
-        return check_grid(kept, costs, box, tolerance=0.0)
-    boxes = [area_bbox(a) for a in kept]
-    sx = seam_edges([e for b in boxes for e in b[0::2]], (x0, x1), seam)
-    sy = seam_edges([e for b in boxes for e in b[1::2]], (y0, y1), seam)
-    tiles = [(sx[b[0]], sy[b[1]], sx[b[2]], sy[b[3]]) for b in boxes]
-    covered = sum((t[2] - t[0]) * (t[3] - t[1]) for t in tiles)
-    overlap = any(min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
-                  for i, a in enumerate(tiles) for b in tiles[i + 1:])
-    check(covered == (x1 - x0) * (y1 - y0) and not overlap,
-          f"playable zone {box}: the {len(kept)} AI tiles inside it do not cover it exactly (seams of up to "
-          f"{seam:,.0f} world aside)")
-    return check_grid(kept, costs, box, tolerance=seam)
+    kept = [a for a, b in zip(areas, boxes) if box_within(b, box)]   # zones.ia_grid_subset's tiles
+    rings = [area_ring(a) for a in kept]
+    sx = seam_edges([p[0] for r in rings for p in r], (x0, x1), seam)
+    sy = seam_edges([p[1] for r in rings for p in r], (y0, y1), seam)
+    tiles = [[(sx[x], sy[y]) for x, y in r] for r in rings]
+    aside = f" (seams of up to {seam:,.0f} world aside)" if seam else ""
+    slanted = [area_name(a) for a, t in zip(kept, tiles) if not is_rectilinear(t)]
+    check(not slanted, f"playable zone {box}: AI tiles inside it have an edge neither horizontal nor vertical{aside}, "
+                       f"which the exact cover does not measure: {', '.join(slanted)}")
+    check(tiles_cover(tiles, box),
+          f"playable zone {box}: the {len(kept)} AI tiles inside it do not cover it exactly{aside}")
+    _check_span(kept, box, seam)
+    return kept
 
 
 def seam_edges(values: Iterable[float], fixed: Iterable[float], seam: float) -> dict[float, float]:

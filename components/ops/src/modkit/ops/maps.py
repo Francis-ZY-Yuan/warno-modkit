@@ -92,8 +92,9 @@ class StockMap:
     minimap_px: tuple[int, int]        # the minimap's size in pixels (width, height)
     world_per_px: float                # world units per minimap pixel, both axes
     west_arrivals: tuple[LdItem, ...] = ()   # its player entries on the west edge, each named by its name's suffix
-    # The widest gap or overlap between neighbouring tiles of the layout's AI grid, in world units: a cut of it
-    # (Cut) holds its tiles to gates.check_grid_subset with this seam. 0: not measured (an op ships the grid whole).
+    # The widest gap or overlap between neighbouring tiles of the layout's AI grid, in world units, as the widest
+    # step between two of its tiles' vertex coordinates on one axis that stand for one edge: a cut of it (Cut) holds
+    # its tiles to gates.check_grid_subset with this seam. 0: the tiles meet exactly.
     grid_seam: float = 0.0
 
     # ------------------------------------------------------------------ frame
@@ -147,6 +148,13 @@ class StockMap:
 # scenario's alliance-0 reinforcement locations and aerial corridors (LevelDesign P0_AutoName_4, _7, _22, _23:
 # position, rotation, start and end verbatim). The game gives a corridor the side of the deployment or command zone
 # its End lies in, so an op that copies them needs a player zone over the Ends (gates.check_arrivals).
+# grid_seam: the layout's 294 AI tiles jitter about their edges: their vertices have 198 distinct x and 113 distinct
+# y, and the steps between neighbouring values fall in two groups, at most 310 world (0.12 px) and at least 14,554
+# (5.7 px, against tiles 60,941 world a side and up). 310 is the widest jitter step: on x, a notch of
+# IAStratZoneInfos_267 at 1,782,467 (269 on y). At 310 the widest chain of values that count as one edge spans 888
+# world (32 values from x 1,781,579 to 1,782,467; 471 on y, 3 values), 14,554 from the next value, and every tile
+# is rectilinear on the merged edges; at 309, IAStratZoneInfos_267 is not. An op that ships the grid whole does not
+# use it.
 GEISA = StockMap(
     name="_4x3_geisa",
     env_settings="Geisa",
@@ -156,6 +164,7 @@ GEISA = StockMap(
     ground_z=49428.48828125,
     minimap_px=(768, 1024),
     world_per_px=WORLD_PER_MINIMAP_PX,
+    grid_seam=310.0,
     west_arrivals=(
         LdItem("ReinforcementLocations", "_RL_W1", 40255.0, 965286.0, "ReinforcementLocation", rotation=0.14081824,
                start=Point(13809.0, 961541.0), end=Point(66701.0, 969031.0)),
@@ -257,7 +266,8 @@ class Cut:
         """box_px in world units, each edge moved onto the nearest edge of the layout's tiles on its axis (`areas`: the
         layout's grid's, read when None). An edge with no tile edge within SNAP_PX fails."""
         areas = self.map.ia_grid()[0] if areas is None else areas
-        edges = ({e for a in areas for e in area_bbox(a)[0::2]}, {e for a in areas for e in area_bbox(a)[1::2]})
+        boxes = [area_bbox(a) for a in areas]
+        edges = ({e for b in boxes for e in b[0::2]}, {e for b in boxes for e in b[1::2]})
         wpp, out = self.map.world_per_px, []
         for k, (v, side) in enumerate(zip(self.box_px, ("x0", "y0", "x1", "y1"))):
             edge = min(edges[k % 2], key=lambda e: (abs(e - v * wpp), e))

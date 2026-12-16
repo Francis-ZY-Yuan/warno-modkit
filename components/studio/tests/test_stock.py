@@ -14,8 +14,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from modkit.core import edat, gamebuild, paths
+from modkit.core.models import Box
 from modkit.ops import LIST_DICS
-from modkit.ops.maps import GEISA, TWIN_CITIES
+from modkit.ops import gates
+from modkit.ops.maps import GEISA, TWIN_CITIES, Cut
 from modkit.ops.operation import doc as opdoc, symbols
 from modkit.studio import routes_stock, stock
 
@@ -161,6 +163,21 @@ class WithStock(unittest.TestCase):
         self.assertTrue(all(abs(a - b) < 0.5 for a, b in zip(near, (0, 146, 216, 524))), near)
         with self.assertRaises(KeyError):
             stock.cuts("Atlantis")
+
+    @DETAILS
+    @TWIN
+    def test_cuts_measure_the_tiles_by_their_polygons(self):
+        """The tiles cover a cut by their own polygons, not their bounding boxes, so both maps have more cuts than the
+        bounding boxes allowed (762 and 527), the largest now the whole layout; every one passes the build's rule."""
+        for map_id, before, largest in (("TwinCities", 762, [0.0, 145.6027, 432.125, 768.0]),
+                                        ("Geisa", 527, [0.0426, 0.0637, 767.9184, 1023.8387])):
+            with self.subTest(map=map_id):
+                on, boxes = opdoc.stock_maps()[map_id], stock.cuts(map_id)
+                self.assertGreater(len(boxes), before)
+                self.assertEqual(boxes[0], largest)
+                areas, entries = on.ia_grid()
+                for px in boxes:
+                    gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
 
 
 class NewestArchive(unittest.TestCase):

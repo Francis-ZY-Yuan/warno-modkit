@@ -22,9 +22,9 @@ from modkit.core.models import Box
 from modkit.ops import LIST_DICS, gates
 from modkit.ops import units as unitdb
 from modkit.ops.graph import decode
-from modkit.ops.maps import Cut, StockMap
+from modkit.ops.maps import StockMap
 from modkit.ops.profile import extracted
-from modkit.ops.zones import area_bbox
+from modkit.ops.zones import area_bbox, area_ring, ring_area
 from modkit.ops.operation import symbols
 from modkit.ops.operation.doc import stock_maps
 from modkit.ops.operation.setup import setup_problem
@@ -85,9 +85,10 @@ def maps() -> list[dict]:
 
 def cuts(map_id: str) -> list[list[float]]:
     """Every box a document may cut the map to, ``[x0, y0, x1, y1]`` in minimap px, the largest first. A cut's edges lie
-    on edges of the map's AI tiles, and the tiles inside it cover it exactly [[ai-grid-tiles-playable-zone]]: few boxes
-    do, so an editor moves a dragged box onto the nearest of these (``nearest_cut``). Raises KeyError for an unknown
-    map, ``paths.NotConfigured`` or OSError when the extraction lacks it."""
+    on edges of the map's AI tiles, and the tiles inside it, by their own polygons, cover it exactly
+    [[ai-grid-tiles-playable-zone]]: few boxes do, so an editor moves a dragged box onto the nearest of these
+    (``nearest_cut``). Raises KeyError for an unknown map, ``paths.NotConfigured`` or OSError when the extraction lacks
+    it."""
     return [list(box) for box in _cuts(stock_maps()[map_id])]
 
 
@@ -95,32 +96,42 @@ def cuts(map_id: str) -> list[list[float]]:
 def _cuts(on: StockMap) -> tuple[tuple[float, float, float, float], ...]:
     areas, entries = on.ia_grid()
     boxes = [area_bbox(a) for a in areas]
-    xs = gates.seam_edges([e for b in boxes for e in b[0::2]], (), on.grid_seam)
-    ys = gates.seam_edges([e for b in boxes for e in b[1::2]], (), on.grid_seam)
-    tiles = [(xs[b[0]], ys[b[1]], xs[b[2]], ys[b[3]]) for b in boxes]
+    try:   # the build's path-cache rule, on the whole grid once: a cut's path costs are then every pair of its tiles
+        gates.check_grid(areas, entries, Box(min(b[0] for b in boxes), min(b[1] for b in boxes),
+                                             max(b[2] for b in boxes), max(b[3] for b in boxes)), tolerance=0.0)
+    except CheckError:
+        return ()
+    rings = [area_ring(a) for a in areas]
+    xs = gates.seam_edges([p[0] for r in rings for p in r], (), on.grid_seam)
+    ys = gates.seam_edges([p[1] for r in rings for p in r], (), on.grid_seam)
+    shapes = [[(xs[x], ys[y]) for x, y in r] for r in rings]   # each tile's own polygon, its edges on the seams
+    tiles = [(min(p[0] for p in s), min(p[1] for p in s), max(p[0] for p in s), max(p[1] for p in s), ring_area(s))
+             for s in shapes]
     variants = [collections.defaultdict(set), collections.defaultdict(set)]   # the tiles' own edges one edge stands for
-    for axis, edges in enumerate((xs, ys)):
-        for own, edge in edges.items():
-            variants[axis][edge].add(own)
+    for b in boxes:                                     # a box's edges are edges of the tiles' bboxes (check_grid_cut)
+        for n, own in enumerate(b):
+            variants[n % 2][(xs, ys)[n % 2][own]].add(own)
     found = set()
-    for x0, y0, _, _ in tiles:                          # a box starts at a tile's corner and ends at another's
+    for x0, y0, _, _, _ in tiles:                       # a box starts at a tile's corner and ends at another's
         inner = [t for t in tiles if t[0] >= x0 and t[1] >= y0]
-        for _, _, x1, y1 in tiles:
+        for _, _, x1, y1, _ in tiles:
             if x1 <= x0 or y1 <= y0 or (x0, y0, x1, y1) in found:
                 continue
-            covered = sum((t[2] - t[0]) * (t[3] - t[1]) for t in inner if t[2] <= x1 and t[3] <= y1)
+            # The tiles inside must fill the box: their polygons' area is the box's (the check below finds a gap or
+            # an overlap whose areas cancel).
+            covered = sum(t[4] for t in inner if t[2] <= x1 and t[3] <= y1)
             if covered == (x1 - x0) * (y1 - y0):
                 found.add((x0, y0, x1, y1))
     out = []
     for box in found:
         # Across a seam the tiles' own edges differ a little, and only some choices of them hold every tile.
         for own in itertools.product(*(sorted(variants[n % 2][edge]) for n, edge in enumerate(box))):
-            px = tuple(round(v / on.world_per_px, 4) for v in own)   # finer than the 1 world unit between two edges
-            try:                                            # the build's own rule has the last word
-                gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
+            try:                                            # the build's own rule has the last word (check_grid_subset's
+                gates.check_grid_cut(areas, Box(*own), seam=on.grid_seam)   # but for the path cache, checked above)
             except CheckError:
                 continue
-            out.append(px)
+            # Finer than the 1 world unit between two edges: Cut(on, px).box() is `own` again.
+            out.append(tuple(round(v / on.world_per_px, 4) for v in own))
             break
     return tuple(sorted(out, key=lambda b: ((b[0] - b[2]) * (b[3] - b[1]), b)))
 

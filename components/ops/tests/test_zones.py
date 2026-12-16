@@ -19,7 +19,7 @@ from modkit.ops.models import Zone, ZoneArea
 from modkit.ops.zones import (
     area_bbox, area_name, as_f32, camera_paths_graph, heading, ia_grid, ia_grid_subset, ia_zone_graph, lerp,
     path_cache_graph, playable_zone_graph, point_in_polygon, polygon_centroid, read_ia_grid, read_playable_polygon,
-    read_zone_areas, rect_polygon, zone_areas_graph,
+    read_zone_areas, rect_polygon, ring_area, tiles_cover, zone_areas_graph,
 )
 from modkit.ops.items import mem_item
 
@@ -167,6 +167,24 @@ class StockTest(unittest.TestCase):
             self.assertEqual(tuple(a.center[:2]), as_f32(*polygon_centroid(list(a.polygon))))
 
 
+def tile(name: str, ring: list) -> tuple:
+    """One AI tile, as read_ia_grid gives it, with its own polygon `ring` (open, its vertices in order)."""
+    cx, cy = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+    return [Value(0x21, p) for p in [*ring, ring[0]]], Value(0x0B, (cx, cy, 0.0)), [("Name", Str(name))]
+
+
+def pairs(areas: list, graphs=(None, Value(0x02, 3))) -> list:
+    """Every unordered pair of `areas` once per navigation graph, as read_ia_grid gives the path cache."""
+    names = [area_name(a) for a in areas]
+    c, cost = Value(0x0B, (0.0, 0.0, 0.0)), f32(1.0)
+    return [(nav, a, b, c, c, cost) for nav in graphs for k, a in enumerate(names) for b in names[k + 1:]]
+
+
+# An L-shaped tile on the box (0, 0, 20, 20), and the square that completes it.
+L_TILE = [(0, 0), (20, 0), (20, 10), (10, 10), (10, 20), (0, 20)]
+L_REST = [(10, 10), (20, 10), (20, 20), (10, 20)]
+
+
 def grid(n: int = 3, size: float = 10.0, graphs=(None, Value(0x02, 3))):
     """An n x n AI grid of size-wide tiles from (0, 0), as read_ia_grid gives it: (areas, every unordered pair of
     tiles once per navigation graph)."""
@@ -231,6 +249,47 @@ class GridSubsetTest(unittest.TestCase):
         holed = [a for a in areas if area_name(a) != "Z0_1"]
         with self.assertRaisesRegex(CheckError, r"the 3 AI tiles inside it do not cover it exactly"):
             check_grid_subset(holed, entries, (0, 0, 20, 20))
+
+    def test_tiles_cover_it_by_their_own_polygons(self):
+        """An L-shaped tile and the square that completes it cover the box, though the L's bounding box is the whole
+        box; the same rings clockwise cover it too."""
+        areas = [tile("L", L_TILE), tile("R", L_REST)]
+        self.assertEqual(check_grid_subset(areas, pairs(areas), (0, 0, 20, 20)), (2, 2))
+        self.assertTrue(tiles_cover([L_TILE[::-1], L_REST[::-1]], (0, 0, 20, 20)))
+
+    def test_a_real_gap_fails(self):
+        """The L alone leaves its notch open (its bounding box would have covered the box)."""
+        areas = [tile("L", L_TILE)]
+        with self.assertRaisesRegex(CheckError, r"the 1 AI tiles inside it do not cover it exactly$"):
+            check_grid_subset(areas, pairs(areas), (0, 0, 20, 20))
+
+    def test_a_real_overlap_fails(self):
+        """A square across the L's notch covers as much as it leaves open: the areas sum to the box's, and the cover
+        still fails."""
+        square = [(5, 5), (15, 5), (15, 15), (5, 15)]
+        self.assertEqual(ring_area(L_TILE) + ring_area(square), 400)
+        areas = [tile("L", L_TILE), tile("S", square)]
+        with self.assertRaisesRegex(CheckError, r"the 2 AI tiles inside it do not cover it exactly$"):
+            check_grid_subset(areas, pairs(areas), (0, 0, 20, 20))
+
+    def test_tiles_meeting_at_a_seam_cover_it(self):
+        """The L's notch is 1 off the square's corner: covered at a seam of 1, not at 0; the box's own edges stay
+        exact tile edges."""
+        rest = [(10, 10), (20, 10), (20, 20), (11, 20), (11, 11), (10, 11)]
+        notched = [(0, 0), (20, 0), (20, 10), (10, 10), (10, 11), (11, 11), (11, 20), (0, 20)]
+        self.assertTrue(tiles_cover([notched, rest], (0, 0, 20, 20)))
+        shifted = [(0, 0), (20, 0), (20, 10), (11, 10), (11, 20), (0, 20)]
+        areas = [tile("L", shifted), tile("R", L_REST)]
+        with self.assertRaisesRegex(CheckError, r"do not cover it exactly$"):
+            check_grid_subset(areas, pairs(areas), (0, 0, 20, 20))
+        self.assertEqual(check_grid_subset(areas, pairs(areas), (0, 0, 20, 20), seam=1), (2, 2))
+
+    def test_a_slanted_tile_fails(self):
+        """A tile with an edge neither horizontal nor vertical is refused, by name, rather than measured."""
+        areas = [tile("A", [(0, 0), (20, 0), (0, 20)]), tile("B", [(20, 0), (20, 20), (0, 20)])]
+        with self.assertRaisesRegex(CheckError, r"an edge neither horizontal nor vertical, which the exact cover does "
+                                                r"not measure: A, B$"):
+            check_grid_subset(areas, pairs(areas), (0, 0, 20, 20))
 
     def test_a_path_cache_without_every_pair_once_fails(self):
         """The kept grid is held to stock's rule with no tolerance."""

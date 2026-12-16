@@ -34,8 +34,8 @@ from modkit.ops.profile import extracted
 from modkit.ops.rekey import TXN, def_path
 from modkit.ops.shapes import GRU_WORLD, Minimap
 from modkit.ops.zones import (
-    area_name, heading, ia_grid, ia_zone_graph, path_cache_graph, playable_zone_graph, point_in_polygon,
-    polygon_centroid, read_playable_polygon, read_zone_areas, rect_polygon, zone_areas_graph,
+    area_bbox, area_name, area_ring, heading, ia_grid, ia_zone_graph, path_cache_graph, playable_zone_graph,
+    point_in_polygon, polygon_centroid, read_playable_polygon, read_zone_areas, rect_polygon, zone_areas_graph,
 )
 
 TWIN_STRIKE = Path(__file__).resolve().parents[1] / "examples" / "twin-strike"
@@ -438,13 +438,24 @@ class TwinCitiesRecordTest(unittest.TestCase):
                          [TWIN_CITIES.env_settings + s for s in ("", "_Afternoon", "_Morning", "_Night", "_Noon")])
 
     def test_grid_seam(self):
-        """The layout's grid needs exactly its seam under cut A: at 319 world its tiles leave a gap."""
+        """The layout's grid needs exactly its seam under cut A: at 319 world IAStratZoneInfos_127 keeps an edge that
+        is neither horizontal nor vertical (its corners 320 world apart), which the exact cover does not measure."""
         areas, entries = TWIN_CITIES.ia_grid()
         self.assertEqual(gates.check_grid_subset(areas, entries, CUT_WORLD, seam=TWIN_CITIES.grid_seam), (40, 1560))
         for seam in (0.0, TWIN_CITIES.grid_seam - 1):
             with self.subTest(seam=seam):
-                with self.assertRaisesRegex(CheckError, "do not cover it exactly"):
+                with self.assertRaisesRegex(CheckError, "neither horizontal nor vertical.*: IAStratZoneInfos_127$"):
                     gates.check_grid_subset(areas, entries, CUT_WORLD, seam=seam)
+
+    def test_the_whole_layout_is_a_cut(self):
+        """The layout's whole playable zone is a cut at its seam: its tiles cover it by their own polygons (20 of the
+        127 have more than four corners, and their bounding boxes overrun it by 2%), with their 16,002 paths."""
+        areas, entries = TWIN_CITIES.ia_grid()
+        whole = (0.0, 372743.0, 1106240.0, 1966080.0)
+        self.assertEqual(gates.check_grid_subset(areas, entries, whole, seam=TWIN_CITIES.grid_seam), (127, 16002))
+        self.assertEqual(sum(len(area_ring(a)) > 4 for a in areas), 20)
+        self.assertGreater(sum((b[2] - b[0]) * (b[3] - b[1]) for b in map(area_bbox, areas)),
+                           1.01 * (whole[2] - whole[0]) * (whole[3] - whole[1]))
 
 
 @LAYOUT_DATA

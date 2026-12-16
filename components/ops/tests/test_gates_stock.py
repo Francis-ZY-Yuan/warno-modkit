@@ -640,6 +640,9 @@ class GridStock(unittest.TestCase):
                                                     (491520.0, "challenge_RunningTheGauntlet")))
 
     def test_only_some_stock_grids_are_tile_aligned_cuts(self):
+        """The cut is measured by the tiles' own polygons: Marauders' and RunningTheGauntlet's L-shaped tiles cover
+        their zones, and TheHydra's columns overlap by 902 world at x 1,547,098 and leave a 902-world gap at 1,794,778
+        (their bounding boxes' areas still sum to the zone's)."""
         aligned = []
         for name, areas, entries, box in self.grids():
             try:
@@ -647,8 +650,8 @@ class GridStock(unittest.TestCase):
                 aligned.append(name)
             except CheckError:
                 pass
-        self.assertEqual(aligned, ["challenge_DelayedRetribution", "challenge_GloryOrAttrition", "challenge_TheHydra",
-                                   *KREIDE_LAYOUTS])
+        self.assertEqual(aligned, ["challenge_DelayedRetribution", "challenge_GloryOrAttrition", "challenge_Marauders",
+                                   "challenge_RunningTheGauntlet", *KREIDE_LAYOUTS])
 
 
 @paths.skip_unless_extracted("scenarios")
