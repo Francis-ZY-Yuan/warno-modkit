@@ -43,24 +43,30 @@ export const placed = at => `x ${Math.round(at[0])}, y ${Math.round(at[1])}`;
 
 // ---- the playable area: the map's own, or a cut of it, which must be one of the boxes the map allows
 
-const allowed = new Map();   // map id: its boxes, the largest first; a promise while they are read
+const allowed = new Map();   // map id and layout: its boxes, the largest first; a promise while they are read
 
 export const stockMap = () => state.maps.find(m => m.id === state.doc.map.stock);
+// The document's layout of the map (map.layout; null: the map's first) and its playable ring.
+export const layoutKey = () => `${state.doc.map.stock} ${state.doc.map.layout ?? ''}`;
+export const playableRing = () => {
+  const map = stockMap(), layout = state.doc.map.layout;
+  return layout == null ? map?.playable : map?.layouts?.[layout];
+};
 export const wholeArea = () => {
-  const map = stockMap();
-  return map?.playable?.length ? boxOf(map.playable) : [0, 0, ...(map?.size ?? [1000, 1000])];
+  const ring = playableRing();
+  return ring?.length ? boxOf(ring) : [0, 0, ...(stockMap()?.size ?? [1000, 1000])];
 };
 
 // What is known now, or undefined.
-export const cutsNow = () => { const boxes = allowed.get(state.doc.map.stock); return Array.isArray(boxes) ? boxes : undefined; };
+export const cutsNow = () => { const boxes = allowed.get(layoutKey()); return Array.isArray(boxes) ? boxes : undefined; };
 
 export function readCuts() {
-  const id = state.doc.map.stock;
-  if (!allowed.has(id)) {
-    allowed.set(id, api.cuts(id).then(({ boxes }) => { allowed.set(id, boxes); update(); return boxes; },
-      error => { allowed.delete(id); throw error; }));
+  const key = layoutKey(), { stock, layout } = state.doc.map;
+  if (!allowed.has(key)) {
+    allowed.set(key, api.cuts(stock, layout).then(({ boxes }) => { allowed.set(key, boxes); update(); return boxes; },
+      error => { allowed.delete(key); throw error; }));
   }
-  return Promise.resolve(allowed.get(id));
+  return Promise.resolve(allowed.get(key));
 }
 
 export const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) <= 0.5);   // a document may name an edge by its whole pixel

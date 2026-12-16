@@ -120,6 +120,10 @@ step and are not repeated.
 | ![Step 2, Map and zones: the playable area, zones, points, arrivals and an arrow of the plan over the map picture](/docs/screenshots/studio-map.jpg) | ![Playable area: the areas that can be cut out of the map, each with its size and place](/docs/screenshots/studio-playable-area.jpg) |
 | The design over the game's map picture | Playable area: choose a cut from the list or on the map |
 
+The areas follow the layout of the map that the Operation names (`map.layout`). A new Operation on Twin Cities plays
+on the whole map and can be cut anywhere on it; an Operation made before keeps the small part that Twin Strike plays
+on. No cut of Twin Cities' whole map has been played yet: the first is a probe for the modder to play.
+
 Without the map picture (the Picture layer off, or no install the Studio can read) the map is a grid with its
 coordinates ([picture](/docs/screenshots/studio-map-no-picture.jpg)).
 

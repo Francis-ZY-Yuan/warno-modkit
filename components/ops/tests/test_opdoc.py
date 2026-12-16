@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from modkit.ops import maps
 from modkit.ops.operation import doc as opdoc
 from modkit.ops.operation.doc import PatchError
 
@@ -67,6 +68,21 @@ class New(unittest.TestCase):
     def test_unknown_map(self):
         with self.assertRaisesRegex(ValueError, "Atlantis.*Geisa"):
             opdoc.new("x", "Atlantis")
+
+    def test_a_new_document_names_the_newest_layout(self):
+        """Twin Cities' whole map for a new document; a document without map.layout keeps the map's first, the small
+        layout every document before it played on."""
+        self.assertEqual(opdoc.new("x", "TwinCities").map.layout, "_3x3_TwinCities_10vs10_CONQ")
+        self.assertIs(opdoc.stock_map(opdoc.new("x", "TwinCities").map), maps.TWIN_CITIES_10VS10)
+        self.assertEqual(opdoc.new("x", "Geisa").map.layout, maps.GEISA.layout)
+        old = opdoc.MapRef.model_validate({"stock": "TwinCities", "cut": None})
+        self.assertIsNone(old.layout)
+        self.assertIs(opdoc.stock_map(old), maps.TWIN_CITIES)
+        self.assertEqual(opdoc.stock_maps(), {"Geisa": maps.GEISA, "TwinCities": maps.TWIN_CITIES})
+        with self.assertRaisesRegex(KeyError, "unknown layout 'Atlantis' of the map TwinCities"):
+            opdoc.stock_map(opdoc.MapRef(stock="TwinCities", layout="Atlantis"))
+        with self.assertRaisesRegex(KeyError, "unknown map 'Atlantis'"):
+            opdoc.stock_map(opdoc.MapRef(stock="Atlantis"))
 
 
 class Patch(unittest.TestCase):

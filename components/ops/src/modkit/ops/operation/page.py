@@ -72,9 +72,10 @@ def _phases(doc: OpDoc) -> list[dict]:
 
 
 def _map(doc: OpDoc, styles: dict[str, str]) -> dict:
-    on = opdoc.stock_maps().get(doc.map.stock)
-    if on is None:
-        raise ValueError(f"unknown map {doc.map.stock!r}")
+    try:
+        on = opdoc.stock_map(doc.map)
+    except KeyError as exc:
+        raise ValueError(exc.args[0]) from None
     given = doc.page.map
     out: dict[str, Any] = {"name": on.name, "layout": on.details,
                            "crop": list(doc.map.cut) if doc.map.cut else "playable", **given}
@@ -264,6 +265,10 @@ def from_storyboard(raw: Any) -> OpDoc:
         raise ValueError(f"$.map.name: the studio does not know the map {raw['map']['name']!r} (it knows "
                          f"{', '.join(sorted(m.name for m in known))})")
     doc = opdoc.new(raw["title"], stock.env_settings)
+    # The spec's layout, when the map has it; else the one a new document names.
+    stock = next((m for m in opdoc.LAYOUTS[doc.map.stock] if m.details == raw["map"].get("layout")),
+                 opdoc.stock_map(doc.map))
+    doc.map.layout = stock.layout
     doc.points, doc.forces, doc.flow, doc.texts = [], opdoc.Forces(), opdoc.Flow(), {}
     doc.implementation = Implementation(kind="code")
     doc.page = Page(eyebrow=raw.get("eyebrow", ""), chips=raw.get("chips", []), footer=raw.get("footer", []),

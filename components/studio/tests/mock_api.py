@@ -300,7 +300,7 @@ def create_mock() -> FastAPI:
         return symbols.table()
 
     @app.get("/api/maps/{map_id}/cuts")
-    def cuts(map_id: str):
+    def cuts(map_id: str, layout: str | None = None):
         return {"boxes": CUTS}
 
     @app.get("/api/ops")

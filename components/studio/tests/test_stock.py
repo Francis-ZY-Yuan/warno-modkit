@@ -17,13 +17,14 @@ from modkit.core import edat, gamebuild, paths
 from modkit.core.models import Box
 from modkit.ops import LIST_DICS
 from modkit.ops import gates
-from modkit.ops.maps import GEISA, TWIN_CITIES, Cut
+from modkit.ops.maps import GEISA, TWIN_CITIES, TWIN_CITIES_10VS10, Cut
 from modkit.ops.operation import doc as opdoc, symbols
 from modkit.studio import routes_stock, stock
 
 PICTURE = paths.skip_unless_extracted(*GEISA.picture("Minimap").split("/"))
 DETAILS = paths.skip_unless_extracted(*GEISA.details.split("/"))
 TWIN = paths.skip_unless_extracted(*TWIN_CITIES.details.split("/"))
+TWIN_WHOLE = paths.skip_unless_extracted(*TWIN_CITIES_10VS10.details.split("/"))
 NAMES = paths.skip_unless_extracted(*LIST_DICS["UNITS"].format(lang="US").split("/"))
 GAME = paths.skip_unless_game_dir("Mods", "ModData", "base.zip")
 
@@ -44,7 +45,10 @@ class WithoutStock(unittest.TestCase):
         self.assertEqual(status["verified_builds"], list(gamebuild.VERIFIED_BUILDS))
 
     def test_maps_have_their_size_and_no_ring(self):
-        self.assertIn({"id": "Geisa", "size": [768, 1024], "playable": []}, stock.maps())
+        self.assertIn({"id": "Geisa", "size": [768, 1024], "playable": [], "layouts": {"_4x3_geisa_10vs10_CONQ": []}},
+                      stock.maps())
+        (twin,) = [m for m in stock.maps() if m["id"] == "TwinCities"]
+        self.assertEqual(list(twin["layouts"]), ["SM_SU_3x3_TwinCities_03", "_3x3_TwinCities_10vs10_CONQ"])
 
     def test_pictures(self):
         with self.assertRaises(OSError):
@@ -180,6 +184,29 @@ class WithStock(unittest.TestCase):
                     gates.check_grid_subset(areas, entries, Cut(on, Box(*px)).box(areas), seam=on.grid_seam)
 
 
+    @TWIN_WHOLE
+    def test_twin_cities_whole_map_layout_is_cut_anywhere(self):
+        """A new Operation's layout of Twin Cities, its whole map, has cuts all over it, the largest the whole map; every
+        one passes the build's rule. None of them has been played."""
+        layout = TWIN_CITIES_10VS10.layout
+        boxes = stock.cuts("TwinCities", layout)
+        self.assertGreater(len(boxes), 1500)
+        self.assertEqual(boxes[0], [0.0, 0.0, 768.0, 768.0])
+        self.assertEqual((min(b[0] for b in boxes), min(b[1] for b in boxes)), (0.0, 0.0))
+        self.assertEqual((max(b[2] for b in boxes), max(b[3] for b in boxes)), (768.0, 768.0))
+        areas, entries = TWIN_CITIES_10VS10.ia_grid()
+        for px in boxes:
+            gates.check_grid_subset(areas, entries, Cut(TWIN_CITIES_10VS10, Box(*px)).box(areas),
+                                    seam=TWIN_CITIES_10VS10.grid_seam)
+        self.assertEqual(stock.nearest_cut("TwinCities", [60, 670, 760, 765], layout), [66.0, 672.0, 768.0, 768.0])
+        (twin,) = [m for m in stock.maps() if m["id"] == "TwinCities"]
+        ring = twin["layouts"][layout]
+        self.assertEqual((min(x for x, _ in ring), max(x for x, _ in ring)), (0, 768))
+        self.assertNotEqual(twin["playable"], ring)
+        with self.assertRaises(KeyError):
+            stock.cuts("TwinCities", "Atlantis")
+
+
 class NewestArchive(unittest.TestCase):
     """A unit picture's atlas file is read from the archive of the newest revision, the innermost all-digit folder of
     its path (edat.revision_of, as setup reads the install); two archives of one revision are refused."""
@@ -232,7 +259,7 @@ class Routes(unittest.TestCase):
                 raise ValueError("no nation Atlantis")
             return [{"q": q, "limit": limit, "lang": lang, **wanted}]
         fake = SimpleNamespace(units=listed, unit_facets=lambda q, lang, **wanted: {"q": q, "lang": lang, **wanted}, unit=lambda u, lang: {"id": {"A": "A"}[u], "name": lang},
-                               unit_picture=lambda u: {"A": b"png"}[u], cuts=lambda m: {"M": [[0, 0, 1, 1]]}[m])
+                               unit_picture=lambda u: {"A": b"png"}[u], cuts=lambda m, layout: {("M", None): [[0, 0, 1, 1]], ("M", "L"): [[0, 0, 2, 2]]}[m, layout])
         app = FastAPI()
         app.include_router(routes_stock.routes(fake))
         self.http = TestClient(app)
@@ -242,6 +269,8 @@ class Routes(unittest.TestCase):
         image = self.http.get("/api/units/A/image")
         self.assertEqual((image.content, image.headers["content-type"]), (b"png", "image/png"))
         self.assertEqual(self.http.get("/api/maps/M/cuts").json(), {"boxes": [[0, 0, 1, 1]]})
+        self.assertEqual(self.http.get("/api/maps/M/cuts?layout=").json(), {"boxes": [[0, 0, 1, 1]]})
+        self.assertEqual(self.http.get("/api/maps/M/cuts?layout=L").json(), {"boxes": [[0, 0, 2, 2]]})
         self.assertEqual(self.http.get("/api/symbols").json(), symbols.table())
 
     def test_the_list_and_its_facets(self):

@@ -18,7 +18,8 @@ PATCH_SCHEMA = {
 
 ABOUT = {
     "get_operation": "The current operation document, in full.",
-    "list_maps": "The stock maps an Operation can use, with their size and playable area in minimap pixels.",
+    "list_maps": "The stock maps an Operation can use, with their size and playable area in minimap pixels: "
+                 "playable for a map.layout of null, layouts for each named layout.",
     "search_units": "Find the units of the game whose name contains the text. Use the ids it returns.",
     "search_knowledge": "Search the kit's records of what is proven, failed or untested in the game, and the trial "
                         "records the modder kept. Returns each record's id, status and summary; cite a record as [[id]].",
@@ -31,7 +32,10 @@ You are the co-author of a WARNO Operation (a scripted scenario mod), working be
 The Operation is one JSON document, which the kit compiles into the mod. Read it with get_operation before you reason \
 about it. Its fields:
 - identity: the Operation's name and the identifiers its files use.
-- map: the stock map it is played on. All coordinates are minimap pixels of that map, as [x, y].
+- map: the stock map it is played on (stock), the layout of it whose playable area and AI grid it uses (layout; \
+null: the map's first, on Twin Cities a small part of it; a new Operation names the whole map), and cut, the box it is \
+cut to (null: the layout whole). \
+All coordinates are minimap pixels of that map, as [x, y].
 - points: named places (id, at, label). Other fields refer to a point by id.
 - zones: areas (kind deploy or command, side player or enemy); ring is an open polygon, not closed.
 - forces: the units on each side, player and enemy.

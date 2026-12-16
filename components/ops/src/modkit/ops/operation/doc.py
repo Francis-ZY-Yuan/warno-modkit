@@ -38,7 +38,13 @@ the recipe is not used: ``package`` names a Python package in ``code/`` beside t
 ``content`` a key of its ``CONTENTS`` ("": the only one).
 
 **Beyond the design's format 1**, all optional: ``identity.namespace`` and ``identity.menu_order`` (null: derived),
-``deck[].page``, ``zones[].label``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id).
+``deck[].page``, ``zones[].label``, ``arrivals``, ``points[].item`` and ``forces.*[].item`` (the LevelDesign item's name; null: derived from the prefix and the id),
+``map.layout``.
+
+**The map's layout** (``map.layout``): the stock layout whose playable zone and AI grid the Operation plays on, whole
+or cut (``map.cut``), by its name (``StockMap.layout``). Null is the map's first layout in ``LAYOUTS``, the one every
+document made before a map had two plays on (Twin Cities' small ``SM_SU_3x3_TwinCities_03``); ``new`` names the last
+(Twin Cities' whole map, ``_3x3_TwinCities_10vs10_CONQ``). ``stock_map`` reads it.
 """
 from __future__ import annotations
 
@@ -90,6 +96,8 @@ class Identity(_Model):
 class MapRef(_Model):
     stock: str
     cut: tuple[Number, Number, Number, Number] | None = None   # x0, y0, x1, y1 on the AI grid's tile edges
+    # The stock layout, by StockMap.layout; null (left out of the file, as before layouts were named): the map's first.
+    layout: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class PointDef(_Model):
@@ -215,16 +223,42 @@ BEAT_KINDS: dict[str, type[WaveParams] | type[HintParams]] = {"wave": WaveParams
 
 # --------------------------------------------------------------------------- making, reading, writing
 
+# The layouts of each stock map a document may play on, by the id a document names the map with (its env_settings,
+# "Geisa"): the first is the one a document that names no layout plays on, the last the one a new document names.
+LAYOUTS: dict[str, tuple[maps.StockMap, ...]] = {
+    "Geisa": (maps.GEISA,),
+    "TwinCities": (maps.TWIN_CITIES, maps.TWIN_CITIES_10VS10),
+}
+
+
 def stock_maps() -> dict[str, maps.StockMap]:
-    """The stock maps ``modkit.ops.maps`` declares, by the id a document names them with ("Geisa")."""
-    return {m.env_settings: m for m in vars(maps).values() if isinstance(m, maps.StockMap)}
+    """The stock maps a document may name, by the id it names them with ("Geisa"), each as its first layout: the one a
+    document that names no layout plays on (``stock_map`` reads a document's own)."""
+    return {map_id: layouts[0] for map_id, layouts in LAYOUTS.items()}
+
+
+def stock_map(ref: MapRef) -> maps.StockMap:
+    """The stock layout the document's map `ref` names: its ``layout`` of the map ``stock``, or the map's first when
+    it names none. Raises KeyError, its message saying what is known, for an unknown map or layout."""
+    layouts = LAYOUTS.get(ref.stock)
+    if layouts is None:
+        raise KeyError(f"unknown map {ref.stock!r} (known: {', '.join(sorted(LAYOUTS))})")
+    if ref.layout is None:
+        return layouts[0]
+    found = next((m for m in layouts if m.layout == ref.layout), None)
+    if found is None:
+        raise KeyError(f"unknown layout {ref.layout!r} of the map {ref.stock} "
+                       f"(known: {', '.join(m.layout for m in layouts)})")
+    return found
 
 
 def new(name: str, map_id: str) -> OpDoc:
-    """A small document that compiles: one tank holding the middle of the map `map_id` for ten minutes."""
+    """A small document that compiles: one tank holding the middle of the map `map_id` for ten minutes, on the map's
+    newest layout (the last in LAYOUTS)."""
     known = stock_maps()
     if map_id not in known:
         raise ValueError(f"unknown map {map_id!r} (known: {', '.join(sorted(known))})")
+    known_layouts = LAYOUTS[map_id]
     words = re.findall(r"[A-Za-z0-9]+", name)
     folder = "".join(w[0].upper() + w[1:] for w in words) or "Operation"
     folder = folder if folder[0].isalpha() else f"Op{folder}"
@@ -241,7 +275,7 @@ def new(name: str, map_id: str) -> OpDoc:
 
     return OpDoc(
         identity=Identity(name=title, scenario=f"challenge_{folder}", mod_folder=folder, prefix=prefix),
-        map=MapRef(stock=map_id),
+        map=MapRef(stock=map_id, layout=known_layouts[-1].layout),
         points=[PointDef(id="HOLD", at=(w // 2, h // 2), label="Hold here")],
         forces=Forces(player=[Force(unit="M1A1HA_Abrams_US", spawn="HOLD")]),
         flow=Flow(params={"hold_at": "HOLD", "hold_s": 600}),

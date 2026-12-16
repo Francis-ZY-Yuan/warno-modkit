@@ -57,10 +57,11 @@ def routes(stock: Any) -> APIRouter:
         return symbols.table()
 
     @router.get("/maps/{map_id}/cuts")
-    def cuts(map_id: str) -> dict:
+    def cuts(map_id: str, layout: str | None = None) -> dict:
+        """The boxes the map's ``layout`` (null or empty: its first) may be cut to."""
         try:
-            return {"boxes": stock.cuts(map_id)}
+            return {"boxes": stock.cuts(map_id, layout or None)}
         except (KeyError, FileNotFoundError):
-            raise HTTPException(404, f"no cuts of {map_id}") from None
+            raise HTTPException(404, f"no cuts of {map_id}" + (f" {layout}" if layout else "")) from None
 
     return router

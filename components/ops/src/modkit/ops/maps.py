@@ -12,8 +12,11 @@ map, read off the game's own scenario for it, plus the geometry content needs:
 * ``west_arrivals`` are the map scenario's own player entries (reinforcement locations and aerial corridors) on its
   west edge, which an op whose player holds that edge copies (``player_arrivals``).
 
-The maps: ``GEISA`` (its 10vs10 conquest layout, whole) and ``TWIN_CITIES`` (its small layout
-``SM_SU_3x3_TwinCities_03``, for an op on a cut of it).
+The maps: ``GEISA`` (its 10vs10 conquest layout, whole), ``TWIN_CITIES`` (its small layout
+``SM_SU_3x3_TwinCities_03``, for an op on a cut of it: Twin Strike's, and an Operation document's made before Twin
+Cities had two) and ``TWIN_CITIES_10VS10`` (its 10vs10 conquest layout, the whole map: a new Operation document's). A
+``StockMap`` is one layout of a map: two of them may share the map (``name``, ``env_settings``, the pictures) and differ
+in their Details (``layout``).
 
 **A cut** (``Cut``) is an op's playable zone on a box of a stock layout, smaller than the layout's own zone: the box in
 minimap px, each edge moved onto the nearest edge of the layout's AI tiles (``SNAP_PX``; a whole pixel cannot name an
@@ -107,6 +110,11 @@ class StockMap:
         return Point(w[0] / self.world_per_px, w[1] / self.world_per_px)
 
     # ------------------------------------------------------------------ files
+
+    @property
+    def layout(self) -> str:
+        """The stock layout's name: its Details folder's, without _Details ("SM_SU_3x3_TwinCities_03")."""
+        return self.details.rsplit("/", 1)[-1].removesuffix("_Details")
 
     def picture(self, kind: str) -> str:
         """The map's `kind` picture ('Preview' or 'Minimap'), relative to the extraction."""
@@ -203,6 +211,32 @@ TWIN_CITIES = StockMap(
     minimap_px=(768, 768),
     world_per_px=WORLD_PER_MINIMAP_PX,
     grid_seam=320.0,
+)
+
+# Twin Cities as its 10vs10 conquest _3x3_TwinCities_10vs10_CONQ lays it out: its playable zone is the whole map,
+# x and y 0-768 minimap px, and its AI grid, 303 tiles (31 of them not 4-cornered), tiles it. A new Operation document on
+# Twin Cities plays on this layout, whole or cut (Cut); none of its cuts has been played. Read off:
+# - name, env_settings: the 10vs10 conquest's own Definition (_3x3_TwinCities_10vs10_CONQ_Definition, revision
+#   193438, outside the extraction): ScenarioInfo's RootDatapackName _3x3_TwinCities, and the MapConfiguration's first
+#   EnvironmentSettings import, TwinCities (then _Night, _Morning, _Afternoon), as TWIN_CITIES's;
+# - copies: the newest CamPaths (revision 197351, 339 B; Camp0 and Camp1, the deployment zones' WarmupCamPath); an op
+#   on the whole layout also ships its out/PlayableZone.ndfbin, out/IAStratZone.ndfbin and out/IAStrat_PathCache.ndfbin
+#   (an op on a cut generates them: Cut.items);
+# - ground_z: the Center z of the layout's out/PlayableZone.ndfbin (its x and y are the map's centre, 983,040);
+# - minimap_px, world_per_px: as TWIN_CITIES (Minimap.tgv's header; the playable zone, 0 to 1,966,080 world, is 768 px);
+# - grid_seam: 0, the tiles meet exactly. Their vertices have 85 distinct x and 78 distinct y, every one a multiple of
+#   15,360 world (6 px), and no two closer than that: there is no jitter step, as Geisa's 310 is, so the seam is 0
+#   (one under 15,360 would merge nothing; one of 15,360 or more would merge distinct edges). The whole grid passes
+#   gates.check_grid_subset under the whole map with seam 0 (303 tiles, 91,506 path costs).
+TWIN_CITIES_10VS10 = StockMap(
+    name="_3x3_TwinCities",
+    env_settings="TwinCities",
+    details="twincities_op/_3x3_TwinCities_10vs10_CONQ_Details",
+    copies=("CamPaths_LevelDesign.ndfbin",),
+    ground_z=22473.578125,
+    minimap_px=(768, 768),
+    world_per_px=WORLD_PER_MINIMAP_PX,
+    grid_seam=0.0,
 )
 
 # Named places on Geisa that more than one example op uses (the probes and Open Door), in minimap px (768 x 1024;

@@ -56,7 +56,7 @@ from modkit.ops.zones import point_in_polygon, polygon_centroid
 from modkit.ops.operation import design, page as design_page, texts as text_check
 from modkit.ops.operation.doc import (
     BEAT_KINDS, CAMP_SUFFIXES, DEFAULT_PAGE, DIALOG_DICT, DICTIONARIES, LOC_DICT, MENU_DICT, MENU_SUFFIXES, RECIPES, Card,
-    DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_maps,
+    DeckCard, Force, HintParams, HoldParams, OpDoc, WaveParams, WaveUnit, pointer, stock_map, stock_maps,
 )
 from modkit.ops.operation.setup import setup_problem
 
@@ -113,9 +113,19 @@ class BuildResult:
 # --------------------------------------------------------------------------- names
 
 def _map(doc: OpDoc) -> StockMap:
-    known = stock_maps()
-    require(doc.map.stock in known, f"unknown map {doc.map.stock!r} (known: {', '.join(sorted(known))})")
-    return known[doc.map.stock]
+    """The stock layout the document plays on (doc.stock_map); an unknown map or layout fails."""
+    try:
+        return stock_map(doc.map)
+    except KeyError as exc:
+        raise CheckError(exc.args[0]) from None
+
+
+def _known(doc: OpDoc) -> StockMap | None:
+    """The stock layout the document plays on, or None for an unknown map or layout (_check_map says which)."""
+    try:
+        return stock_map(doc.map)
+    except KeyError:
+        return None
 
 
 def _namespace(doc: OpDoc) -> str:
@@ -379,10 +389,12 @@ def _check_identity(doc: OpDoc, out: _Findings) -> None:
 
 
 def _check_map(doc: OpDoc, out: _Findings) -> StockMap | None:
-    on = stock_maps().get(doc.map.stock)
-    if on is None:
-        out.add("map", f"unknown map {doc.map.stock!r} (known: {', '.join(sorted(stock_maps()))})", "map", "stock")
-    elif doc.map.cut is not None:
+    try:
+        on = stock_map(doc.map)
+    except KeyError as exc:
+        out.add("map", exc.args[0], "map", "stock" if doc.map.stock not in stock_maps() else "layout")
+        return None
+    if doc.map.cut is not None:
         (x0, y0, x1, y1), (w, h) = doc.map.cut, on.minimap_px
         if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
             out.add("map", f"the cut must be x0, y0, x1, y1 inside the map's {w} x {h} px", "map", "cut")
@@ -461,7 +473,7 @@ def _check_items(doc: OpDoc, out: _Findings) -> None:
     names = [(p.item or _point_items(doc)[p.id], ("points", k)) for k, p in enumerate(doc.points)]
     names += [(n, ("forces", side, row)) for side in ("player", "enemy") for row, _, n in _force_items(doc, side)]
     names += [(_zone_item(doc, z.id), ("zones", k)) for k, z in enumerate(doc.zones)]
-    if doc.map.stock in stock_maps():
+    if _known(doc) is not None:
         names += [(it.name, ("arrivals", k) if doc.arrivals else ("identity", "prefix"))
                   for k, it in enumerate(_arrivals(doc))]
     seen: set[str] = set()
@@ -493,7 +505,7 @@ def _check_deck(doc: OpDoc, out: _Findings) -> None:
         return
     if not zones:
         out.add("deck", "a deck needs a player deployment zone: add a zone of kind deploy, side player", "zones")
-    if doc.map.stock in stock_maps():
+    if _known(doc) is not None:
         _check_arrivals(doc, [[*z.ring, z.ring[0]] for z in zones if z.ring], out)
 
 
@@ -660,7 +672,7 @@ def _advise_texts(doc: OpDoc) -> list[Check]:
 
 def check_design(doc: OpDoc) -> list[Check]:
     """The design's checks: one per fault, each id starting with ``design.ADVICE``, or one that passes."""
-    on = stock_maps().get(doc.map.stock)
+    on = _known(doc)
     out = [Check(id_, False, message, pointer(*where))
            for id_, message, where in design.faults(doc, doc.map.cut or ((0, 0, *on.minimap_px) if on else None))]
     if on and (problem := design_page.problem(doc)):
@@ -684,7 +696,7 @@ def _unit_rows(doc: OpDoc) -> Iterable[tuple[Card | WaveUnit, tuple[str | int, .
     return rows
 
 
-type NearestCut = Callable[[str, Sequence[float]], Sequence[float] | None]
+type NearestCut = Callable[[str, Sequence[float], str | None], Sequence[float] | None]
 
 
 def stock_unit_ids() -> tuple[str, ...]:
@@ -721,7 +733,7 @@ def _check_cut(doc: OpDoc, found: Sequence[Check], nearest_cut: NearestCut | Non
         areas, entries = on.ia_grid()
         gates.check_grid_subset(areas, entries, Cut(on, Box(*doc.map.cut)).box(areas), seam=on.grid_seam)
     except CheckError:
-        near = nearest_cut(doc.map.stock, doc.map.cut) if nearest_cut else None
+        near = nearest_cut(doc.map.stock, doc.map.cut, doc.map.layout) if nearest_cut else None
         return [Check("cut", False, "the map cannot be cut there: a cut runs along the edges of the map's AI tiles, "
                       "and whole tiles fill it" + (f". The nearest that does is {near}" if near else ""), where)]
     except ops_build.FAILURES as exc:
@@ -737,7 +749,8 @@ def check(doc: OpDoc, *, unit_ids: Callable[[], Iterable[str]] = stock_unit_ids,
     stock data the gates are one failing ``setup`` check. ``game-build`` says when the installed build is one the
     toolkit was not verified on; it passes, as the build driver's warning does. The design's checks come last; a
     build does not wait for them. ``unit_ids`` reads the units of the game (by default ``stock_unit_ids``);
-    ``nearest_cut(map, box)`` gives the allowed cut nearest a wrong one, which is then named (by default none is)."""
+    ``nearest_cut(map, box, layout)`` gives the allowed cut of the map's layout (doc.MapRef) nearest a wrong one, which is
+    then named (by default none is)."""
     return [*_check_build(doc, unit_ids, nearest_cut), *check_design(doc)]
 
 

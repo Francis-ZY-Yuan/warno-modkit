@@ -26,7 +26,7 @@ from modkit.ops.maps import StockMap
 from modkit.ops.profile import extracted
 from modkit.ops.zones import area_bbox, area_ring, ring_area
 from modkit.ops.operation import symbols
-from modkit.ops.operation.doc import stock_maps
+from modkit.ops.operation.doc import LAYOUTS, MapRef, stock_map, stock_maps
 from modkit.ops.operation.setup import setup_problem
 
 PICTURES = ("Preview", "Minimap")
@@ -66,30 +66,36 @@ def warm() -> None:
         units(limit=1)
         gates.stock_classes()
         gates.stock_decks()
-        for map_id in stock_maps():
-            cuts(map_id)
+        for map_id, layouts in LAYOUTS.items():
+            for on in layouts:
+                cuts(map_id, on.layout)
 
 
 def maps() -> list[dict]:
-    """``[{id, size: [w, h], playable: [[x, y], ...]}]`` in minimap px, the playable ring open; the ring is empty when
-    the extraction does not hold the map."""
+    """``[{id, size: [w, h], playable: [[x, y], ...], layouts: {layout: [[x, y], ...]}}]`` in minimap px, the playable
+    rings open: ``playable`` is the first layout's (a document whose ``map.layout`` is null), ``layouts`` every
+    layout's by name. A ring is empty when the extraction does not hold the layout."""
     out = []
     for map_id, on in sorted(stock_maps().items()):
-        try:
-            ring = [[round(v, 2) for v in on.world_to_px(p)] for p in on.playable_polygon()[:-1]]
-        except (paths.NotConfigured, OSError):
-            ring = []
-        out.append({"id": map_id, "size": list(on.minimap_px), "playable": ring})
+        layouts = {layout.layout: _ring(layout) for layout in LAYOUTS[map_id]}
+        out.append({"id": map_id, "size": list(on.minimap_px), "playable": layouts[on.layout], "layouts": layouts})
     return out
 
 
-def cuts(map_id: str) -> list[list[float]]:
-    """Every box a document may cut the map to, ``[x0, y0, x1, y1]`` in minimap px, the largest first. A cut's edges lie
-    on edges of the map's AI tiles, and the tiles inside it, by their own polygons, cover it exactly
-    [[ai-grid-tiles-playable-zone]]: few boxes do, so an editor moves a dragged box onto the nearest of these
-    (``nearest_cut``). Raises KeyError for an unknown map, ``paths.NotConfigured`` or OSError when the extraction lacks
-    it."""
-    return [list(box) for box in _cuts(stock_maps()[map_id])]
+def _ring(on: StockMap) -> list[list[float]]:
+    try:
+        return [[round(v, 2) for v in on.world_to_px(p)] for p in on.playable_polygon()[:-1]]
+    except (paths.NotConfigured, OSError):
+        return []
+
+
+def cuts(map_id: str, layout: str | None = None) -> list[list[float]]:
+    """Every box a document may cut the map's `layout` (by ``StockMap.layout``; None: its first) to, ``[x0, y0, x1,
+    y1]`` in minimap px, the largest first. A cut's edges lie on edges of the layout's AI tiles, and the tiles inside
+    it, by their own polygons, cover it exactly [[ai-grid-tiles-playable-zone]]: few boxes do, so an editor moves a
+    dragged box onto the nearest of these (``nearest_cut``). Raises KeyError for an unknown map or layout,
+    ``paths.NotConfigured`` or OSError when the extraction lacks it."""
+    return [list(box) for box in _cuts(stock_map(MapRef(stock=map_id, layout=layout)))]
 
 
 @functools.cache
@@ -136,9 +142,10 @@ def _cuts(on: StockMap) -> tuple[tuple[float, float, float, float], ...]:
     return tuple(sorted(out, key=lambda b: ((b[0] - b[2]) * (b[3] - b[1]), b)))
 
 
-def nearest_cut(map_id: str, box: Sequence[float]) -> list[float] | None:
-    """The allowed cut whose edges lie nearest `box`'s: the one whose farthest edge moves least."""
-    return min(cuts(map_id), key=lambda c: max(abs(a - b) for a, b in zip(c, box, strict=True)), default=None)
+def nearest_cut(map_id: str, box: Sequence[float], layout: str | None = None) -> list[float] | None:
+    """The allowed cut of the map's `layout` whose edges lie nearest `box`'s: the one whose farthest edge moves
+    least."""
+    return min(cuts(map_id, layout), key=lambda c: max(abs(a - b) for a, b in zip(c, box, strict=True)), default=None)
 
 
 def map_picture(map_id: str, kind: str = "Preview") -> bytes:

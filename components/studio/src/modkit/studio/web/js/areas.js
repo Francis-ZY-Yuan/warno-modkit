@@ -41,10 +41,10 @@ export function drawAreas(el, open, { size, offer, show, choose }) {
     rows = h('div', { class: 'arearows', onkeydown: step });
     el.append(head, rows);
   }
-  const { cut, stock } = state.doc.map;
+  const { cut, stock, layout } = state.doc.map;
   const list = areas();
   const at = list.findIndex(box => sameBox(box, cut));
-  const key = JSON.stringify([language(), state.opId, stock, cut, least, Boolean(cutsNow()), list.length]);
+  const key = JSON.stringify([language(), state.opId, stock, layout, cut, least, Boolean(cutsNow()), list.length]);
   const fresh = made?.key !== key;
   const need = Math.max(at, offer ? list.indexOf(offer) : -1) + 1;
   if (need > shown) shown = Math.ceil(need / MORE) * MORE;

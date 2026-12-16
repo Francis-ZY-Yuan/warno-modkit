@@ -4,7 +4,7 @@ import { h, s, button, refresh, toast } from './dom.js';
 import { state, update, select, edit, fail } from './store.js';
 import { freeId, removeItem, same, setMember, uses } from './doc.js';
 import { pointer, put } from './patch.js';
-import { boxAt, boxOf, cutsNow, gripAt, isBox, readCuts, placed, resizeBox, ringOn, sameBox, sized, stockMap, wholeArea, within } from './boxes.js';
+import { boxAt, boxOf, cutsNow, gripAt, isBox, layoutKey, playableRing, readCuts, placed, resizeBox, ringOn, sameBox, sized, stockMap, wholeArea, within } from './boxes.js';
 import { areas, drawAreas, reveal } from './areas.js';
 import { middle, overlay, sheetFrame, MARGIN } from './shapes.js';
 import { addMark, DRAWN, drawnTo, movedMark, nameOfMark, newMark, markOf, removeBend, removeMark, setMark, stepPhase } from './marks.js';
@@ -353,10 +353,10 @@ function track(e) {
   hint.textContent = said();
 }
 
-let asked = null;   // the Operation and map whose cuts and zones were asked for
+let asked = null;   // the Operation and map layout whose cuts and zones were asked for
 let stock = [];     // the map's own zones that the document names
 function readMap() {
-  const now = `${state.opId} ${state.doc.map.stock}`;
+  const now = `${state.opId} ${layoutKey()}`;
   if (asked === now) return;
   asked = now;
   stock = [];
@@ -390,7 +390,7 @@ export function drawMap(el) {
   picture.nextSibling?.remove();
   const area = doc.map.cut ?? wholeArea();
   const plan = planLayer({ toScreen, k: view.k, area, draft });
-  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, cuts: onCut ? areas() : null, offer, playable: stockMap()?.playable, area, size: size(), plan, stock })));
+  svg.append(s('g', {}, sheetFrame(size(), toScreen, view.k, svg.getBoundingClientRect()), overlay({ toScreen, draft, cuts: onCut ? areas() : null, offer, playable: playableRing(), area, size: size(), plan, stock })));
   svg.setAttribute('class', tool ? 'adding' : drag && !drag.holds ? 'panning' : '');
   hint.textContent = said();
 

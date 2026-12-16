@@ -65,7 +65,7 @@ STOCK = types.SimpleNamespace(
     status=lambda: {"configured": True, "game_build": "1", "verified": False, "message": ""},
     maps=lambda: [{"id": "SomeMap", "size": [1, 1], "playable": []}], map_picture=picture,
     units=lambda q="", limit=50, lang="US", **wanted: [{"id": q, "label": str(limit)}],
-    unit_ids=lambda: (), nearest_cut=lambda map_id, box: None)
+    unit_ids=lambda: (), nearest_cut=lambda map_id, box, layout: None)
 
 
 class ServerCase(unittest.TestCase):

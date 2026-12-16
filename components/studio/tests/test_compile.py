@@ -3,6 +3,7 @@ probes' `empty` op builds the same mod, byte for byte, and that decks, zones, wa
 from __future__ import annotations
 
 import atexit
+import dataclasses
 import os
 import shutil
 import sys
@@ -18,7 +19,7 @@ from modkit.ops import gates, testing
 from modkit.ops import profile as ops_profile
 from modkit.ops.files import read_file
 from modkit.ops.graph import decode, walk
-from modkit.ops.maps import CUT_SHAPE_SOURCES
+from modkit.ops.maps import CUT_SHAPE_SOURCES, TWIN_CITIES, TWIN_CITIES_10VS10
 from modkit.ops.profile import SURVIVORS
 from modkit.ops.script import DEPLOY_INITIAL_PHASE
 from modkit.ops.strings import load as load_strings
@@ -47,10 +48,34 @@ def wave(**params: object) -> dict:
     return {"id": "w1", "kind": "wave", "at_s": 60, "label": "Wave", "params": params}
 
 
+# A document made before map.layout: Twin Cities' small layout, which Twin Strike plays on.
+OLD_LAYOUT = ("replace", "/map/layout", None)
 DEPLOY = {"id": "DZ", "kind": "deploy", "side": "player", "ring": [[13, 250], [540, 250], [540, 780], [13, 780]]}
 
 
 class Document(unittest.TestCase):
+    def test_a_document_without_a_layout_builds_on_the_small_one(self):
+        """Twin Strike's document, saved before map.layout, compiles to the profile it did: Twin Cities' small layout.
+        Naming that layout changes nothing; naming the whole map moves the map's details and ground."""
+        def profile(doc: opdoc.OpDoc) -> tuple:
+            made = studio_compile.to_profile(doc)   # a gate and a cut's items are functions: by name, and by the cut
+            return (dataclasses.replace(made, extra_gates=(), extra_items=()), [g.name for g in made.extra_gates],
+                    [item.__self__ for item in made.extra_items])
+
+        doc = opdoc.load(Path(__file__).parents[2] / "ops" / "examples" / "twin-strike" / "operation.json")
+        self.assertIsNone(doc.map.layout)
+        old, gates_, cut = profile(doc)
+        self.assertEqual((old.map_details, old.ground_z, old.map_strings, old.map_trans),
+                         (TWIN_CITIES.details, TWIN_CITIES.ground_z, {"_3x3_Railway": "_3x3_TwinCities"},
+                          {"Railway": "TwinCities"}))
+        self.assertEqual(gates_[-1], "grid")   # the cut's own gate
+        doc.map.layout = TWIN_CITIES.layout
+        self.assertEqual(profile(doc), (old, gates_, cut))
+        doc.map.layout, doc.map.cut = TWIN_CITIES_10VS10.layout, None
+        whole, _, _ = profile(doc)
+        self.assertEqual((whole.map_details, whole.ground_z, whole.map_strings, whole.map_trans),
+                         (TWIN_CITIES_10VS10.details, TWIN_CITIES_10VS10.ground_z, old.map_strings, old.map_trans))
+
     def test_a_new_document_passes_on_every_map(self):
         for map_id in opdoc.stock_maps():
             with self.subTest(map=map_id):
@@ -145,7 +170,7 @@ class Document(unittest.TestCase):
         far = {**DEPLOY, "ring": [[200, 250], [540, 250], [540, 780], [200, 780]]}
         self.assertEqual(faults(document(deck, ("add", "/zones/-", DEPLOY))), set())
         self.assertEqual(faults(document(deck, ("add", "/zones/-", far))), {("arrivals", "/arrivals")})
-        self.assertEqual(faults(document(deck, ("add", "/zones/-", DEPLOY), map_id="TwinCities")),
+        self.assertEqual(faults(document(deck, ("add", "/zones/-", DEPLOY), OLD_LAYOUT, map_id="TwinCities")),
                          {("arrivals", "/arrivals"), ("zones", "/zones/0/ring")})
         both = ("replace", "/arrivals", [land, air])
         self.assertEqual(faults(document(deck, both, ("add", "/zones/-", DEPLOY))), set())
@@ -297,17 +322,20 @@ class Builds(unittest.TestCase):
         self.assertEqual(testing.prop(rules, "InitialGamePhase").v, DEPLOY_INITIAL_PHASE)
 
     def test_every_map_is_cut_where_it_can_be(self):
-        """Each map's largest allowed cut passes the gates; a cut off the tiles is named with the nearest that does."""
-        for map_id in sorted(opdoc.stock_maps()):
-            with self.subTest(map=map_id):
-                x0, y0, x1, y1 = box = stock.cuts(map_id)[0]
-                middle = ("replace", "/points/0/at", [(x0 + x1) / 2, (y0 + y1) / 2])
-                self.assertPasses(document(("replace", "/map/cut", box), middle, map_id=map_id))
-                (found,) = [c for c in studio_compile.check(document(
-                    ("replace", "/map/cut", [x0 + 2, y0, x1, y1]), middle, map_id=map_id),
-                    unit_ids=stock.unit_ids, nearest_cut=stock.nearest_cut) if c.id == "cut"]
-                self.assertEqual((found.ok, found.where), (False, "/map/cut"))
-                self.assertIn(str(box), found.message)
+        """Each layout's largest allowed cut passes the gates; a cut off the tiles is named with the nearest that does, of
+        the document's layout."""
+        for map_id, layouts in sorted(opdoc.LAYOUTS.items()):
+            for on in layouts:
+                with self.subTest(map=map_id, layout=on.layout):
+                    x0, y0, x1, y1 = box = stock.cuts(map_id, on.layout)[0]
+                    middle = ("replace", "/points/0/at", [(x0 + x1) / 2, (y0 + y1) / 2])
+                    layout = ("replace", "/map/layout", on.layout)
+                    self.assertPasses(document(("replace", "/map/cut", box), middle, layout, map_id=map_id))
+                    (found,) = [c for c in studio_compile.check(document(
+                        ("replace", "/map/cut", [x0 + 2, y0, x1, y1]), middle, layout, map_id=map_id),
+                        unit_ids=stock.unit_ids, nearest_cut=stock.nearest_cut) if c.id == "cut"]
+                    self.assertEqual((found.ok, found.where), (False, "/map/cut"))
+                    self.assertIn(str(box), found.message)
 
     def test_a_deck_with_its_own_arrivals_on_a_cut_passes_the_gates(self):
         entries = [{"id": id_, "kind": kind, "start": [x, 160], "end": [x, 190]}
@@ -316,11 +344,11 @@ class Builds(unittest.TestCase):
             ("replace", "/map/cut", [0, 146, 216, 524]), ("replace", "/points/0/at", [108, 335]),
             ("add", "/zones/-", {**DEPLOY, "ring": [[20, 170], [200, 170], [200, 240], [20, 240]]}),
             ("replace", "/arrivals", entries), ("replace", "/deck", [{"unit": "M1A1HA_Abrams_US", "count": 4}]),
-            map_id="TwinCities"))
+            OLD_LAYOUT, map_id="TwinCities"))
 
     def test_a_cut_of_a_map_passes_the_gates(self):
         self.assertPasses(document(("replace", "/map/cut", [0, 146, 216, 524]),
-                                   ("replace", "/points/0/at", [108, 335]), map_id="TwinCities"))
+                                   ("replace", "/points/0/at", [108, 335]), OLD_LAYOUT, map_id="TwinCities"))
 
     def test_unknown_units_and_carriers_are_found_where_they_are(self):
         """In every place a document names units, the document's other faults notwithstanding (here, the deck's zone)."""
